@@ -90,20 +90,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python - <<'PY'
-          import subprocess
-          import sys
-          import tomllib
-
-          with open("pyproject.toml", "rb") as config_file:
-              dependencies = tomllib.load(config_file)["project"]["optional-dependencies"]["step05"]
-          if not dependencies:
-              raise SystemExit("The Step 05 optional dependency group is empty.")
-          subprocess.check_call([
-              sys.executable, "-m", "pip", "install", "--quiet",
-              "--disable-pip-version-check", *dependencies,
-          ])
-          PY
+          python -m venv "${RUNNER_TEMP}/venv-tts"
+          python -m venv "${RUNNER_TEMP}/venv-review"
+          "${RUNNER_TEMP}/venv-tts/bin/python" -m pip install --quiet --disable-pip-version-check -e ".[step05-tts]"
+          "${RUNNER_TEMP}/venv-review/bin/python" -m pip install --quiet --disable-pip-version-check -e ".[step05-review]"
 
       - name: Compile Step 05 Python Sources
         shell: bash
@@ -122,7 +112,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$HF_HOME"
           DOWNLOAD_LOG="${RUNNER_TEMP}/step05-model-download.log"
-          if ! python - <<'PY' >"$DOWNLOAD_LOG" 2>&1
+          if ! "${RUNNER_TEMP}/venv-tts/bin/python" - <<'PY' >"$DOWNLOAD_LOG" 2>&1
           import os
           from huggingface_hub import snapshot_download
 
@@ -178,7 +168,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$HF_HOME"
           LOG="${RUNNER_TEMP}/step05-review-model-download.log"
-          if ! python - <<'PY' >"$LOG" 2>&1
+          if ! "${RUNNER_TEMP}/venv-review/bin/python" - <<'PY' >"$LOG" 2>&1
           import os
           from huggingface_hub import hf_hub_download, snapshot_download
           token = os.environ.get("HF_TOKEN") or None
@@ -209,7 +199,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python - <<'PY'
+          "${RUNNER_TEMP}/venv-review/bin/python" - <<'PY'
           import os
           from pathlib import Path
           from huggingface_hub import hf_hub_download
@@ -251,12 +241,12 @@ jobs:
           PASSED=0
           for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
             echo "Step 05 attempt $attempt/$MAX_ATTEMPTS"
-            if ! python Step_05_Voiceover_Generator.py --approve-subtitles --force; then
+            if ! "${RUNNER_TEMP}/venv-tts/bin/python" Step_05_Voiceover_Generator.py --approve-subtitles --force; then
               echo "Voiceover generation failed on attempt $attempt."
               continue
             fi
             REVIEW_JSON="${RUNNER_TEMP}/step05-review-$attempt.json"
-            if ! HF_HOME="${RUNNER_TEMP}/step05-review-cache" HF_HUB_DISABLE_PROGRESS_BARS=1 python Step_05_Audio_Review.py --json-output "$REVIEW_JSON"; then
+            if ! HF_HOME="${RUNNER_TEMP}/step05-review-cache" HF_HUB_DISABLE_PROGRESS_BARS=1 "${RUNNER_TEMP}/venv-review/bin/python" Step_05_Audio_Review.py --json-output "$REVIEW_JSON"; then
               echo "Gemma/audio review execution failed on attempt $attempt."
               python - "$REVIEW_JSON" <<'PY'
           import json, sys
