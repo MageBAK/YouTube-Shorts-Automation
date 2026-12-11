@@ -143,9 +143,8 @@ def video_category_id_exists(path: Path, video_category_id: str | int) -> bool:
         return False
     rows = payload.get("data")
     return isinstance(rows, list) and all(
-        isinstance(row, dict)
-        and isinstance(row.get("title"), str)
-        and isinstance(row.get("description"), str)
+        isinstance(row, list) and len(row) == 2
+        and all(isinstance(value, str) for value in row)
         for row in rows
     )
 
@@ -183,7 +182,7 @@ def fetch_recent_shorts(
     max_results: int = 50,
     youtube_client: Any | None = None,
     now: datetime | None = None,
-) -> tuple[list[dict[str, str]], dict[str, int]]:
+) -> tuple[list[list[str]], dict[str, int]]:
     """Fetch one mostPopular chart page and locally retain Shorts published within 60 hours."""
     if not 1 <= max_results <= 50:
         raise ValueError("max_results must be between 1 and 50")
@@ -257,7 +256,8 @@ def fetch_recent_shorts(
 
         title = str(snippet.get("title") or "").strip()
         if title:
-            videos.append({"title": title, "description": str(snippet.get("description") or "")})
+            description = re.sub(r"\\s+", " ", str(snippet.get("description") or "")).strip()
+            videos.append([title, description])
 
     return videos, {
         "window_hours": 60,
@@ -276,18 +276,13 @@ def atomic_write_json(path: Path, payload: Any) -> None:
         with temporary.open("w", encoding="utf-8") as stream:
             if isinstance(payload, dict) and isinstance(payload.get("data"), list):
                 lines = ["{"]
+                meta = [(key, value) for key, value in payload.items() if key != "data"]
                 lines.extend(
                     "  " + json.dumps(key, ensure_ascii=False) + ": "
-                    + json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-                    + ("," if index < len(payload) - 1 else "")
-                    for index, (key, value) in enumerate(payload.items())
-                    if key != "data"
+                    + json.dumps(value, ensure_ascii=False, separators=(",", ":")) + ","
+                    for key, value in meta
                 )
-                if len(payload) > 1:
-                    # Metadata stays on one line per field; data rows remain readable records.
-                    lines.append('  "data": [')
-                else:
-                    lines.append('"data": [')
+                lines.append('  "data": [')
                 rows = payload["data"]
                 lines.extend(
                     "    " + json.dumps(row, ensure_ascii=False, separators=(",", ":"))
@@ -312,7 +307,7 @@ def atomic_write_json(path: Path, payload: Any) -> None:
 def save_collection(
     output_path: Path | str,
     selected: dict[str, Any],
-    videos: list[dict[str, str]],
+    videos: list[list[str]],
     *,
     collected_at: str | None = None,
 ) -> None:
