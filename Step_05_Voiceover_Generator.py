@@ -13,12 +13,6 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from Step_04_Subtitle_Builder import (
-    build_output as build_step04_output,
-    load_script as load_step03_script,
-    validate_script as validate_step03_script,
-)
-
 ROOT = Path(__file__).resolve().parent
 STEP02_PATH = ROOT / "Step_02_Title_Generator.json"
 STEP03_PATH = ROOT / "Step_03_Script_Generation.json"
@@ -58,28 +52,32 @@ def load_settings() -> dict[str, Any]:
     return settings
 
 
-def validate_approved_subtitles(payload: dict[str, Any], require_approval: bool = True) -> list[dict[str, Any]]:
-    if require_approval:
-        if payload.get("status") != "approved":
-            raise ValueError("Step_04_Subtitle_Builder.json status must be approved before Step 05.")
-        approval = payload.get("approval")
-        if not isinstance(approval, dict) or approval.get("status") != "approved":
-            raise ValueError("Step_04_Subtitle_Builder.json approval.status must be approved before Step 05.")
-    blocks = payload.get("blocks")
-    if not isinstance(blocks, list) or not blocks:
-        raise ValueError("Approved Step_04_Subtitle_Builder.json must contain at least one block.")
-    seen: set[str] = set()
-    for index, block in enumerate(blocks, 1):
-        if not isinstance(block, dict):
-            raise ValueError(f"Subtitle block {index} must be an object.")
-        block_id = str(block.get("block_id") or "").strip()
-        text = " ".join(str(block.get("text") or "").split())
-        scene_id = str(block.get("scene_id") or "").strip()
-        if not block_id or block_id in seen:
-            raise ValueError(f"Subtitle block {index} has a missing or duplicate block_id.")
-        if not scene_id or not text:
-            raise ValueError(f"Subtitle block {index} must have scene_id and non-empty text.")
-        seen.add(block_id)
+def validate_approved_subtitles(payload: Any) -> list[dict[str, Any]]:
+    """Consume Step 04's actual ordered [[scene_id, text], ...] output contract."""
+    if not isinstance(payload, list) or not payload:
+        raise ValueError("Step_04_Subtitle_Builder.json must be a non-empty [scene_id, text] array.")
+    blocks: list[dict[str, Any]] = []
+    allowed_scene_ids = {"hook", "ending"}
+    for scene_index in range(1, 10):
+        allowed_scene_ids.add(f"scene_{scene_index:02d}")
+    for index, row in enumerate(payload, 1):
+        if (
+            not isinstance(row, list) or len(row) != 2
+            or not isinstance(row[0], str) or not row[0].strip()
+            or not isinstance(row[1], str) or not row[1].strip()
+        ):
+            raise ValueError(
+                f"Step 04 row {index} must be a [non-empty scene_id, non-empty subtitle_text] pair."
+            )
+        scene_id = row[0].strip()
+        text = " ".join(row[1].split())
+        if scene_id not in allowed_scene_ids:
+            raise ValueError(f"Step 04 row {index} has an unknown scene_id: {scene_id!r}.")
+        blocks.append({
+            "block_id": f"subtitle_{index:03d}",
+            "scene_id": scene_id,
+            "text": text,
+        })
     return blocks
 
 
@@ -389,30 +387,11 @@ async def generate(
 ) -> None:
     settings = load_settings()
     payload = load_json(subtitle_path)
-    subtitle_data_only = isinstance(payload, list)
-    if subtitle_data_only:
-        if not preview_only and not approve_subtitles:
-            raise ValueError(
-                "Review Step 04 scene/text pairs, then pass --approve-subtitles to continue."
-            )
-        if any(
-            not isinstance(row, list) or len(row) != 2
-            or not isinstance(row[0], str) or not isinstance(row[1], str) or not row[1].strip()
-            for row in payload
-        ):
-            raise ValueError("Step 04 data must contain [scene_id, non-empty text] pairs.")
-        script = validate_step03_script(load_step03_script(STEP03_PATH))
-        rebuilt = build_step04_output(script, subtitle_path)
-        expected_pairs = [[block["scene_id"], block["text"]] for block in rebuilt["blocks"]]
-        if payload != expected_pairs:
-            raise ValueError("Step 04 pairs do not match the ordered subtitles rebuilt from Step 03.")
-        payload = rebuilt
-    elif not isinstance(payload, dict):
-        raise ValueError("Step 04 subtitle file must be an object or ordered [scene_id, text] pairs.")
-    blocks = validate_approved_subtitles(
-        payload,
-        require_approval=not preview_only and not subtitle_data_only,
-    )
+    if not preview_only and not approve_subtitles:
+        raise ValueError(
+            "Review Step 04 scene/text pairs, then pass --approve-subtitles to continue."
+        )
+    blocks = validate_approved_subtitles(payload)
     context = load_story_context(blocks)
     expressions = build_scene_expressions(context, settings)
     if preview_only:
@@ -487,7 +466,7 @@ async def generate(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Generate context-aware Qwen3-TTS audio from approved Step 04 subtitles."
+        description="Generate context-aware Qwen3-TTS audio from Step 04 [scene_id, text] subtitle pairs."
     )
     parser.add_argument("--subtitle", type=Path, default=STEP04_PATH, help="Step 04 subtitle JSON.")
     parser.add_argument("--audio", type=Path, help="Override the MP3 output path.")
