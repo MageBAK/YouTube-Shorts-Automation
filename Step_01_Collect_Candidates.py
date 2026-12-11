@@ -9,6 +9,7 @@ This module only reads public video metadata. It never uploads or modifies video
 from __future__ import annotations
 
 import argparse
+import html
 from datetime import datetime, timedelta, timezone
 import json
 import os
@@ -26,6 +27,20 @@ DEFAULT_OUTPUT = ROOT_DIR / STEP01_CANDIDATES_FILENAME
 _DATE_KEY_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _DURATION_RE = re.compile(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?")
 _WHITESPACE_RE = re.compile(r"\s+")
+_URL_RE = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
+_HASHTAG_RE = re.compile(r"(?<!\w)#([\w]+)", re.UNICODE)
+_DESCRIPTION_NOISE_START_RE = re.compile(
+    r"(?:copyright\s+statement|all\s+film\s+clips|exclusive\s+property\s+of|"
+    r"does\s+not\s+claim\s+any\s+ownership|for\s+entertainment\s+purposes\s+only|"
+    r"do\s+not\s+repost|please\s+do\s+not\s+repost|"
+    r"don['’]?t\s+forget\s+to\s+subscribe|subscribe\s+to|"
+    r"follow\s+for\s+more|stay\s+tuned|more\s+content\s+coming)",
+    re.IGNORECASE,
+)
+_GENERIC_TAGS = {
+    "shorts", "youtubeshorts", "viral", "fyp", "foryou", "trending",
+    "subscribe", "follow", "edit", "reels",
+}
 
 CATEGORY_NAMES = {
     1: "Film & Animation",
@@ -167,6 +182,66 @@ class CategoryNotFoundError(RuntimeError):
     """Raised when YouTube does not recognize the requested video category."""
 
 
+def _clean_title_and_title_hashtags(raw_title: Any) -> tuple[str, list[str]]:
+    """Remove hashtag clutter from the visible title while retaining useful tags as context."""
+    title = html.unescape(str(raw_title or "")).strip()
+    title_hashtags = [match.group(1).strip() for match in _HASHTAG_RE.finditer(title)]
+    title = _URL_RE.sub(" ", title)
+    title = _HASHTAG_RE.sub(" ", title)
+    title = _WHITESPACE_RE.sub(" ", title).strip(" \t\r\n|,;:-")
+    return title, title_hashtags
+
+
+def _clean_description(raw_description: Any, *, limit: int = 220) -> str:
+    """Keep concise uploader context while removing common copyright/promo/hashtag noise."""
+    text = html.unescape(str(raw_description or "")).replace("\r", " ").replace("\n", " ")
+    text = _WHITESPACE_RE.sub(" ", text).strip()
+    noise_match = _DESCRIPTION_NOISE_START_RE.search(text)
+    if noise_match:
+        text = text[:noise_match.start()].strip()
+    text = _URL_RE.sub(" ", text)
+    text = _HASHTAG_RE.sub(" ", text)
+    text = _WHITESPACE_RE.sub(" ", text).strip(" \t\r\n|,;:-")
+    if not text:
+        return ""
+    # Keep at most two short sentences; fall back to a word-boundary character cap.
+    sentences = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])", text)
+    text = " ".join(sentences[:2]).strip()
+    if len(text) > limit:
+        text = text[:limit].rsplit(" ", 1)[0].rstrip(" ,;:-")
+    return text
+
+
+def _context_with_tags(description: str, raw_tags: Any, title_hashtags: list[str]) -> str:
+    candidates = list(title_hashtags)
+    if isinstance(raw_tags, list):
+        candidates.extend(str(tag) for tag in raw_tags)
+    tags: list[str] = []
+    seen: set[str] = set()
+    for raw_tag in candidates:
+        tag = _URL_RE.sub("", html.unescape(raw_tag))
+        tag = _HASHTAG_RE.sub(r"\1", tag)
+        tag = _WHITESPACE_RE.sub(" ", tag).strip(" \t\r\n,;|#")
+        key = tag.casefold()
+        if not tag or key in _GENERIC_TAGS or key in seen:
+            continue
+        seen.add(key)
+        tags.append(tag[:80])
+        if len(tags) >= 8:
+            break
+    parts = [description] if description else []
+    if tags:
+        parts.append("Tags: " + ", ".join(tags))
+    return " ".join(parts)
+
+
+def _optional_count(value: Any) -> int | None:
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError):
+        return None
+
+
 def fetch_recent_shorts(
     category_id: str | int,
     *,
@@ -174,8 +249,8 @@ def fetch_recent_shorts(
     max_results: int = 50,
     youtube_client: Any | None = None,
     now: datetime | None = None,
-) -> list[list[str]]:
-    """Fetch one mostPopular chart page and retain Shorts published within 60 hours."""
+) -> list[dict[str, Any]]:
+    """Fetch recent US Shorts with concise text context and public popularity counts."""
     if not 1 <= max_results <= 50:
         raise ValueError("max_results must be between 1 and 50")
 
@@ -194,8 +269,8 @@ def fetch_recent_shorts(
         response = (
             youtube_client.videos()
             .list(
-                part="snippet,contentDetails",
-                fields="items(snippet(title,description,publishedAt),contentDetails(duration))",
+                part="snippet,contentDetails,statistics",
+                fields="items(snippet(title,description,publishedAt,tags),contentDetails(duration),statistics(viewCount,likeCount))",
                 chart="mostPopular",
                 regionCode=region_code,
                 videoCategoryId=str(category_id),
@@ -228,7 +303,7 @@ def fetch_recent_shorts(
             raise CategoryNotFoundError(str(category_id)) from exc
         raise
 
-    videos: list[list[str]] = []
+    videos: list[dict[str, Any]] = []
     seen_records: set[tuple[str, str]] = set()
     items = response.get("items", [])
 
@@ -237,6 +312,7 @@ def fetch_recent_shorts(
             continue
         snippet = item.get("snippet", {})
         details = item.get("contentDetails", {})
+        statistics = item.get("statistics", {})
 
         duration_seconds = parse_iso8601_duration_seconds(str(details.get("duration") or ""))
         if duration_seconds <= 0 or duration_seconds > 180:
@@ -246,13 +322,19 @@ def fetch_recent_shorts(
         if published_utc is None or not cutoff <= published_utc <= now_utc:
             continue
 
-        title = str(snippet.get("title") or "").strip()
+        title, title_hashtags = _clean_title_and_title_hashtags(snippet.get("title"))
         if title:
-            description = _WHITESPACE_RE.sub(" ", str(snippet.get("description") or "")).strip()
-            record = (title, description)
+            description = _clean_description(snippet.get("description"))
+            context = _context_with_tags(description, snippet.get("tags"), title_hashtags)
+            record = (title.casefold(), context.casefold())
             if record not in seen_records:
                 seen_records.add(record)
-                videos.append([title, description])
+                videos.append({
+                    "title": title,
+                    "context": context,
+                    "views": _optional_count(statistics.get("viewCount")),
+                    "likes": _optional_count(statistics.get("likeCount")),
+                })
 
     return videos
 
@@ -293,7 +375,7 @@ def atomic_write_json(path: Path, payload: Any) -> None:
 def save_collection(
     output_path: Path | str,
     selected: dict[str, Any],
-    videos: list[list[str]],
+    videos: list[dict[str, Any]],
     *,
     collected_at: str | None = None,
 ) -> None:
