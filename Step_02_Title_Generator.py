@@ -13,7 +13,7 @@ import time
 import unicodedata
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 from urllib.error import HTTPError, URLError
@@ -1126,7 +1126,6 @@ def call_role(
     max_json_retries = 3 if role == "candidate_evaluator" else 2
     role_label = ROLE_DISPLAY_NAMES.get(role, role)
     for retry_index in range(max_json_retries):
-        started_at = time.monotonic()
         request_prompt = prompt() if callable(prompt) else prompt
         if retry_index > 0 and last_error:
             request_prompt += (
@@ -1144,7 +1143,7 @@ def call_role(
                 "status": "failed",
                 "phase": "gemma_execution",
                 "model": _gemma_model_entry()[0],
-                "error": f"{type(exc).__name__}: {str(exc)[:500]}",
+                "error": f"{type(exc).__name__}: {str(exc)[:180]}",
             }
             failures.append(failure)
             if call_history is not None:
@@ -1761,14 +1760,9 @@ def run_pipeline() -> dict[str, Any]:
 
         rerun_template_synthesizer()
 
-    checkpoint_lock = threading.RLock()
-    def checkpoint():
-        with checkpoint_lock:
-            data["source"] = {
-                key: value for key, value in source.items()
-                if key not in {"raw_titles", "titles", "trend_evidence"}
-            }
-            atomic_save_json(OUTPUT, data)
+    def checkpoint() -> None:
+        # Intermediate checkpoints are disabled; persist only the final result.
+        return None
 
     checkpoint()
     state = PipelineState()
@@ -1990,7 +1984,7 @@ def run_pipeline() -> dict[str, Any]:
             data["attempts"].append({
                 "attempt": attempt,
                 "status": "refiner_or_evaluator_failed",
-                "error": f"{type(exc).__name__}: {str(exc)[:700]}",
+                "error": f"{type(exc).__name__}: {str(exc)[:180]}",
             })
             checkpoint()
             if attempt >= MAX_ATTEMPTS:
@@ -2070,13 +2064,9 @@ def run_pipeline() -> dict[str, Any]:
                         + json.dumps(revision_rejections, ensure_ascii=False)
                     )
                 replacements = {row["candidate_id"]: row for row in revised}
-                rejected_revision_ids = sorted(
-                    {row["candidate_id"] for row in revision_targets} - set(replacements)
-                )
-                if rejected_revision_ids:
-
-                # A rejected Title & Copy Refiner variant is not a reason to discard its previously
-                # validated candidate. Keep that original title in the full Candidate Evaluator pool.
+                # Keep validated originals when the Refiner omits a replacement.
+                # A rejected Refiner variant does not discard its original candidate.
+                #                 # validated candidate. Keep that original title in the full Candidate Evaluator pool.
                 # Successful replacements and retained originals are then evaluated together.
                 evaluator_rows = []
                 for original_row in evaluated:
@@ -2130,7 +2120,8 @@ def run_pipeline() -> dict[str, Any]:
                             })
             except RoleExecutionError:
                 raise
-            except Exception as exc:
+            except Exception:
+                pass
 
             # Revised candidates continue through the same per-type state machine.
 
@@ -2197,7 +2188,6 @@ def run_pipeline() -> dict[str, Any]:
     if ranked:
         winner = ranked[0]
         evaluation = winner["evaluation"]
-        gates = evaluation["hard_gates"]
         data["final_selection"] = {
             "title": winner["title"],
             "thumbnail_text": winner.get("thumbnail_text", ""),
@@ -2214,7 +2204,12 @@ def run_pipeline() -> dict[str, Any]:
             compact=True,
         )
     else:
-        checkpoint()
+        failure_summary = {
+            "status": "generation_failed",
+            "attempts": data.get("attempts", []),
+            "all_evaluated": all_evaluated,
+        }
+        atomic_save_json(OUTPUT, failure_summary)
     return data
 
 
