@@ -129,6 +129,11 @@ def generate_one(
         "--neg-prompt", "text, watermark, logo, blurry, distorted, extra limbs",
         "--output", str(output_path),
     ]
+    # OnnxStream's --download mode automatically downloads the selected model
+    # when its model directory is missing; it is a no-op for a complete cache.
+    if not (model_dir / MODEL_ID / "model.txt").is_file():
+        command.append("--download")
+
     completed = subprocess.run(
         command,
         cwd=ROOT,
