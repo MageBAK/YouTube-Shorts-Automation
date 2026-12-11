@@ -9,13 +9,6 @@ requires-python = ">=3.12"
 dependencies = []
 
 [project.optional-dependencies]
-step01 = [
-    "google-api-python-client",
-]
-step02 = [
-    "huggingface_hub[hf_transfer]",
-]
-step03 = [
-    "huggingface_hub>=1.2,<2",
-    "llama-cpp-python>=0.3.34,<0.4",
-]
+step01 = ["google-api-python-client",]
+step02 = ["huggingface_hub[hf_transfer]",]
+step03 = ["huggingface_hub>=1.2,<2","llama-cpp-python>=0.3.34,<0.4",]
