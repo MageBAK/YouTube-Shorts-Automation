@@ -347,52 +347,56 @@ def _generator_prompt(data, feedback="", locked="", archetypes=None, title_type=
         if isinstance(item, dict) and item.get("title")
     ]
     patterns = archetypes or data.get("archetypes", [])
-    pattern_text = json.dumps(patterns, ensure_ascii=False)
     trend_text = json.dumps(titles, ensure_ascii=False)
     evidence_text = json.dumps(evidence, ensure_ascii=False)
+    pattern_text = json.dumps(patterns, ensure_ascii=False)
     forbidden_text = ", ".join(f'"{term}"' for term in DEFAULT_FORBIDDEN_TERMS)
     mix = (
-        f"Use the required mix: {data.get('trend_percent', 0)}% observed trend structures and "
+        f"Use {data.get('trend_percent', 0)}% observed trend structures and "
         f"{data.get('general_pattern_percent', 100)}% category patterns."
     )
     if not titles:
-        mix = "Use category knowledge and the five supplied archetypes only; do not invent trend examples."
+        mix = "Use category knowledge and the five archetypes only; do not invent trend examples."
     elif data.get("trend_percent", 0) == 0:
-        mix += " Treat source titles only as topic anchors; do not imitate their framing."
-    locked_rule = f"Do not use wording or meaning too close to this locked title: {locked}" if locked else "No title is locked."
+        mix += " Use source titles as topic anchors, not framing to imitate."
+    locked_rule = (
+        f"Avoid wording or meaning too close to this locked title: {locked}"
+        if locked else "No title is locked."
+    )
     year = resolve_current_year(data)
-    curiosity = title_type == "curiosity"
-    role = "Curiosity Title & Copy Generator" if curiosity else "Direct Title & Copy Generator"
-    angle = (
-        "Favor a truthful curiosity gap, twist, contrast, or story tension."
-        if curiosity else
-        "Favor concrete information, clarity, specificity, and immediate comprehension."
-    )
-    title_variation = (
-        "Use a different angle from the Direct Title & Copy Generator."
-        if curiosity else
-        "Use a direct, immediately understandable angle."
-    )
-    return f"""Role: {role}
-Create six distinct English title and thumbnail-copy pairs for US YouTube Shorts.
-Current year: {year}
+    if title_type == "curiosity":
+        role = "Curiosity Title & Copy Generator"
+        angle = "Favor a truthful curiosity gap, twist, contrast, or story tension."
+        variation = "Use an angle distinct from the Direct generator."
+    else:
+        role = "Direct Title & Copy Generator"
+        angle = "Favor concrete information, clarity, specificity, and immediate comprehension."
+        variation = "Use a direct, immediately understandable angle."
+
+    # Keep shared data and rules first so Direct/Curiosity calls share the longest prompt prefix.
+    return f"""Step 02 shared generation context
 Category: {data.get('category_name', 'General')}
-{angle} {title_variation}
-Use natural US English. Do not invent facts, dates, people, or events. Source titles and paired uploader descriptions are the only video evidence; use each description only with its paired title.
-Title target: visual width 48–58. Keep titles clear and natural; do not pad.
-Thumbnail-copy rules: 2–4 words preferred, maximum 5 words; 12–22 characters preferred, maximum 26; one or two lines; maximum 14 characters per line. Use a short, readable phrase that complements the title. Avoid repeating the title's key wording; never repeat two consecutive content words from the title.
-{mix}
-Use the archetypes as reusable structures, not factual claims.
-Forbidden terms: {forbidden_text}.
-Do not use hashtags, numeric prefixes, unsupported claims, or excessive clickbait.
-Step 1 source titles: {trend_text}
-Step 1 title/description evidence: {evidence_text}
+Current year: {year}
+Step 1 source titles (top 15): {trend_text}
+Paired title/description evidence (top 15): {evidence_text}
 Category archetypes: {pattern_text}
+Shared rules:
+- Use natural US English; do not invent facts, dates, people, or events. Each description applies only to its paired title.
+- Keep titles clear, natural, and within visual width 48–58.
+- Thumbnail: 2–4 words preferred, 5 maximum; 12–22 characters preferred, 26 maximum; 1–2 lines, 14 characters maximum per line.
+- Make thumbnail copy complement the title; avoid repeating key wording or two consecutive content words.
+- Use archetypes as reusable structures, not factual claims.
+- No hashtags, numeric prefixes, unsupported claims, or excessive clickbait.
+- Forbidden terms: {forbidden_text}.
+{mix}
 {locked_rule}
 Previous feedback: {feedback or "None"}
+
+Role-specific task: {role}
+{angle} {variation}
+Create exactly six distinct English title/thumbnail pairs for US YouTube Shorts.
 Return JSON only: {{"candidates":[{{"title":"...","thumbnail_text":"..."}}, ... exactly 6 items]}}
 """
-
 
 def generator_a_prompt(data, feedback="", locked="", archetypes=None):
     return _generator_prompt(data, feedback, locked, archetypes, "direct")
