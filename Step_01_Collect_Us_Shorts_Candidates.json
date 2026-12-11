@@ -1,8 +1,5 @@
 {
-  "upload_status": {
-    "id": "24",
-    "completed_at": "2026-12-03T00:00:00+09:00"
-  },
+  "upload_status": {"id":"24","completed_at":"2026-12-03T00:00:00+09:00"},
   "categories": [
     {"rank": 1, "id": "24", "name": "Entertainment", "completed_at": "2026-12-02T00:00:00+09:00"},
     {"rank": 2, "id": "10", "name": "Music", "completed_at": "2026-12-02T00:00:00+09:00"},
@@ -31,9 +28,5 @@
     "next_category_id": "2",
     "next_category_name": "Autos & Vehicles"
   },
-  "step01_settings": {
-    "region_code": "US",
-    "max_results": 50,
-    "minimum_valid_results_before_expansion": 5
-  }
+  "step01_settings": {"region_code":"US","max_results":50,"minimum_valid_results_before_expansion":5}
 }
