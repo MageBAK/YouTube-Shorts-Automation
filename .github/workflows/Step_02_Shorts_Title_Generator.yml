@@ -16,16 +16,16 @@ jobs:
     timeout-minutes: 360
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
       - name: Restore llama-server cache
         id: llama-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/llama-prebuilt
           key: llama-server-ubuntu-x64-${{ runner.os }}-b13093
@@ -61,7 +61,7 @@ jobs:
 
       - name: Restore Gemma GGUF cache
         id: model-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/step02-model/google_gemma-4-E4B-it-Q4_K_M.gguf
           key: gemma-4-e4b-it-q4km-bartowski-v1
