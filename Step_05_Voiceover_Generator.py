@@ -74,7 +74,7 @@ def run_gemma(prompt: str) -> dict[str, Any]:
     if not binary or not Path(binary).is_file() or not model or not Path(model).is_file():
         raise RuntimeError("Text-only llama-cli or Gemma 4 E4B-it GGUF is unavailable.")
     command = [
-        binary, "-m", model, "--ctx-size", "8192",
+        binary, "-m", model, "--jinja", "--ctx-size", "8192",
         "--reasoning", "off", "--reasoning-budget", "0",
         "--threads", str(max(2, min(os.cpu_count() or 2, 8))), "-ngl", "0",
         "--temp", "0.1", "--top-p", "0.8", "--top-k", "40",
@@ -83,12 +83,16 @@ def run_gemma(prompt: str) -> dict[str, Any]:
     result = subprocess.run(command, check=False, capture_output=True, text=True, timeout=2400)
     if result.returncode != 0:
         raise RuntimeError(
-            f"Gemma voice-direction planning failed (exit {result.returncode}).\n"
+            f"Gemma voice-direction planning failed (exit {result.returncode}).\\n"
             + (result.stdout or "")[-4000:] + (result.stderr or "")[-4000:]
         )
-    decoder = json.JSONDecoder()
     output = result.stdout or ""
-    for match in re.finditer(r"\{", output):
+    for marker in ("<channel|>", "<|channel>final", "<|channel>"):
+        if marker in output:
+            output = output.rsplit(marker, 1)[-1]
+            break
+    decoder = json.JSONDecoder()
+    for match in re.finditer(r"\\{", output):
         try:
             candidate, _ = decoder.raw_decode(output[match.start():])
         except json.JSONDecodeError:
@@ -96,8 +100,6 @@ def run_gemma(prompt: str) -> dict[str, Any]:
         if isinstance(candidate, dict) and "speaker" in candidate and "scenes" in candidate:
             return candidate
     raise RuntimeError("Gemma did not return valid JSON: " + output[-3000:] + (result.stderr or "")[-1000:])
-
-
 def create_plan() -> dict[str, Any]:
     settings = read_json(SETTINGS)
     context = build_context()
