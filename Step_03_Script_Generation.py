@@ -1283,7 +1283,7 @@ Step 1 trend examples are style references only, never facts about this video:
 Requirements:
 - Write 95–145 spoken words in natural US English; aim for 105–125 words for about 45 seconds.
 - Scene narration is the entire spoken script. Put the exact hook sentence at the start of scene_01 and the exact ending sentence at the end of the final scene. The hook/ending fields are metadata copies of those spoken sentences; do not omit them from scenes or speak them twice.
-- Build a clear progression. Every scene must add a new point or move the story forward; no padding.
+- Build a clear progression. Every scene must add a new point or move the story forward; no padding.\n- Never use semicolons (;) or em dashes (—) in spoken lines; use periods or commas instead.
 - Use concrete, everyday spoken language. Prefer clear actions and plain descriptions over abstract or literary wording. Avoid terms such as "duality", "chasm", "facade", "tangible", "boundless", and "undeniable".
 - Do not repeat the exact full title or thumbnail phrase anywhere in narration.
 - Stay within facts supported by the approved title and thumbnail. Do not invent events, locations, possessions, dialogue, statistics, motives, sources, or claims. Trend examples are not evidence about this video.
@@ -1305,7 +1305,7 @@ def build_content_editor_prompt(selected, script, revision_feedback=None, revisi
 Approved title (preserve exactly as metadata): {selected['title']}
 Approved thumbnail text (support its promise; do not quote it): {selected.get('thumbnail_text') or "(not supplied)"}
 {revision}
-- Keep 95–145 spoken words; aim for 105–125. Add no filler.
+- Keep 95–145 spoken words; aim for 105–125. Add no filler.\n- Never use semicolons (;) or em dashes (—) in spoken lines; use periods or commas instead.
 - The first scene narration must begin with the exact hook sentence. The final scene narration must end with the exact ending sentence. Hook and ending metadata must match the spoken scene text exactly.
 - Use plain, concrete, conversational US English; remove abstract essay wording such as "duality", "chasm", "facade", "tangible", "boundless", and "undeniable".
 - Never repeat the exact full title or thumbnail phrase in narration.
@@ -1314,6 +1314,15 @@ Approved thumbnail text (support its promise; do not quote it): {selected.get('t
 Return the complete revised script in the same JSON schema:
 {json.dumps(script,ensure_ascii=False)}
 Return ONLY JSON with title, language, target_duration_seconds, hook, ending, and scenes containing only scene_id and narration."""
+
+def _clean_spoken_punctuation(text: str) -> str:
+    """Normalize spoken narration to periods and commas, never semicolons or em dashes."""
+    cleaned = re.sub(r"\s+", " ", text).strip()
+    cleaned = re.sub(r"\s*;\s*", ". ", cleaned)
+    cleaned = re.sub(r"\s*[—–]\s*", ", ", cleaned)
+    cleaned = re.sub(r"\.\.+", ".", cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
 
 def normalize(payload, selected_title, thumbnail_text=""):
     if not isinstance(payload, dict):
@@ -1333,8 +1342,8 @@ def normalize(payload, selected_title, thumbnail_text=""):
         raise ValueError("Script hook must be a non-empty string.")
     if not isinstance(ending, str) or not ending.strip():
         raise ValueError("Script ending must be a non-empty string.")
-    hook_clean = re.sub(r"\s+", " ", hook).strip()
-    ending_clean = re.sub(r"\s+", " ", ending).strip()
+    hook_clean = _clean_spoken_punctuation(hook)
+    ending_clean = _clean_spoken_punctuation(ending)
 
     scenes = payload.get("scenes")
     if not isinstance(scenes, list) or not 5 <= len(scenes) <= 9:
@@ -1349,7 +1358,7 @@ def normalize(payload, selected_title, thumbnail_text=""):
             raise ValueError(f"Scene {index} narration must be a non-empty string.")
         normalized_scenes.append({
             "scene_id": f"scene_{index:02d}",
-            "narration": re.sub(r"\s+", " ", narration).strip(),
+            "narration": _clean_spoken_punctuation(narration),
         })
 
     if not normalized_scenes[0]["narration"].startswith(hook_clean):
@@ -1425,7 +1434,7 @@ Review:
 2. Does scene_01 start with the exact hook and does the final scene end with the exact ending?
 3. Is it 95–145 spoken words, paced naturally for a 35–55 second Short?
 4. Does every scene move the story forward using concrete, conversational US English?
-5. Are claims limited to what the title/context supports?
+5. Are claims limited to what the title/context supports?\n6. Do the spoken lines avoid semicolons (;) and em dashes (—)?
 Quality scoring:
 - Deduct at least 25 points and choose REVISE if the script reads like an abstract summary, leans on literary abstractions, lacks a clear scene-to-scene progression, or is padded.
 - Exact title/thumbnail phrase repetition, hook/ending mismatch, or a word count outside 95–145 are major defects; choose REVISE and score no higher than 60.
