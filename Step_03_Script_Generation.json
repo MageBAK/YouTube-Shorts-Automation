@@ -1,41 +1,11 @@
-{
-  "title": "Real Steel Fights Happen Now",
-  "language": "en",
-  "target_duration_seconds": 45,
-  "hook": "These aren't just toys; these are serious fights.",
-  "ending": "The roar of the crowd proves one thing: these battles are never over.",
-  "scenes": [
-    {
-      "scene_id": "scene_01",
-      "narration": "These aren't just toys; these are serious fights. Look at these machines. They aren't built for play; they are built for raw power."
-    },
-    {
-      "scene_id": "scene_02",
-      "narration": "Every robot is a metal giant. Big frames, heavy armor—they look like walking tanks, ready to clash."
-    },
-    {
-      "scene_id": "scene_03",
-      "narration": "The signal drops. The instant they lock up—that first, heavy impact. The fight has begun."
-    },
-    {
-      "scene_id": "scene_04",
-      "narration": "It's a fast blur. Steel hits steel in a quick exchange of powerful hits and dodging moves."
-    },
-    {
-      "scene_id": "scene_05",
-      "narration": "One machine starts to take the lead. It finds a gap, pushing its opponent right to the edge."
-    },
-    {
-      "scene_id": "scene_06",
-      "narration": "Then comes the knockout blow. A huge, perfectly timed strike that shakes the whole arena."
-    },
-    {
-      "scene_id": "scene_07",
-      "narration": "The dust settles. One giant stands victorious, the other momentarily beaten in the tough fight."
-    },
-    {
-      "scene_id": "scene_08",
-      "narration": "The roar of the crowd proves one thing: these battles are never over."
-    }
-  ]
-}
+[
+  "These aren't just toys; these are serious fights.",
+  "Look at these machines. They aren't built for play; they are built for raw power.",
+  "Every robot is a metal giant. Big frames, heavy armor—they look like walking tanks, ready to clash.",
+  "The signal drops. The instant they lock up—that first, heavy impact. The fight has begun.",
+  "It's a fast blur. Steel hits steel in a quick exchange of powerful hits and dodging moves.",
+  "One machine starts to take the lead. It finds a gap, pushing its opponent right to the edge.",
+  "Then comes the knockout blow. A huge, perfectly timed strike that shakes the whole arena.",
+  "The dust settles. One giant stands victorious, the other momentarily beaten in the tough fight.",
+  "The roar of the crowd proves one thing: these battles are never over."
+]
