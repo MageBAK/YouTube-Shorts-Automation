@@ -2,12 +2,6 @@ name: Step 06 | Background Images
 
 on:
   workflow_dispatch:
-    inputs:
-      force:
-        description: Replace existing Step 06 images and manifest
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: write
@@ -186,11 +180,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "${{ inputs.force }}" == "true" ]]; then
-            python Step_06_Background_Images.py --force
-          else
-            python Step_06_Background_Images.py
-          fi
+          python Step_06_Background_Images.py --force
 
       - name: Save SDXL Turbo model cache quietly
         if: always() && steps.model-cache.outputs.cache-hit != 'true'
