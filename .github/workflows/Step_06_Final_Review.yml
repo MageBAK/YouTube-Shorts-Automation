@@ -40,6 +40,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install --yes --no-install-recommends ffmpeg
           python -m pip install --quiet --disable-pip-version-check -e ".[step06]"
+          python -m py_compile Step_06_Final_Review.py
 
       - name: Download Qwen3 Review Models Quietly
         if: steps.review-cache.outputs.cache-hit != 'true'
