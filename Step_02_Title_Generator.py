@@ -130,6 +130,7 @@ def _start_gemma_server() -> str:
             "--no-webui",
             "--log-disable",
         ]
+        print("[Step 02] starting llama-server", flush=True)
         _GEMMA_PROCESS = subprocess.Popen(
             command,
             cwd=str(ROOT),
@@ -150,6 +151,7 @@ def _start_gemma_server() -> str:
                 request = Request(_GEMMA_BASE_URL + "/health", headers={"Accept": "application/json"})
                 with urlopen(request, timeout=3) as response:
                     if response.status == 200:
+                        print(f"[Step 02] llama-server ready ({_GEMMA_BASE_URL})", flush=True)
                         atexit.register(_stop_gemma_server)
                         return _GEMMA_BASE_URL
             except (HTTPError, URLError, TimeoutError, OSError) as exc:
@@ -240,21 +242,21 @@ Return JSON only:
 
 def validate_category_synthesizer_output(payload: dict[str, Any]) -> list[dict[str, str]]:
     if not isinstance(payload, dict) or not isinstance(payload.get("archetypes"), list):
-        raise ValueError("Category Synthesizer response must contain archetypes")
+        raise ValueError("Template Synthesizer response must contain archetypes")
     items = payload["archetypes"]
     if len(items) != 5:
-        raise ValueError("Category Synthesizer must return exactly five archetypes")
+        raise ValueError("Template Synthesizer must return exactly five archetypes")
     result: list[dict[str, str]] = []
     seen: set[str] = set()
     for item in items:
         if not isinstance(item, dict):
-            raise ValueError("Category Synthesizer returned a non-object archetype")
+            raise ValueError("Template Synthesizer returned a non-object archetype")
         archetype_id = item.get("archetype_id")
         if not isinstance(archetype_id, str) or not archetype_id.strip():
             raise ValueError("Archetype is missing archetype_id")
         archetype_id = archetype_id.strip()
         if archetype_id in seen:
-            raise ValueError("Category Synthesizer returned duplicate archetype IDs")
+            raise ValueError("Template Synthesizer returned duplicate archetype IDs")
         fields = {}
         for key in ("pattern", "purpose", "template"):
             value = item.get(key)
@@ -579,57 +581,6 @@ def validate_ai_judge_output(
     # Cross-batch duplicate targets are validated after all Judge batches are merged.
     return {"evaluations": output}
 
-
-# --- Inlined from AI_Noise_Cleaner.py ---
-def noise_cleaner_prompt(rows: list[dict[str, Any]], category_name: str) -> str:
-    source = [
-        {"source_index": i, "title": str(row.get("title", "")).strip()}
-        for i, row in enumerate(rows)
-        if isinstance(row, dict) and str(row.get("title", "")).strip()
-    ]
-    return f"""You clean noisy source titles for an English-language YouTube Shorts title pipeline.
-Category: {category_name}
-For each useful source title, remove irrelevant prefixes, hashtags, duplicated wording, channel noise,
-and formatting debris. Preserve the original meaning and factual claims. Do not summarize, embellish,
-translate, or add facts. Omit titles that are unusable, contextless, or not actually about this category.
-Keep the original source_index so every result can be traced to its input.
-Input: {json.dumps(source, ensure_ascii=False)}
-Return JSON only:
-{{"cleaned_titles":[{{"source_index":0,"cleaned_title":"...","reason":"cleaned"}}]}}
-"""
-
-
-def validate_noise_cleaner_output(payload: dict[str, Any], rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    if not isinstance(payload, dict) or not isinstance(payload.get("cleaned_titles"), list):
-        raise ValueError("Noise Cleaner response must contain cleaned_titles")
-    valid_indices = {
-        i for i, row in enumerate(rows)
-        if isinstance(row, dict) and isinstance(row.get("title"), str) and row["title"].strip()
-    }
-    seen: set[int] = set()
-    cleaned: list[dict[str, Any]] = []
-    for item in payload["cleaned_titles"]:
-        if not isinstance(item, dict):
-            raise ValueError("Noise Cleaner returned a non-object title")
-        index = item.get("source_index")
-        title = item.get("cleaned_title")
-        if isinstance(index, bool) or not isinstance(index, int) or index not in valid_indices:
-            raise ValueError("Noise Cleaner returned an invalid source_index")
-        if index in seen:
-            raise ValueError("Noise Cleaner returned a duplicate source_index")
-        if not isinstance(title, str) or not title.strip():
-            raise ValueError("Noise Cleaner returned an empty cleaned_title")
-        title = re.sub(r"\s+", " ", title).strip()
-        if len(title) > 500:
-            raise ValueError("Noise Cleaner output is unexpectedly long")
-        seen.add(index)
-        cleaned.append({
-            "source_index": index,
-            "source_title": rows[index]["title"],
-            "title": title,
-            "reason": str(item.get("reason", "cleaned"))[:240],
-        })
-    return cleaned
 
 # --- Step 02 model execution errors ---
 class RoleExecutionError(RuntimeError):
@@ -1113,6 +1064,15 @@ def source_mix(count: int) -> tuple[int, int, str]:
     return 90, 10, "strong_trend"
 
 
+ROLE_LABELS = {
+    "template_synthesizer": "Template Synthesizer",
+    "direct_title_copy_generator": "Direct Title & Copy Generator",
+    "curiosity_title_copy_generator": "Curiosity Title & Copy Generator",
+    "candidate_evaluator": "Candidate Evaluator",
+    "title_copy_refiner": "Title & Copy Refiner",
+}
+
+
 def call_role(
     role: str,
     prompt: Any,
@@ -1125,8 +1085,15 @@ def call_role(
     """Execute a logical Step 02 role with the single fixed Gemma-4-E4B-it model."""
     failures = []
     last_error = ""
-    max_json_retries = 3 if role == "ai_judge" else 2
+    max_json_retries = 3 if role == "candidate_evaluator" else 2
+    role_label = ROLE_LABELS.get(role, role)
     for retry_index in range(max_json_retries):
+        started_at = time.monotonic()
+        print(
+            f"[Step 02] -> {role_label} started "
+            f"(attempt {retry_index + 1}/{max_json_retries})",
+            flush=True,
+        )
         request_prompt = prompt() if callable(prompt) else prompt
         if retry_index > 0 and last_error:
             request_prompt += (
@@ -1140,6 +1107,7 @@ def call_role(
         except Exception as exc:
             failure = {
                 "role": role,
+                "role_name": role_label,
                 "status": "failed",
                 "phase": "gemma_execution",
                 "model": _gemma_model_entry()[0],
@@ -1148,8 +1116,13 @@ def call_role(
             failures.append(failure)
             if call_history is not None:
                 call_history.append(failure)
-            message = f"Gemma-4-E4B-it could not execute {role}: {failure['error']}"
-            if role == "ai_judge":
+            elapsed = time.monotonic() - started_at
+            print(
+                f"[Step 02] !! {role_label} failed ({elapsed:.1f}s): {type(exc).__name__}",
+                flush=True,
+            )
+            message = f"Gemma-4-E4B-it could not execute {role_label}: {failure['error']}"
+            if role == "candidate_evaluator":
                 raise JudgeExecutionError(message) from exc
             raise RoleExecutionError(message) from exc
 
@@ -1158,19 +1131,28 @@ def call_role(
         except Exception as exc:
             failure = {
                 "role": role,
+                "role_name": role_label,
                 "status": "invalid_response",
                 "model": _gemma_model_entry()[0],
                 "retry": retry_index + 1,
                 "error": f"{type(exc).__name__}: {str(exc)[:500]}",
             }
             last_error = failure["error"]
+            elapsed = time.monotonic() - started_at
+            print(
+                f"[Step 02] !! {role_label} invalid response ({elapsed:.1f}s): {type(exc).__name__}",
+                flush=True,
+            )
             failures.append(failure)
             if call_history is not None:
                 call_history.append(failure)
             continue
 
+        elapsed = time.monotonic() - started_at
+        print(f"[Step 02] <- {role_label} completed ({elapsed:.1f}s)", flush=True)
         metadata = {
             "role": role,
+            "role_name": role_label,
             "status": "success",
             "manufacturer": _gemma_model_entry()[1],
             "model_id": _gemma_model_entry()[0],
@@ -1182,10 +1164,10 @@ def call_role(
             call_history.append(metadata)
         return validated, metadata
 
-    message = f"Gemma-4-E4B-it returned no valid structured response for {role}: " + " | ".join(
+    message = f"Gemma-4-E4B-it returned no valid structured response for {role_label}: " + " | ".join(
         item["error"] for item in failures
     )
-    if role == "ai_judge":
+    if role == "candidate_evaluator":
         raise JudgeExecutionError(message)
     raise RoleExecutionError(message)
 
@@ -1252,28 +1234,10 @@ def _apply_path_b_fallback(data: dict[str, Any], locked: dict[str, dict[str, Any
 
 
 
-def _run_noise_cleaner(source, history):
-    raw = source["raw_titles"]
-    if not raw:
-        return []
-    cleaned, _ = call_role(
-        "noise_cleaner",
-        noise_cleaner_prompt(raw, source["category_name"]),
-        lambda payload: validate_noise_cleaner_output(payload, raw),
-        0.0,
-        900,
-        history,
-    )
-    by_index = {index: item for index, item in enumerate(raw)}
-    for item in cleaned:
-        item["source_title"] = by_index[item["source_index"]]["title"]
-    return cleaned
-
-
 def _run_generator(role, source, archetypes, feedback, locked_title, attempt, order_start, history):
-    prompt_builder = generator_a_prompt if role == "generator_a" else generator_b_prompt
+    prompt_builder = generator_a_prompt if role == "direct_title_copy_generator" else generator_b_prompt
     prompt_factory = lambda: prompt_builder(source, feedback, locked_title, source.get("archetypes", archetypes))
-    temperature = 0.55 if role == "generator_a" else 0.80
+    temperature = 0.55 if role == "direct_title_copy_generator" else 0.80
     titles, _ = call_role(
         role,
         prompt_factory,
@@ -1282,7 +1246,7 @@ def _run_generator(role, source, archetypes, feedback, locked_title, attempt, or
         450,
         history,
     )
-    title_type = "direct" if role == "generator_a" else "curiosity"
+    title_type = "direct" if role == "direct_title_copy_generator" else "curiosity"
     rows = []
     for offset, title in enumerate(titles):
         rows.append({
@@ -1298,14 +1262,14 @@ def _run_generator(role, source, archetypes, feedback, locked_title, attempt, or
 def _run_generators_sequential(
     source, archetypes, feedback, locked_title, attempt, order_start, history
 ):
-    """Run Generator A then B through the shared Gemma-4-E4B-it runtime."""
+    """Run the Direct then Curiosity generator through the shared Gemma-4-E4B-it runtime."""
     generated = {}
     errors = {}
     order_by_role = {
-        "generator_a": order_start,
-        "generator_b": order_start + 6,
+        "direct_title_copy_generator": order_start,
+        "curiosity_title_copy_generator": order_start + 6,
     }
-    for role in ("generator_a", "generator_b"):
+    for role in ("direct_title_copy_generator", "curiosity_title_copy_generator"):
         try:
             generated[role] = _run_generator(
                 role, source, archetypes, feedback, locked_title,
@@ -1377,7 +1341,7 @@ def _run_ai_editor(rows, feedback, history, current_year=None, tone_tag="categor
     if not rows:
         return rows
     if len(rows) > 12:
-        raise ValueError("AI Editor may receive at most twelve candidates")
+        raise ValueError("Title & Copy Refiner may receive at most twelve candidates")
     updated = []
     batch_size = 8
     response_schema = _ai_editor_response_schema()
@@ -1387,7 +1351,7 @@ def _run_ai_editor(rows, feedback, history, current_year=None, tone_tag="categor
             batch, feedback, current_year=current_year, tone_tag=tone_tag
         )
         edits, _ = call_role(
-            "ai_editor",
+            "title_copy_refiner",
             prompt,
             lambda payload, batch=batch: validate_ai_editor_output(payload, batch),
             0.15,
@@ -1586,7 +1550,7 @@ def _run_ai_judge(rows, source, thumbnail_text, locked_title, content_context, h
         try:
             result, judge_a_meta = _evaluate_judge_batch(
                 batch, source, thumbnail_text, locked_title, content_context,
-                history, "ai_judge", rows,
+                history, "candidate_evaluator", rows,
             )
             judge_a_evals.extend(result["evaluations"])
         except JudgeExecutionError as exc:
@@ -1770,17 +1734,9 @@ def run_pipeline() -> dict[str, Any]:
         "review_warnings": [],
     }
 
-    cleaned_all = _run_noise_cleaner(source, history)
-    cleaned = cleaned_all[:12]
-    source["noise_cleaner_selection"] = {
-        "cleaned_count": len(cleaned_all),
-        "retained_count": len(cleaned),
-        "target_maximum": 12,
-        "discarded_after_popularity_sort": len(cleaned_all) - len(cleaned),
-    }
-    source["titles"] = cleaned
+    source["titles"] = source.get("raw_titles", [])
     source.pop("raw_titles", None)
-    count = len(cleaned)
+    count = len(source["titles"])
     trend_percent, pattern_percent, band = source_mix(count)
     source.update({
         "usable_count": count,
@@ -1791,13 +1747,13 @@ def run_pipeline() -> dict[str, Any]:
         "archetypes": [],
     })
 
-    # Category Synthesizer runs when four or fewer usable source titles remain.
+    # Template Synthesizer runs when four or fewer usable source titles remain.
     if count <= 4:
         source["archetypes"] = []
 
         def rerun_category_synthesizer() -> None:
             refreshed, _ = call_role(
-                "category_synthesizer",
+                "template_synthesizer",
                 category_synthesizer_prompt(
                     source["category_name"],
                     source.get("category_description", ""),
@@ -1825,7 +1781,7 @@ def run_pipeline() -> dict[str, Any]:
     thumbnail_text = str(videos.get("thumbnail_text") or "").strip()
     content_context = videos.get("content_context") or videos.get("script_content") or ""
     content_context = content_context if isinstance(content_context, str) else ""
-    data["semantic_review"] = "AI Judge integrated; no separate Filter or embedding service"
+    data["semantic_review"] = "Candidate Evaluator integrated; no separate Filter or embedding service"
 
     state = PipelineState()
     locked: dict[str, dict[str, Any]] = {}
@@ -1837,13 +1793,18 @@ def run_pipeline() -> dict[str, Any]:
 
     while state.attempt_count <= MAX_ATTEMPTS and not state.complete:
         attempt = state.attempt_count
+        print(
+            f"[Step 02] === Round {attempt}/{MAX_ATTEMPTS} "
+            f"(locked={list(locked.keys())}) ===",
+            flush=True,
+        )
         missing_type = state.missing_type
         partial = missing_type is not None
         locked_title = next(iter(locked.values()))["title"] if locked else ""
         generator_roles = (
-            ["generator_a"] if partial and missing_type == "direct"
-            else ["generator_b"] if partial and missing_type == "curiosity"
-            else ["generator_a", "generator_b"]
+            ["direct_title_copy_generator"] if partial and missing_type == "direct"
+            else ["curiosity_title_copy_generator"] if partial and missing_type == "curiosity"
+            else ["direct_title_copy_generator", "curiosity_title_copy_generator"]
         )
         generation_feedback = feedback
         if avoid_locked and locked_title:
@@ -1897,7 +1858,7 @@ def run_pipeline() -> dict[str, Any]:
         )
         # Immediately retry only the title type with zero candidates passing Python rules.
         retry_types = [missing_type] if partial else ["direct", "curiosity"]
-        role_by_type = {"direct": "generator_a", "curiosity": "generator_b"}
+        role_by_type = {"direct": "direct_title_copy_generator", "curiosity": "curiosity_title_copy_generator"}
         for title_type in retry_types:
             if any(row.get("type") == title_type for row in rule_accepted):
                 continue
@@ -2092,7 +2053,7 @@ def run_pipeline() -> dict[str, Any]:
                         "evaluation": evaluation,
                     })
 
-        # AI Judge scores and de-duplicates; Python retains one best candidate per title type.
+        # Candidate Evaluator scores and de-duplicates; Python retains one best candidate per title type.
 
         # Preserve the existing single Editor revision when candidates remain below the required thresholds.
         revision_targets = [
@@ -2396,7 +2357,7 @@ def run_pipeline() -> dict[str, Any]:
     if not content_context.strip():
         data["review_warnings"].append(
             "Content Alignment cannot be fully verified: Step 01 input contains no script/content_context. "
-            "AI Judge marks this Hard Gate pending."
+            "Candidate Evaluator marks this Hard Gate pending."
         )
     if not thumbnail_text:
         data["review_warnings"].append(
@@ -2410,10 +2371,10 @@ def run_pipeline() -> dict[str, Any]:
     def resolved_model(role):
         return latest_by_role.get(role) or {}
 
-    gen_a_model = resolved_model("generator_a")
-    gen_b_model = resolved_model("generator_b")
-    editor_model = resolved_model("ai_editor")
-    judge_model = resolved_model("ai_judge")
+    gen_a_model = resolved_model("direct_title_copy_generator")
+    gen_b_model = resolved_model("curiosity_title_copy_generator")
+    editor_model = resolved_model("title_copy_refiner")
+    judge_model = resolved_model("candidate_evaluator")
     judge_b_model = judge_model
     shared_model = {
         "manufacturer": editor_model.get("manufacturer") or "Google",
