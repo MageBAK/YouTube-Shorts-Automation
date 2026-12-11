@@ -20,6 +20,22 @@ jobs:
         with:
           ref: ${{ github.ref_name }}
 
+      - name: Select Latest Run Folder
+        id: run_date
+        shell: bash
+        run: |
+          set -euo pipefail
+          RUN_DATE="$(find "$GITHUB_WORKSPACE" -mindepth 2 -maxdepth 2 -type f -name Step_01_Collect_Candidates.json -print | awk -F/ '{print $(NF-1)}' | grep -E '^[0-9]{8}[[:space:]]*$' | sort | tail -n 1)"
+          if [ -z "$RUN_DATE" ]; then
+            echo "::error::No YYYYMMDD run folder with Step_01_Collect_Candidates.json was found."
+            exit 1
+          fi
+          RUN_DATA_DIR="$GITHUB_WORKSPACE/$RUN_DATE"
+          echo "run_date=$RUN_DATE" >> "$GITHUB_OUTPUT"
+          echo "run_data_dir=$RUN_DATA_DIR" >> "$GITHUB_OUTPUT"
+          echo "RUN_DATE=$RUN_DATE" >> "$GITHUB_ENV"
+          echo "RUN_DATA_DIR=$RUN_DATA_DIR" >> "$GITHUB_ENV"
+
       - name: Prepare Python Runtime
         uses: actions/setup-python@v7
         with:
@@ -31,9 +47,10 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
 
-          path = Path("Step_03_Script_Generation.json")
+          path = Path(os.environ["RUN_DATA_DIR"]) / "Step_03_Script_Generation.json"
           if not path.is_file():
               raise SystemExit("Step 03 script input was not found.")
 
@@ -49,9 +66,9 @@ jobs:
 
       - name: Build Subtitle Blocks
         env:
-          STEP04_INPUT_PATH: ${{ github.workspace }}/Step_03_Script_Generation.json
-          STEP04_OUTPUT_PATH: ${{ github.workspace }}/Step_04_Subtitle_Builder.json
-        run: python Step_04_Subtitle_Builder.py --force
+          STEP04_INPUT_PATH: ${{ steps.run_date.outputs.run_data_dir }}/Step_03_Script_Generation.json
+          STEP04_OUTPUT_PATH: ${{ steps.run_date.outputs.run_data_dir }}/Step_04_Subtitle_Builder.json
+        run: python source/Step_04_Subtitle_Builder.py --force
 
       - name: Validate Step 04 Subtitle Output
         shell: bash
@@ -59,9 +76,10 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
 
-          path = Path("Step_04_Subtitle_Builder.json")
+          path = Path(os.environ["RUN_DATA_DIR"]) / "Step_04_Subtitle_Builder.json"
           output = json.loads(path.read_text(encoding="utf-8"))
           if not isinstance(output, list) or not output:
               raise SystemExit("Step 04 output must be a non-empty list of [scene_id, text] pairs.")
@@ -93,7 +111,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          OUTPUT_PATH="Step_04_Subtitle_Builder.json"
+          OUTPUT_PATH="$RUN_DATE/Step_04_Subtitle_Builder.json"
           if [ -z "$(git status --porcelain -- "$OUTPUT_PATH")" ]; then
             echo "No new subtitle output was written."
             exit 0
