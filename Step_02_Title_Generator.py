@@ -1027,58 +1027,38 @@ def parse_json(raw: str) -> dict[str, Any]:
     return value
 
 def trend_data(videos: dict[str, Any]) -> dict[str, Any]:
-    """Prepare 60-hour source titles and compact trend evidence for Generator and Judge."""
+    """Prepare Step 01 title/description records as compact trend evidence."""
     outer = videos
     videos = outer.get("data") if isinstance(outer.get("data"), dict) else outer
     collected_at = parse_datetime(videos.get("collected_at")) or datetime.now(timezone.utc)
-    title_only = isinstance(videos.get("title"), list)
-    raw_rows = videos.get("videos", [])
-    if title_only:
+    raw_rows = videos.get("data", [])
+    if not isinstance(raw_rows, list):
+        raw_rows = videos.get("videos", [])
+    if not raw_rows and isinstance(videos.get("title"), list):
+        # Backward compatibility for older Step 01 files with parallel arrays.
         titles_in = videos.get("title", [])
         descriptions_in = videos.get("description", [])
         descriptions_in = descriptions_in if isinstance(descriptions_in, list) else []
         raw_rows = [
             {
                 "title": title,
-                "description": descriptions_in[index] if index < len(descriptions_in) and isinstance(descriptions_in[index], str) else "",
+                "description": descriptions_in[index] if index < len(descriptions_in) else "",
             }
             for index, title in enumerate(titles_in)
             if isinstance(title, str)
         ]
-    rows = []
-    for row in raw_rows:
-        if not isinstance(row, dict) or not isinstance(row.get("title"), str) or not row["title"].strip():
-            continue
-        # Step 01 already filters candidates to the configured 60-hour window.
-        # Older input files may include published_at; validate it when present.
-        if row.get("published_at"):
-            published = parse_datetime(row.get("published_at"))
-            if published is None:
-                continue
-            age_hours = (collected_at - published).total_seconds() / 3600
-            if age_hours < 0 or age_hours > 60:
-                continue
-        rows.append(row)
-
-    rows.sort(key=lambda row: safe_int(row.get("rank")) or 10**9)
-    rows = rows[:50]
-    titles = [
-        {"title": re.sub(r"\\s+", " ", row["title"]).strip()}
-        for row in rows
-    ]
+    rows = [
+        {"title": row["title"].strip(), "description": str(row.get("description") or "")}
+        for row in raw_rows
+        if isinstance(row, dict) and isinstance(row.get("title"), str) and row["title"].strip()
+    ][:50]
+    titles = [{"title": re.sub(r"\\s+", " ", row["title"]).strip()} for row in rows]
     evidence = []
-    for fallback_rank, row in enumerate(rows, 1):
-        item = {
-            "rank": safe_int(row.get("rank")) or fallback_rank,
-            "title": re.sub(r"\\s+", " ", row["title"]).strip(),
-        }
-        description = str(row.get("description") or "").strip()
+    for rank, row in enumerate(rows, 1):
+        item = {"rank": rank, "title": re.sub(r"\\s+", " ", row["title"]).strip()}
+        description = row["description"].strip()
         if description:
             item["description"] = description[:500]
-        if row.get("views_per_hour") is not None:
-            item["views_per_hour"] = round(float(row.get("views_per_hour") or 0), 2)
-        if row.get("engagement_rate") is not None:
-            item["engagement_rate"] = round(float(row.get("engagement_rate") or 0), 4)
         evidence.append(item)
     return {
         "collected_at": videos.get("collected_at"),
