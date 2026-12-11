@@ -14,7 +14,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent
 INPUT_PATH = ROOT / "Step_03_Script_Generation.json"
-OUTPUT_PATH = ROOT / "Step_04_Subtitles.json"
+OUTPUT_PATH = ROOT / "Step_04_Subtitle_Builder.json"
 
 EXPECTED_LANGUAGE = "en"
 MIN_SCENES = 5
@@ -452,7 +452,7 @@ def main() -> None:
     parser.add_argument(
         "--force",
         action="store_true",
-        help="Replace an existing Step_04_Subtitles.json output.",
+        help="Replace an existing Step_04_Subtitle_Builder.json output.",
     )
     args = parser.parse_args()
     run(force=args.force, input_arg=args.input, output_arg=args.output)
