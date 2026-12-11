@@ -51,8 +51,31 @@ def load_script(path: Path) -> dict[str, Any]:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
         raise ValueError(f"Step 03 script contains invalid JSON: {exc}") from exc
+    if isinstance(payload, list):
+        # Step 03 list contract: first item is the hook, last item is the ending,
+        # and every item between them is a scene narration.
+        if len(payload) < MIN_SCENES + 2:
+            raise ValueError(
+                f"Step 03 script list must contain a hook, {MIN_SCENES}–{MAX_SCENES} scenes, and an ending."
+            )
+        if any(not isinstance(item, str) or not item.strip() for item in payload):
+            raise ValueError("Every Step 03 script list item must be a non-empty string.")
+        narration_items = [re.sub(r"\\s+", " ", item).strip() for item in payload]
+        total_words = sum(len(item.split()) for item in narration_items)
+        estimated_duration = round(total_words * 60 / 150)
+        return {
+            "title": "Step 03 Script",
+            "language": "en",
+            "target_duration_seconds": max(MIN_DURATION_SECONDS, min(MAX_DURATION_SECONDS, estimated_duration)),
+            "hook": narration_items[0],
+            "scenes": [
+                {"narration": narration}
+                for narration in narration_items[1:-1]
+            ],
+            "ending": narration_items[-1],
+        }
     if not isinstance(payload, dict):
-        raise ValueError("Step 03 output must be a JSON object.")
+        raise ValueError("Step 03 output must be a JSON object or an array of narration strings.")
     return payload
 
 
