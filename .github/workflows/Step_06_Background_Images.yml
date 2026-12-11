@@ -176,6 +176,39 @@ jobs:
           echo "LLAMA_MTMD_CLI=${RUNNER_TEMP}/llama.cpp/build/bin/llama-mtmd-cli" >> "$GITHUB_ENV"
           echo "${RUNNER_TEMP}/llama.cpp/build/bin" >> "$GITHUB_PATH"
 
+      - name: Pre-download SDXL Turbo model with Hugging Face Hub
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_PROGRESS_BARS: "1"
+          HF_HOME: ${{ runner.temp }}/huggingface-cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          MODEL_DIR="${RUNNER_TEMP}/onnxstream-models/stable-diffusion-xl-turbo-1.0-anyshape-onnxstream"
+          mkdir -p "$MODEL_DIR"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from huggingface_hub import snapshot_download
+
+          target = Path(os.environ["RUNNER_TEMP"]) / "onnxstream-models" / "stable-diffusion-xl-turbo-1.0-anyshape-onnxstream"
+          token = os.environ.get("HF_TOKEN", "").strip() or None
+          snapshot_download(
+              repo_id="vitoplantamura/stable-diffusion-xl-turbo-1.0-anyshape-onnxstream",
+              local_dir=str(target),
+              token=token,
+              max_workers=2,
+          )
+          metadata = target / "model.txt"
+          weights = list(target.rglob("*.bin"))
+          if not metadata.is_file() or metadata.stat().st_size == 0:
+              raise SystemExit("OnnxStream SDXL Turbo model.txt is missing or empty.")
+          if not any(path.is_file() and path.stat().st_size > 0 for path in weights):
+              raise SystemExit("OnnxStream SDXL Turbo weight files are missing or empty.")
+          print(f"SDXL Turbo model downloaded and validated: {len(weights)} .bin files.")
+          PY
+
       - name: Configure Step 06 model paths
         shell: bash
         run: |
