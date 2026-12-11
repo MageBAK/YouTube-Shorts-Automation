@@ -101,17 +101,18 @@ jobs:
       - name: Configure Step 01 input
         shell: bash
         run: |
-          INPUT_PATH="Step_99_Upload_Completed.json"
+          INPUT_PATH="Step_01_Collect_Us_Shorts_Candidates.json"
           if [ ! -f "$INPUT_PATH" ]; then
-            echo "::error::Required Step 99 candidate data not found: $INPUT_PATH"
+            echo "::error::Required Step 01 query result not found: $INPUT_PATH"
             exit 1
           fi
           python - <<'PY'
           import json
           from pathlib import Path
-          data = json.loads(Path("Step_99_Upload_Completed.json").read_text(encoding="utf-8"))
+          result = json.loads(Path("Step_01_Collect_Us_Shorts_Candidates.json").read_text(encoding="utf-8"))
+          data = result.get("data") if isinstance(result, dict) else None
           if not isinstance(data, dict) or not isinstance(data.get("videos"), list) or not data["videos"]:
-              raise SystemExit("Step 99 has no collected videos yet; run Step 01 first.")
+              raise SystemExit("Step 01 has no collected videos yet or data is empty.")
           PY
           echo "STEP02_INPUT_PATH=$GITHUB_WORKSPACE/$INPUT_PATH" >> "$GITHUB_ENV"
           echo "STEP02_OUTPUT_PATH=$GITHUB_WORKSPACE/Step_02_Shorts_Title_Generator.json" >> "$GITHUB_ENV"
