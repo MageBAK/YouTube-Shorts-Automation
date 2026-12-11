@@ -281,8 +281,9 @@ def generate(force: bool = False) -> None:
     for key in ("ONNXSTREAM_BIN", "LLAMA_MTMD_CLI", "STEP06_GEMMA_MODEL", "STEP06_GEMMA_MMPROJ"):
         if paths[key] is None or not paths[key].is_file():
             raise FileNotFoundError(f"Set {key} to an existing file.")
-    if paths["ONNXSTREAM_MODEL_DIR"] is None or not paths["ONNXSTREAM_MODEL_DIR"].is_dir():
+    if paths["ONNXSTREAM_MODEL_DIR"] is None:
         raise FileNotFoundError("Set ONNXSTREAM_MODEL_DIR to the OnnxStream model cache directory.")
+    paths["ONNXSTREAM_MODEL_DIR"].mkdir(parents=True, exist_ok=True)
 
     image_names = [f"{IMAGE_PREFIX}_{i:02d}.jpg" for i in range(1, len(scenes) + 1)]
     if not force and (OUTPUT_PATH.exists() or any((ROOT / name).exists() for name in image_names)):
