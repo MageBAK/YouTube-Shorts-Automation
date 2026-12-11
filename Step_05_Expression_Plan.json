@@ -1,64 +1,64 @@
 {
   "schema_version": 1,
   "speaker": "ryan",
-  "speaker_reason": "Ryan's dynamic and decisive tone is best suited for the dramatic, high-contrast narrative of wealth hidden in poverty.",
+  "speaker_reason": "The topic requires a dynamic and impactful tone to convey the contrast between wealth and poverty, which 'ryan' is best suited for.",
   "voice_profile": "Dynamic, authoritative, and slightly dramatic documentary narrator.",
   "scenes": {
     "hook": {
       "label": "The Contrast",
       "emotion": "Intriguing",
-      "delivery": "Measured and deliberate",
-      "pace": "Slightly slow",
+      "delivery": "Measured and compelling",
+      "pace": "Slightly deliberate",
       "emphasis": "immense wealth",
-      "instruction": "Deliver with a tone of profound curiosity, emphasizing the juxtaposition."
+      "instruction": "Deliver with a tone of profound curiosity, building immediate tension."
     },
     "scene_01": {
       "label": "The Setting",
       "emotion": "Grave",
       "delivery": "Grounded and descriptive",
       "pace": "Steady",
-      "emphasis": "tough, struggle",
-      "instruction": "Maintain a serious, weighty tone, painting a picture of harsh reality."
+      "emphasis": "struggle and cramped living",
+      "instruction": "Maintain a serious, weighty tone, emphasizing the harsh reality of the environment."
     },
     "scene_02": {
       "label": "The Appearance",
       "emotion": "Observational",
-      "delivery": "Neutral but engaged",
-      "pace": "Moderate",
+      "delivery": "Neutral but focused",
+      "pace": "Even",
       "emphasis": "just another person",
-      "instruction": "Speak with a sense of quiet observation, building subtle tension."
+      "instruction": "Speak with a detached, narrative quality, as if presenting a visual observation."
     },
     "scene_03": {
       "label": "The Detail",
-      "emotion": "Sharp",
-      "delivery": "Sudden focus",
-      "pace": "Slightly quickening",
+      "emotion": "Intrigued",
+      "delivery": "Sharp and sudden",
+      "pace": "Slight pause before the object",
       "emphasis": "expensive watch",
-      "instruction": "Deliver this line with a sudden, sharp emphasis on the object, highlighting the anomaly."
+      "instruction": "Inject a sudden, sharp emphasis on the watch, making it the focal point of the narration."
     },
     "scene_04": {
       "label": "The Aura",
-      "emotion": "Mysterious",
-      "delivery": "Controlled and low",
-      "pace": "Slow and deliberate",
+      "emotion": "Pensive",
+      "delivery": "Controlled and reflective",
+      "pace": "Slightly slower",
       "emphasis": "quiet distance",
-      "instruction": "Infuse the delivery with a sense of enigmatic calm, drawing the listener in."
+      "instruction": "Deliver this with a sense of quiet mystery, conveying an unseen internal world."
     },
     "scene_05": {
       "label": "The Revelation",
-      "emotion": "Awe-struck",
+      "emotion": "Dramatic realization",
       "delivery": "Building intensity",
       "pace": "Accelerating slightly",
       "emphasis": "fortune far beyond",
-      "instruction": "Increase the vocal energy here, conveying the shock of the realization."
+      "instruction": "Increase the vocal energy here, letting the weight of the discovery build toward the end."
     },
     "ending": {
       "label": "The Secret",
-      "emotion": "Somber",
+      "emotion": "Mysterious",
       "delivery": "Whispered intensity",
-      "pace": "Very slow",
+      "pace": "Slow and drawn out",
       "emphasis": "silent, hidden world",
-      "instruction": "End with a low, resonant tone, letting the final words hang in the air with weight."
+      "instruction": "End with a low, resonant tone, letting the final words hang in the air with deep mystery."
     }
   }
 }
