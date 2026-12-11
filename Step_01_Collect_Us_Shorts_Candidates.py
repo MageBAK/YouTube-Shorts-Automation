@@ -236,7 +236,7 @@ def fetch_recent_shorts(
         raise
 
     videos = []
-    for rank, item in enumerate(response.get("items", []), start=1):
+    for item in response.get("items", []):
         if not isinstance(item, dict):
             continue
         snippet = item.get("snippet", {})
@@ -254,21 +254,9 @@ def fetch_recent_shorts(
         if duration_seconds <= 0 or duration_seconds > 180:
             continue
 
-        view_count = int(statistics.get("viewCount", 0) or 0)
-        like_count = int(statistics.get("likeCount", 0) or 0)
-        comment_count = int(statistics.get("commentCount", 0) or 0)
-        age_hours = max((now_utc - published_utc).total_seconds() / 3600, 1 / 60)
-
-        videos.append({
-            "rank": rank,
-            "title": str(snippet.get("title") or "").strip(),
-            "published_at": snippet.get("publishedAt"),
-            "view_count": view_count,
-            "like_count": like_count,
-            "comment_count": comment_count,
-            "views_per_hour": round(view_count / age_hours, 2),
-            "engagement_rate": round((like_count + comment_count) / view_count * 100, 4) if view_count else 0.0,
-        })
+        title = str(snippet.get("title") or "").strip()
+        if title:
+            videos.append(title)
 
     return videos, {
         "window_hours": 60,
@@ -285,18 +273,18 @@ def atomic_write_json(path: Path, payload: Any) -> None:
     temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
         with temporary.open("w", encoding="utf-8") as stream:
-            videos = payload.get("videos") if isinstance(payload, dict) else None
-            if isinstance(videos, list):
+            titles = payload.get("title") if isinstance(payload, dict) else None
+            if isinstance(titles, list):
                 meta = {key: payload[key] for key in ("videoCategoryId", "category_name", "collected_at") if key in payload}
                 meta_text = ", ".join(
                     json.dumps(key, ensure_ascii=False) + ": " + json.dumps(value, ensure_ascii=False)
                     for key, value in meta.items()
                 )
-                lines = ["{" + meta_text + ",", '  "videos": [']
+                lines = ["{" + meta_text + ",", '  "title": [']
                 lines.extend(
-                    "    " + json.dumps(row, ensure_ascii=False, separators=(",", ":"))
-                    + ("," if index < len(videos) - 1 else "")
-                    for index, row in enumerate(videos)
+                    "    " + json.dumps(title, ensure_ascii=False)
+                    + ("," if index < len(titles) - 1 else "")
+                    for index, title in enumerate(titles)
                 )
                 lines.extend(["  ]", "}"])
                 text = "\n".join(lines)
@@ -316,7 +304,7 @@ def atomic_write_json(path: Path, payload: Any) -> None:
 def save_collection(
     output_path: Path | str,
     selected: dict[str, Any],
-    videos: list[dict[str, Any]],
+    titles: list[str],
     *,
     collected_at: str | None = None,
 ) -> None:
@@ -324,7 +312,7 @@ def save_collection(
         "videoCategoryId": int(selected["id"]),
         "category_name": str(selected["name"]),
         "collected_at": collected_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "videos": videos,
+        "title": titles,
     }
     atomic_write_json(Path(output_path), payload)
 
