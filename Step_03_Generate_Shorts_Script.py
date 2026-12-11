@@ -646,7 +646,7 @@ if ROOT_STEP01.is_file():
 else:
     RUN_DIR=current_run_dir(ROOT/"data")
 PROJECT_SETTINGS=ROOT/"config/Common.json"
-ARENA=RUN_DIR/"Step_02_Shorts_Title_Pipeline.json"
+ARENA=RUN_DIR/"Step_02_Shorts_Title_Generator.json"
 OUTPUT=RUN_DIR/"Step_03_Script.json"
 def timestamp():return datetime.now(timezone.utc).isoformat(timespec="seconds")
 def atomic_write_json(path,value):
