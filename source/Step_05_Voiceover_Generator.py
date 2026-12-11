@@ -18,7 +18,7 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[1] if Path(__file__).resolve().parent.name == "source" else Path(__file__).resolve().parent
 ROOT = REPO_ROOT
 RUN_DATA_DIR = Path(os.getenv("RUN_DATA_DIR", str(ROOT))).expanduser().resolve()
-SETTINGS = ROOT / "Step_05_Voiceover_Generator.json"
+SETTINGS = ROOT / "config" / "Step_05_Voiceover_Generator.json"
 STEP02 = RUN_DATA_DIR / "Step_02_Title_Generator.json"
 STEP03 = RUN_DATA_DIR / "Step_03_Script_Generation.json"
 STEP04 = RUN_DATA_DIR / "Step_04_Subtitle_Builder.json"
@@ -28,7 +28,7 @@ STEP04_PATH = STEP04
 SETTINGS_PATH = SETTINGS
 DEFAULT_AUDIO_PATH = RUN_DATA_DIR / "Step_05_Voiceover_Generator.mp3"
 DEFAULT_SUBTITLE_PATH = RUN_DATA_DIR / "Step_05_Voiceover_Generator.srt"
-CFG = ROOT / "Step_05_Audio_Review.json"
+CFG = ROOT / "config" / "Step_05_Audio_Review.json"
 SCRIPT = STEP03
 SUBS = STEP04
 AUDIO = DEFAULT_AUDIO_PATH
