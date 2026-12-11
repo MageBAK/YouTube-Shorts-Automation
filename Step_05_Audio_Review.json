@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "models": {
+    "asr": "Qwen/Qwen3-ASR-1.7B",
+    "forced_aligner": "Qwen/Qwen3-ForcedAligner-0.6B",
+    "execution": "sequential_subprocesses",
+    "release_after_each_model": true,
+    "omni": "ggml-org/Qwen2.5-Omni-3B-GGUF:Q4_K_M",
+    "omni_mmproj": "mmproj-Qwen2.5-Omni-3B-Q8_0.gguf"
+  },
+  "max_asr_wer": 0.18,
+  "review_asr_wer": 0.1,
+  "max_timing_delta_seconds": 0.8,
+  "long_silence_warning_seconds": 1.5,
+  "silence_min_duration_seconds": 1,
+  "silence_noise_db": -45,
+  "clip_peak_warning_dbfs": -0.1,
+  "low_mean_warning_dbfs": -30,
+  "inputs": {
+    "script": "Step_03_Script_Generation.json",
+    "subtitles": "Step_04_Subtitle_Builder.json",
+    "audio": "Step_05_Voiceover_Generator.mp3",
+    "srt": "Step_05_Voiceover_Generator.srt"
+  },
+  "outputs": {
+    "review_report": "GitHub Actions step summary only",
+    "write_step04_json": false,
+    "write_step05_outputs": false,
+    "create_timing_json": false
+  },
+  "omni_min_score": 3.5,
+  "omni_fail_score": 2.5
+}
