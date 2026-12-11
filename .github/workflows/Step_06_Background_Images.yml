@@ -151,6 +151,7 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import os
+          import shutil
           from pathlib import Path
 
           model_dir = Path(os.environ["RUNNER_TEMP"]) / "step06-gemma"
@@ -165,7 +166,7 @@ jobs:
                   raise SystemExit(f"Gemma 4 cache asset is missing or empty: {path.name}")
               resolved[variable] = str(path)
 
-          ffmpeg = os.popen("command -v ffmpeg").read().strip()
+          ffmpeg = shutil.which("ffmpeg")
           if not ffmpeg or not Path(ffmpeg).is_file():
               raise SystemExit("FFmpeg executable is unavailable.")
 
