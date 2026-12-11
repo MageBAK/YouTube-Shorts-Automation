@@ -298,13 +298,16 @@ jobs:
           if duration<=0: raise SystemExit("Final MP3 duration is invalid.")
           print(f"Final outputs valid: {len(entries)} SRT entries, {duration:.2f}s.")
           PY
-      - name: Save Step 05 Voiceover and SRT Outputs
+      - name: Save Step 05 Voiceover, SRT, and Expression Plan
         shell: bash
         run: |
           set -euo pipefail
+          PLAN="${RUNNER_TEMP}/step05-expression-plan.json"
+          test -s "$PLAN"
+          cp "$PLAN" Step_05_Expression_Plan.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- Step_05_Voiceover_Generator.mp3 Step_05_Voiceover_Generator.srt
+          git add -- Step_05_Voiceover_Generator.mp3 Step_05_Voiceover_Generator.srt Step_05_Expression_Plan.json
           if git diff --cached --quiet; then
             echo "No new Step 05 output was produced."
             exit 1
