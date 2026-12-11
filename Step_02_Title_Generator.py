@@ -2278,7 +2278,11 @@ def run_pipeline() -> dict[str, Any]:
         data["status"] = "generation_failed"
         print("[Step 02] No candidate passed the selection eligibility rules.", flush=True)
 
-    checkpoint()
+    if data["status"] == "selected":
+        # Keep the handoff artifact minimal; full evaluation remains in memory.
+        atomic_save_json(OUTPUT, data["final_selection"])
+    else:
+        checkpoint()
     return data
 
 
