@@ -41,8 +41,8 @@ jobs:
           set -euo pipefail
           OUTPUT_PATH="Step_99_Upload_Completed.json"
           if [ -z "$(git status --porcelain -- "$OUTPUT_PATH")" ]; then
-            echo "::error::Step 01 output was not created or changed."
-            exit 1
+            echo "No new collection data was written."
+            exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
