@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "speaker": "ryan",
+  "speaker_reason": "Ryan's dynamic voice and strong rhythmic drive are ideal for building the dramatic tension and mysterious, high-stakes tone required for a documentary titled 'Wealth's Dark.'",
+  "voice_profile": "Intense, authoritative, and dramatically paced documentary voice.",
+  "scenes": {
+    "hook": {
+      "label": "The Premise",
+      "emotion": "Intriguing",
+      "delivery": "Measured and deliberate",
+      "pace": "Slow",
+      "emphasis": "Immense wealth",
+      "instruction": "Deliver this line with a sense of profound contrast, drawing the listener into the mystery."
+    },
+    "scene_01": {
+      "label": "The Setting",
+      "emotion": "Gritty",
+      "delivery": "Descriptive and heavy",
+      "pace": "Steady",
+      "emphasis": "Rough and tough",
+      "instruction": "Maintain a grounded, slightly darker tone to establish the harsh reality of the environment."
+    },
+    "scene_02": {
+      "label": "The Introduction",
+      "emotion": "Observational",
+      "delivery": "Steady and neutral",
+      "pace": "Natural",
+      "emphasis": "Not standing out",
+      "instruction": "Keep the tone low-key and observational, focusing on the anonymity of the figure."
+    },
+    "scene_03": {
+      "label": "The Contrast",
+      "emotion": "Sharp realization",
+      "delivery": "Sudden, focused",
+      "pace": "Moderate",
+      "emphasis": "Expensive watch",
+      "instruction": "Deliver this line with a sudden, sharp emphasis on the watch, highlighting the visual contrast."
+    },
+    "scene_04": {
+      "label": "The Calm",
+      "emotion": "Pensive",
+      "delivery": "Reflective and controlled",
+      "pace": "Slow",
+      "emphasis": "Strange calm",
+      "instruction": "Slow the pace down here; the tone should be introspective, emphasizing the quiet distance he maintains."
+    },
+    "scene_05": {
+      "label": "The Reveal",
+      "emotion": "Dramatic",
+      "delivery": "Building intensity",
+      "pace": "Deliberate",
+      "emphasis": "Fortune far beyond",
+      "instruction": "Build the intensity here, making the reveal feel significant and impactful."
+    },
+    "ending": {
+      "label": "The Secret",
+      "emotion": "Conclusive",
+      "delivery": "Hushed and final",
+      "pace": "Very slow",
+      "emphasis": "Silent, hidden world",
+      "instruction": "End with a hushed, lingering tone, allowing the final words to sink in with dramatic weight."
+    }
+  }
+}
