@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Step 05: synthesize approved subtitle blocks and write their audio timeline."""
+"""Step 05: generate context-aware Qwen3-TTS voiceover and subtitle timing."""
 from __future__ import annotations
 
 import argparse
@@ -9,37 +9,55 @@ import os
 import shutil
 import subprocess
 import tempfile
-import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-INPUT_PATH = ROOT / "Step_04_Subtitle_Builder.json"
-OUTPUT_AUDIO = ROOT / "Step_05_Voiceover.mp3"
-PROJECT_SETTINGS_FILE = ROOT / "config" / "Common.json"
+STEP02_PATH = ROOT / "Step_02_Title_Generator.json"
+STEP03_PATH = ROOT / "Step_03_Script_Generation.json"
+STEP04_PATH = ROOT / "Step_04_Subtitle_Builder.json"
+SETTINGS_PATH = ROOT / "Step_05_Voiceover_Generator.json"
+DEFAULT_AUDIO_PATH = ROOT / "Step_05_Voiceover.mp3"
 
 
 def timestamp() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def load_json(path: Path) -> dict[str, Any]:
+def load_json(path: Path) -> Any:
     if not path.is_file():
         raise FileNotFoundError(f"Required file not found: {path.relative_to(ROOT)}")
-    with path.open("r", encoding="utf-8") as handle:
-        value = json.load(handle)
-    if not isinstance(value, dict):
-        raise ValueError(f"Expected a JSON object in {path.name}")
-    return value
+    try:
+        with path.open("r", encoding="utf-8") as handle:
+            return json.load(handle)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid JSON in {path.name}: {exc}") from exc
+
+
+def load_settings() -> dict[str, Any]:
+    settings = load_json(SETTINGS_PATH)
+    if not isinstance(settings, dict) or settings.get("schema_version") != 1:
+        raise ValueError("Step_05_Voiceover_Generator.json must be an object with schema_version=1.")
+    if settings.get("provider") != "Qwen3-TTS":
+        raise ValueError("Step 05 currently supports provider='Qwen3-TTS' only.")
+    model_id = str(settings.get("model_id") or "").strip()
+    language = str(settings.get("language") or "").strip()
+    speaker = str(settings.get("speaker") or "").strip()
+    if not model_id or not language or not speaker:
+        raise ValueError("Step 05 settings must define model_id, language, and speaker.")
+    audio_name = str(settings.get("audio", {}).get("output_file") or DEFAULT_AUDIO_PATH.name)
+    audio_path = Path(audio_name)
+    if audio_path.is_absolute() or ".." in audio_path.parts or len(audio_path.parts) != 1:
+        raise ValueError("audio.output_file must be a filename located in the repository root.")
+    return settings
 
 
 def validate_approved_subtitles(payload: dict[str, Any]) -> list[dict[str, Any]]:
     if payload.get("status") != "approved":
         raise ValueError("Step_04_Subtitle_Builder.json status must be approved before Step 05.")
-    if payload.get("approval", {}).get("status") != "approved":
+    approval = payload.get("approval")
+    if not isinstance(approval, dict) or approval.get("status") != "approved":
         raise ValueError("Step_04_Subtitle_Builder.json approval.status must be approved before Step 05.")
     blocks = payload.get("blocks")
     if not isinstance(blocks, list) or not blocks:
@@ -50,13 +68,170 @@ def validate_approved_subtitles(payload: dict[str, Any]) -> list[dict[str, Any]]
             raise ValueError(f"Subtitle block {index} must be an object.")
         block_id = str(block.get("block_id") or "").strip()
         text = " ".join(str(block.get("text") or "").split())
+        scene_id = str(block.get("scene_id") or "").strip()
         if not block_id or block_id in seen:
             raise ValueError(f"Subtitle block {index} has a missing or duplicate block_id.")
-        if not text:
-            raise ValueError(f"Subtitle block {index} has empty text.")
+        if not scene_id or not text:
+            raise ValueError(f"Subtitle block {index} must have scene_id and non-empty text.")
         seen.add(block_id)
     return blocks
 
+
+def load_story_context(blocks: list[dict[str, Any]]) -> dict[str, Any]:
+    """Join Step 02 title/copy, Step 03 story order, and Step 04 subtitle blocks."""
+    title_data = load_json(STEP02_PATH)
+    script_data = load_json(STEP03_PATH)
+    if not isinstance(title_data, list) or len(title_data) < 2:
+        raise ValueError("Step_02_Title_Generator.json must contain [title, thumbnail_text].")
+    if not isinstance(script_data, list) or len(script_data) < 7:
+        raise ValueError("Step_03_Script_Generation.json must contain hook, 5–9 scenes, and ending.")
+    if any(not isinstance(item, str) or not item.strip() for item in script_data):
+        raise ValueError("Every Step 03 narration item must be a non-empty string.")
+
+    title = str(title_data[0]).strip()
+    thumbnail_text = str(title_data[1]).strip()
+    if not title or not thumbnail_text:
+        raise ValueError("Step 02 title and thumbnail text must both be non-empty.")
+
+    segments: dict[str, str] = {"hook": script_data[0].strip(), "ending": script_data[-1].strip()}
+    scene_narrations = [item.strip() for item in script_data[1:-1]]
+    for index, narration in enumerate(scene_narrations, 1):
+        segments[f"scene_{index:02d}"] = narration
+
+    missing = sorted({str(block.get("scene_id")) for block in blocks} - set(segments))
+    if missing:
+        raise ValueError("Step 04 contains scene IDs not found in Step 03: " + ", ".join(missing))
+
+    return {
+        "title": title,
+        "thumbnail_text": thumbnail_text,
+        "segments": segments,
+        "story_order": [script_data[0].strip(), *scene_narrations, script_data[-1].strip()],
+    }
+
+
+def classify_expression(scene_id: str, narration: str, settings: dict[str, Any]) -> tuple[str, str]:
+    """Choose one stable acting direction per script scene, not per subtitle fragment."""
+    rules = settings.get("expression", {}).get("scene_rules", {})
+    text = narration.lower()
+
+    if scene_id == "hook":
+        key = "hook"
+    elif scene_id == "ending":
+        key = "ending"
+    elif any(word in text for word in ("victorious", "victory", "crowd", "stands", "never over", "winner")):
+        key = "triumph"
+    elif any(word in text for word in ("knockout", "impact", "strike", "clash", "fight", "hits", "blow")):
+        key = "action"
+    elif any(word in text for word in ("signal", "instant", "begun", "suddenly", "moment", "reveal", "secret")):
+        key = "suspense"
+    elif any(word in text for word in ("lead", "edge", "opponent", "gap", "challenge")):
+        key = "tension"
+    else:
+        key = "story"
+
+    label = str(rules.get(key, {}).get("label") or key.replace("_", " ").title())
+    direction = str(rules.get(key, {}).get("instruction") or "Use engaging, natural documentary narration with clear emphasis.")
+    return label, direction
+
+
+def build_expression_instruction(
+    scene_id: str,
+    scene_narration: str,
+    context: dict[str, Any],
+    settings: dict[str, Any],
+) -> dict[str, str]:
+    label, direction = classify_expression(scene_id, scene_narration, settings)
+    segments = context["story_order"]
+    segment_ids = list(context["segments"])
+    current_index = segment_ids.index(scene_id)
+    previous_context = segments[current_index - 1] if current_index > 0 else "Opening of the story."
+    next_context = segments[current_index + 1] if current_index + 1 < len(segments) else "End of the story."
+    instruction = (
+        "Narrate in English for a US YouTube Shorts audience. Keep the same speaker identity and "
+        "consistent vocal character throughout the video. "
+        f"Video title: {context['title']}. Thumbnail angle: {context['thumbnail_text']}. "
+        f"Current story moment: {scene_narration}. "
+        f"Previous context: {previous_context}. Next context: {next_context}. "
+        f"Acting direction: {direction} "
+        "Use natural emphasis, pacing, and emotional intensity appropriate to this moment. "
+        "Do not sound robotic, do not overact, and do not add or omit words."
+    )
+    return {"label": label, "instruction": instruction}
+
+
+def build_scene_expressions(context: dict[str, Any], settings: dict[str, Any]) -> dict[str, dict[str, str]]:
+    return {
+        scene_id: build_expression_instruction(scene_id, narration, context, settings)
+        for scene_id, narration in context["segments"].items()
+    }
+
+
+def validate_model_settings(settings: dict[str, Any], model: Any) -> None:
+    speakers = model.get_supported_speakers()
+    languages = model.get_supported_languages()
+    if settings["speaker"] not in speakers:
+        raise ValueError(f"Unsupported Qwen3-TTS speaker {settings['speaker']!r}. Available: {speakers}")
+    if settings["language"] not in languages:
+        raise ValueError(f"Unsupported Qwen3-TTS language {settings['language']!r}. Available: {languages}")
+
+
+def load_tts_model(settings: dict[str, Any]) -> Any:
+    try:
+        import torch
+        from qwen_tts import Qwen3TTSModel
+    except ImportError as exc:
+        raise RuntimeError("Install Step 05 dependencies with: pip install 'qwen-tts' soundfile") from exc
+
+    requested_device = str(settings.get("runtime", {}).get("device") or "auto").lower()
+    if requested_device == "auto":
+        device = "cuda:0" if torch.cuda.is_available() else "cpu"
+    elif requested_device in {"cpu", "cuda", "cuda:0"}:
+        device = "cuda:0" if requested_device == "cuda" else requested_device
+    else:
+        raise ValueError("runtime.device must be auto, cpu, cuda, or cuda:0.")
+    if device.startswith("cuda"):
+        if not torch.cuda.is_available():
+            raise RuntimeError("Qwen3-TTS was configured for CUDA, but CUDA is unavailable.")
+        dtype_name = str(settings.get("runtime", {}).get("gpu_dtype") or "bfloat16")
+        dtype = torch.bfloat16 if dtype_name == "bfloat16" else torch.float16
+    else:
+        dtype = torch.float32
+
+    print(f"Loading {settings['model_id']} on {device}.")
+    model = Qwen3TTSModel.from_pretrained(
+        settings["model_id"],
+        device_map=device,
+        dtype=dtype,
+    )
+    validate_model_settings(settings, model)
+    return model
+
+
+def synthesize_block(
+    model: Any,
+    text: str,
+    output_path: Path,
+    settings: dict[str, Any],
+    expression: dict[str, str],
+) -> float:
+    import soundfile as sf
+
+    wavs, sample_rate = model.generate_custom_voice(
+        text=text,
+        language=settings["language"],
+        speaker=settings["speaker"],
+        instruct=expression["instruction"],
+    )
+    if not wavs:
+        raise RuntimeError("Qwen3-TTS returned no audio samples.")
+    audio = wavs[0]
+    if len(audio) == 0 or sample_rate <= 0:
+        raise RuntimeError("Qwen3-TTS returned an empty or invalid audio segment.")
+    sf.write(str(output_path), audio, sample_rate, subtype="PCM_16")
+    if not output_path.is_file() or output_path.stat().st_size < 500:
+        raise RuntimeError("Qwen3-TTS returned an empty or incomplete audio segment.")
+    return len(audio) / float(sample_rate)
 
 
 def commit_staged_outputs(staged_outputs: list[tuple[Path, Path]]) -> None:
@@ -93,7 +268,6 @@ def commit_staged_outputs(staged_outputs: list[tuple[Path, Path]]) -> None:
 
 
 def stage_json(path: Path, payload: dict[str, Any]) -> Path:
-    """Write complete JSON to a sibling temporary file without touching the destination."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(
         mode="w", encoding="utf-8", dir=path.parent,
@@ -107,26 +281,6 @@ def stage_json(path: Path, payload: dict[str, Any]) -> Path:
     return staged_path
 
 
-def build_timeline(blocks: list[dict[str, Any]], durations: list[float]) -> list[dict[str, Any]]:
-    if len(blocks) != len(durations):
-        raise ValueError("Each subtitle block must have exactly one audio duration.")
-    cursor = 0.0
-    timeline: list[dict[str, Any]] = []
-    for block, duration in zip(blocks, durations):
-        if duration <= 0:
-            raise ValueError(f"Invalid audio duration for {block.get('block_id')}.")
-        start = cursor
-        cursor += float(duration)
-        timeline.append({
-            "block_id": block["block_id"],
-            "scene_id": block.get("scene_id"),
-            "start_seconds": round(start, 3),
-            "end_seconds": round(cursor, 3),
-            "duration_seconds": round(float(duration), 3),
-        })
-    return timeline
-
-
 def probe_duration(path: Path) -> float:
     result = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration",
@@ -137,15 +291,6 @@ def probe_duration(path: Path) -> float:
     if duration <= 0:
         raise RuntimeError(f"Audio duration is invalid: {path.name}")
     return duration
-
-
-async def synthesize_block(text: str, output_path: Path, voice: str, rate: str, pitch: str) -> None:
-    import edge_tts
-
-    communicator = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch)
-    await communicator.save(str(output_path))
-    if not output_path.is_file() or output_path.stat().st_size < 500:
-        raise RuntimeError("TTS provider returned an empty or incomplete audio segment.")
 
 
 def concatenate_audio(segment_paths: list[Path], output_path: Path, work_dir: Path) -> None:
@@ -162,19 +307,59 @@ def concatenate_audio(segment_paths: list[Path], output_path: Path, work_dir: Pa
         check=True, capture_output=True, text=True,
     )
     if not output_path.is_file() or output_path.stat().st_size < 500:
-        raise RuntimeError("Combined TTS audio was not created correctly.")
+        raise RuntimeError("Combined voiceover audio was not created correctly.")
 
 
-async def generate(force: bool = False) -> None:
-    payload = load_json(INPUT_PATH)
+def preview_expressions(
+    blocks: list[dict[str, Any]],
+    context: dict[str, Any],
+    settings: dict[str, Any],
+) -> None:
+    expressions = build_scene_expressions(context, settings)
+    used = []
+    seen = set()
+    for block in blocks:
+        scene_id = block["scene_id"]
+        if scene_id not in seen:
+            item = expressions[scene_id]
+            used.append({
+                "scene_id": scene_id,
+                "expression": item["label"],
+                "instruction": item["instruction"],
+            })
+            seen.add(scene_id)
+    print(json.dumps({
+        "title": context["title"],
+        "thumbnail_text": context["thumbnail_text"],
+        "scene_expressions": used,
+    }, ensure_ascii=False, indent=2))
+
+
+async def generate(
+    force: bool = False,
+    preview_only: bool = False,
+    subtitle_path: Path = STEP04_PATH,
+    audio_path: Path | None = None,
+) -> None:
+    settings = load_settings()
+    payload = load_json(subtitle_path)
+    if not isinstance(payload, dict):
+        raise ValueError("Step 04 subtitle file must contain a JSON object.")
     blocks = validate_approved_subtitles(payload)
+    context = load_story_context(blocks)
+    expressions = build_scene_expressions(context, settings)
+    if preview_only:
+        preview_expressions(blocks, context, settings)
+        return
+
+    destination = audio_path or (ROOT / settings.get("audio", {}).get("output_file", DEFAULT_AUDIO_PATH.name))
     has_existing_timeline = bool(payload.get("tts")) or any(
         isinstance(block.get("timing"), dict)
         and (block["timing"].get("start_seconds") is not None
              or block["timing"].get("end_seconds") is not None)
         for block in blocks
     )
-    if (OUTPUT_AUDIO.exists() or has_existing_timeline) and not force:
+    if (destination.exists() or has_existing_timeline) and not force:
         raise RuntimeError(
             "Existing TTS audio or timeline data was found. Archive it first; "
             "use --force only for intentional regeneration."
@@ -184,46 +369,45 @@ async def generate(force: bool = False) -> None:
     ffprobe = shutil.which("ffprobe")
     if not ffmpeg or not ffprobe:
         raise RuntimeError("ffmpeg and ffprobe are required for Step 05.")
-    project_settings = load_json(PROJECT_SETTINGS_FILE)
-    step_settings = project_settings.get("steps", {}).get("step_05")
-    tts_settings = step_settings.get("tts") if isinstance(step_settings, dict) else None
-    if not isinstance(tts_settings, dict):
-        raise ValueError("config/Common.json is missing steps.step_05.tts.")
-    voice = str(tts_settings.get("voice") or "").strip()
-    rate = str(tts_settings.get("rate") or "").strip()
-    pitch = str(tts_settings.get("pitch") or "").strip()
-    if not voice or not rate or not pitch:
-        raise ValueError("steps.step_05.tts must define non-empty voice, rate, and pitch values.")
-    OUTPUT_AUDIO.parent.mkdir(parents=True, exist_ok=True)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    model = load_tts_model(settings)
 
     staged_handle = tempfile.NamedTemporaryFile(
         prefix=".step05_voiceover.", suffix=".staged.mp3",
-        dir=OUTPUT_AUDIO.parent, delete=False,
+        dir=destination.parent, delete=False,
     )
     staged_audio = Path(staged_handle.name)
     staged_handle.close()
     staged_audio.unlink()
     try:
-        with tempfile.TemporaryDirectory(prefix="step05_tts_") as temporary:
+        with tempfile.TemporaryDirectory(prefix="step05_qwen_tts_") as temporary:
             work_dir = Path(temporary)
             segment_paths: list[Path] = []
             durations: list[float] = []
+            timeline: list[dict[str, Any]] = []
+            cursor = 0.0
             for index, block in enumerate(blocks, 1):
-                segment_path = work_dir / f"segment_{index:03d}.mp3"
+                segment_path = work_dir / f"segment_{index:03d}.wav"
+                scene_id = block["scene_id"]
+                expression = expressions[scene_id]
                 text = " ".join(str(block["text"]).split())
-                await synthesize_block(text, segment_path, voice, rate, pitch)
-                wav_path = work_dir / f"segment_{index:03d}.wav"
-                subprocess.run(
-                    ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(segment_path),
-                     "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", str(wav_path)],
-                    check=True, capture_output=True, text=True,
-                )
-                durations.append(probe_duration(wav_path))
-                segment_paths.append(wav_path)
-                print(f"Synthesized {index}/{len(blocks)}: {block['block_id']}")
+                duration = synthesize_block(model, text, segment_path, settings, expression)
+                start = cursor
+                cursor += duration
+                durations.append(duration)
+                segment_paths.append(segment_path)
+                timeline.append({
+                    "block_id": block["block_id"],
+                    "scene_id": scene_id,
+                    "start_seconds": round(start, 3),
+                    "end_seconds": round(cursor, 3),
+                    "duration_seconds": round(duration, 3),
+                    "speaker": settings["speaker"],
+                    "expression": expression["label"],
+                    "expression_instruction": expression["instruction"],
+                })
             concatenate_audio(segment_paths, staged_audio, work_dir)
             total_duration = probe_duration(staged_audio)
-            timeline = build_timeline(blocks, durations)
     except Exception:
         staged_audio.unlink(missing_ok=True)
         raise
@@ -235,12 +419,19 @@ async def generate(force: bool = False) -> None:
         "reviewer_note": "",
     }
     payload["tts"] = {
-        "provider": "Microsoft Edge TTS",
-        "voice": voice,
-        "rate": rate,
-        "pitch": pitch,
-        "audio_file": str(OUTPUT_AUDIO.relative_to(ROOT)),
+        "provider": "Qwen3-TTS",
+        "model_id": settings["model_id"],
+        "language": settings["language"],
+        "speaker": settings["speaker"],
+        "audio_file": str(destination.relative_to(ROOT)) if destination.is_relative_to(ROOT) else str(destination),
         "audio_format": "mp3",
+        "source_context": {
+            "title_file": STEP02_PATH.name,
+            "script_file": STEP03_PATH.name,
+            "subtitle_file": subtitle_path.name,
+            "title": context["title"],
+            "thumbnail_text": context["thumbnail_text"],
+        },
         "total_duration_seconds": round(total_duration, 3),
         "block_timeline": timeline,
         "generated_at": timestamp(),
@@ -250,33 +441,54 @@ async def generate(force: bool = False) -> None:
             "start_seconds": item["start_seconds"],
             "end_seconds": item["end_seconds"],
         }
+        block["tts"] = {
+            "speaker": item["speaker"],
+            "expression": item["expression"],
+            "expression_instruction": item["expression_instruction"],
+        }
     payload["instructions"] = (
-        "Review the voiceover file at the recorded audio_file path and the block timing. After review, set status "
-        "and approval.status to approved before Step 06."
+        "Review the Qwen3-TTS voiceover file and per-block expression/timing. "
+        "After review, set status and approval.status to approved before Step 06."
     )
+
     try:
-        staged_subtitles = stage_json(INPUT_PATH, payload)
+        staged_subtitles = stage_json(subtitle_path, payload)
     except Exception:
         staged_audio.unlink(missing_ok=True)
         raise
     try:
         commit_staged_outputs([
-            (staged_audio, OUTPUT_AUDIO),
-            (staged_subtitles, INPUT_PATH),
+            (staged_audio, destination),
+            (staged_subtitles, subtitle_path),
         ])
     finally:
         staged_subtitles.unlink(missing_ok=True)
         staged_audio.unlink(missing_ok=True)
-    print(f"Created {len(blocks)} voice segments; total audio duration {total_duration:.2f}s.")
-    print(f"Audio: {OUTPUT_AUDIO.relative_to(ROOT)}")
-    print(f"Timeline updated: {INPUT_PATH.relative_to(ROOT)}")
+
+    print(f"Created {len(blocks)} Qwen3-TTS voice segments; total duration {total_duration:.2f}s.")
+    print(f"Audio: {destination}")
+    print(f"Timeline and expression metadata updated: {subtitle_path}")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate audio for approved subtitle blocks.")
-    parser.add_argument("--force", action="store_true", help="Replace existing voiceover audio.")
+    parser = argparse.ArgumentParser(
+        description="Generate context-aware Qwen3-TTS audio from approved Step 04 subtitles."
+    )
+    parser.add_argument("--subtitle", type=Path, default=STEP04_PATH, help="Step 04 subtitle JSON.")
+    parser.add_argument("--audio", type=Path, help="Override the MP3 output path.")
+    parser.add_argument("--force", action="store_true", help="Replace existing audio and timeline.")
+    parser.add_argument(
+        "--preview-expressions",
+        action="store_true",
+        help="Print the Step 02–04 context-aware expression plan without loading the TTS model.",
+    )
     args = parser.parse_args()
-    asyncio.run(generate(force=args.force))
+    asyncio.run(generate(
+        force=args.force,
+        preview_only=args.preview_expressions,
+        subtitle_path=args.subtitle.resolve(),
+        audio_path=args.audio.resolve() if args.audio else None,
+    ))
 
 
 if __name__ == "__main__":
