@@ -408,7 +408,7 @@ def build_output(script: dict[str, Any], input_path: Path) -> dict[str, Any]:
     }
 
 
-def write_json(path: Path, payload: dict[str, Any]) -> None:
+def write_json(path: Path, payload: Any) -> None:
     """Atomically replace the output JSON to prevent partial files."""
     path.parent.mkdir(parents=True, exist_ok=True)
     temp_path: Path | None = None
@@ -448,7 +448,8 @@ def run(
     source_payload = load_script(input_path)
     validated_script = validate_script(source_payload)
     output = build_output(validated_script, input_path)
-    write_json(output_path, output)
+    subtitle_texts = [block["text"] for block in output["blocks"]]
+    write_json(output_path, subtitle_texts)
 
     print(
         f"Step 04 complete: {len(output['blocks'])} subtitle blocks "
