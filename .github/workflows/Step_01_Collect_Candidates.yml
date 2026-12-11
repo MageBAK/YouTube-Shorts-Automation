@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Prepare Step 01 Repository Workspace
+      - name: Prepare Candidate Collection Workspace
         uses: actions/checkout@v7
         with:
           ref: ${{ github.ref_name }}
@@ -29,12 +29,12 @@ jobs:
       - name: Install YouTube Data API Client
         run: python -m pip install --quiet --disable-pip-version-check google-api-python-client
 
-      - name: Execute Step 01 Candidate Collection
+      - name: Execute Candidate Collection
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
         run: python Step_01_Collect_Candidates.py
 
-      - name: Save Step 01 Candidate Collection JSON
+      - name: Save Candidate Collection JSON
         shell: bash
         run: |
           set -euo pipefail
