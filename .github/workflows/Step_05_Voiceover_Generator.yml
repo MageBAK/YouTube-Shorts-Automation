@@ -140,40 +140,36 @@ jobs:
           import subprocess
           from pathlib import Path
 
-          audio = Path("Step_05_Voiceover.mp3")
-          subtitles = json.loads(Path("Step_04_Subtitle_Builder.json").read_text(encoding="utf-8"))
+          audio = Path("Step_05_Voiceover_Generator.mp3")
+          subtitles = Path("Step_05_Voiceover_Generator.srt")
           if not audio.is_file() or audio.stat().st_size < 1024:
               raise SystemExit("Step 05 MP3 output is missing or too small.")
-          if not isinstance(subtitles.get("tts"), dict):
-              raise SystemExit("Step 04 JSON is missing Step 05 TTS metadata.")
-          timeline = subtitles["tts"].get("block_timeline")
-          blocks = subtitles.get("blocks")
-          if not isinstance(timeline, list) or len(timeline) != len(blocks):
-              raise SystemExit("TTS timeline does not match the subtitle block count.")
-          if any(
-              not isinstance(item, dict)
-              or item.get("start_seconds") is None
-              or item.get("end_seconds") is None
-              or item["end_seconds"] <= item["start_seconds"]
-              for item in timeline
-          ):
-              raise SystemExit("TTS timeline contains invalid block timing.")
+          if not subtitles.is_file() or subtitles.stat().st_size < 20:
+              raise SystemExit("Step 05 SRT output is missing or too small.")
+          srt_text = subtitles.read_text(encoding="utf-8").strip()
+          entries = [entry for entry in srt_text.split("\\n\\n") if entry.strip()]
+          if not entries:
+              raise SystemExit("Step 05 SRT contains no subtitle entries.")
+          for index, entry in enumerate(entries, 1):
+              lines = entry.splitlines()
+              if len(lines) < 3 or lines[0].strip() != str(index) or " --> " not in lines[1]:
+                  raise SystemExit(f"Invalid SRT entry at index {index}.")
           duration = float(subprocess.check_output([
               "ffprobe", "-v", "error", "-show_entries", "format=duration",
               "-of", "default=noprint_wrappers=1:nokey=1", str(audio)
           ], text=True).strip())
           if duration <= 0:
               raise SystemExit("Generated MP3 duration is invalid.")
-          print(f"Voiceover validated: {len(timeline)} blocks, {duration:.2f}s, {audio.stat().st_size} bytes.")
+          print(f"Voiceover and subtitles validated: {len(entries)} SRT entries, {duration:.2f}s, {audio.stat().st_size} bytes.")
           PY
 
-      - name: Save Step 05 Voiceover and Updated Subtitle Data
+      - name: Save Step 05 Voiceover and SRT Outputs
         shell: bash
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- Step_05_Voiceover.mp3 Step_04_Subtitle_Builder.json
+          git add -- Step_05_Voiceover_Generator.mp3 Step_05_Voiceover_Generator.srt
           if git diff --cached --quiet; then
             echo "No new Step 05 output was produced."
             exit 1
