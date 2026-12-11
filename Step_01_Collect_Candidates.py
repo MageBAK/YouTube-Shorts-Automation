@@ -17,11 +17,11 @@ import re
 from typing import Any
 import uuid
 
-STEP01_OUTPUT_NAME = "Step_01_Collect_Candidates.json"
-STEP01_RESULT_NAME = "Step_99_Upload_Completed.json"
+STEP01_CANDIDATES_FILENAME = "Step_01_Collect_Candidates.json"
+STEP99_UPLOAD_COMPLETED_FILENAME = "Step_99_Upload_Completed.json"
 _SCRIPT_DIR = Path(__file__).resolve().parent
 ROOT_DIR = _SCRIPT_DIR.parent if _SCRIPT_DIR.name == "source" else _SCRIPT_DIR
-DEFAULT_OUTPUT = ROOT_DIR / STEP01_OUTPUT_NAME
+DEFAULT_OUTPUT = ROOT_DIR / STEP01_CANDIDATES_FILENAME
 
 _DATE_KEY_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _DURATION_RE = re.compile(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?")
@@ -52,7 +52,7 @@ CATEGORY_NAMES = {
 
 def load_step01_settings(root_dir: Path = ROOT_DIR) -> tuple[dict[str, Any], Path]:
     """Load Step 01 settings and the category list path."""
-    state_path = root_dir / STEP01_RESULT_NAME
+    state_path = root_dir / STEP99_UPLOAD_COMPLETED_FILENAME
     step01: dict[str, Any] = {"region_code": "US", "max_results": 50}
     common_path = root_dir / "config" / "Common.json"
     if common_path.is_file():
