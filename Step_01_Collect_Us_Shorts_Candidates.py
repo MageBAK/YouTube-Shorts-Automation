@@ -97,22 +97,23 @@ def atomic_write_json(path: Path, payload: Any) -> None:
     temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
         with temporary.open("w", encoding="utf-8") as stream:
-            text = json.dumps(payload, ensure_ascii=False, indent=2)
-            videos = payload.get("data", {}).get("videos") if isinstance(payload, dict) and isinstance(payload.get("data"), dict) else None
+            videos = payload.get("videos") if isinstance(payload, dict) else None
             if isinstance(videos, list):
-                lines = text.splitlines()
-                start = next((i for i, line in enumerate(lines) if line.strip() == '"videos": ['), None)
-                if start is not None:
-                    indent = lines[start][:len(lines[start]) - len(lines[start].lstrip())]
-                    end = next((i for i in range(start + 1, len(lines)) if lines[i] == indent + "]"), None)
-                    if end is not None:
-                        compact_rows = [
-                            indent + "  " + json.dumps(row, ensure_ascii=False, separators=(",", ":"))
-                            + ("," if index < len(videos) - 1 else "")
-                            for index, row in enumerate(videos)
-                        ]
-                        lines = lines[:start + 1] + compact_rows + lines[end:]
-                        text = "\n".join(lines)
+                meta = {key: payload[key] for key in ("videoCategoryId", "category_name", "collected_at") if key in payload}
+                meta_text = ", ".join(
+                    json.dumps(key, ensure_ascii=False) + ": " + json.dumps(value, ensure_ascii=False)
+                    for key, value in meta.items()
+                )
+                lines = ["{" + meta_text + ",", '  "videos": [']
+                lines.extend(
+                    "    " + json.dumps(row, ensure_ascii=False, separators=(",", ":"))
+                    + ("," if index < len(videos) - 1 else "")
+                    for index, row in enumerate(videos)
+                )
+                lines.extend(["  ]", "}"])
+                text = "\n".join(lines)
+            else:
+                text = json.dumps(payload, ensure_ascii=False, indent=2)
             stream.write(text + "\n")
             stream.flush()
             os.fsync(stream.fileno())
@@ -418,16 +419,11 @@ def save_collection(
 ) -> None:
     stats = search_stats or {}
     output_path = Path(output_path)
-    data = {}
-    if videos:
-        data = {
-            "collected_at": collected_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "videos": videos,
-        }
     payload = {
         "videoCategoryId": int(selected["id"]),
         "category_name": str(selected["name"]),
-        "data": data,
+        "collected_at": collected_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "videos": videos,
     }
     atomic_write_json(output_path, payload)
 
