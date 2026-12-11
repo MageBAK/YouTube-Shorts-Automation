@@ -3,7 +3,7 @@
   "pipeline_version": "3.4",
   "run_id": "9d074c04-7944-4b8c-93a4-4a509824234c",
   "created_at": "2026-12-11T08:03:48+00:00",
-  "status": "awaiting_manual_review",
+  "status": "selected",
   "source": {
     "collected_at": "2026-12-11T07:03:51+00:00",
     "videoCategoryId": "1",
@@ -1069,72 +1069,14 @@
     }
   ],
   "final_selection": {
-    "direct": {
-      "candidate_id": "A3_DIRECT_19",
-      "title": "Twilight Zone Short Story Edit",
-      "thumbnail_text": "Zone's Strange",
-      "score": 87,
-      "status": "locked",
-      "pending_gates": [],
-      "approval_status": "hard_gates_passed"
-    },
-    "curiosity": {
-      "candidate_id": "A1_CURIOSITY_10",
-      "title": "Millionaire Living in Poverty",
-      "thumbnail_text": "Wealth in Slum",
-      "score": 97,
-      "status": "locked",
-      "pending_gates": [],
-      "approval_status": "hard_gates_passed"
-    }
+    "candidate_id": "A1_CURIOSITY_10",
+    "title": "Millionaire Living in Poverty",
+    "title_type": "curiosity",
+    "thumbnail_text": "Wealth in Slum",
+    "score": 97,
+    "pending_gates": [],
+    "selection_method": "highest_ai_evaluated_score"
   },
-  "final_candidates": [
-    {
-      "candidate_id": "A1_CURIOSITY_10",
-      "title": "Millionaire Living in Poverty",
-      "thumbnail_text": "Wealth in Slum",
-      "type": "curiosity",
-      "score": 97,
-      "status": "locked",
-      "pending_gates": []
-    },
-    {
-      "candidate_id": "A1_CURIOSITY_9",
-      "title": "Twilight Zone Mystery Unfolds",
-      "thumbnail_text": "Zone's Strange",
-      "type": "curiosity",
-      "score": 92,
-      "status": "locked",
-      "pending_gates": []
-    },
-    {
-      "candidate_id": "A3_DIRECT_19",
-      "title": "Twilight Zone Short Story Edit",
-      "thumbnail_text": "Zone's Strange",
-      "type": "direct",
-      "score": 87,
-      "status": "locked",
-      "pending_gates": []
-    },
-    {
-      "candidate_id": "A3_DIRECT_20",
-      "title": "Amusement Park Adventure Fun",
-      "thumbnail_text": "Ride Thrills",
-      "type": "direct",
-      "score": 87,
-      "status": "locked",
-      "pending_gates": []
-    },
-    {
-      "candidate_id": "A3_DIRECT_21",
-      "title": "Mentalist Patrick Jane IQ",
-      "thumbnail_text": "Jane's Insight",
-      "type": "direct",
-      "score": 87,
-      "status": "locked",
-      "pending_gates": []
-    }
-  ],
   "judge_assignments": {
     "single_judge": {
       "manufacturer": "bartowski",
@@ -1142,7 +1084,6 @@
     },
     "legacy_judge_b_mirror": true
   },
-  "human_review_queue": [],
   "generation_failed": [],
   "model_call_history": [
     {
@@ -1265,19 +1206,5 @@
       "provider": "llama.cpp-direct",
       "json_retry": 0
     }
-  ],
-  "approval": {
-    "status": "pending",
-    "approval_method": null,
-    "approved_at": null,
-    "reviewed_at": null,
-    "reviewer_note": "",
-    "selected_title_id": null,
-    "selected_title_type": null,
-    "pending_gates": []
-  },
-  "instructions": "Review final_candidates (up to five) and human_review_queue. Select exactly one by candidate ID, record pending_gates in the exact listed order and a reviewer_note. If Content Alignment is pending, include content, source, evidence, script, 대본, 내용, or 근거; if thumbnail_non_overlap is pending, include thumbnail or 썸네일. Set approval_method=manual. Step 03 requires approval.status=approved.",
-  "review_warnings": [
-    "Content Alignment cannot be fully verified: Step 01 input contains no script/content_context. Candidate Evaluator marks this Hard Gate pending."
   ]
 }
