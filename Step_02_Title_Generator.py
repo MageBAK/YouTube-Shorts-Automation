@@ -2065,9 +2065,7 @@ def run_pipeline() -> dict[str, Any]:
                     )
                 replacements = {row["candidate_id"]: row for row in revised}
                 # Keep validated originals when the Refiner omits a replacement.
-                # A rejected Refiner variant does not discard its original candidate.
-                #                 # validated candidate. Keep that original title in the full Candidate Evaluator pool.
-                # Successful replacements and retained originals are then evaluated together.
+                # Successful replacements and retained originals are evaluated together.
                 evaluator_rows = []
                 for original_row in evaluated:
                     evaluator_row = dict(original_row)
