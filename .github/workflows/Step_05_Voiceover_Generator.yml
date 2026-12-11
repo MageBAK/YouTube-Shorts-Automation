@@ -99,7 +99,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m py_compile Step_05_Voiceover_Generator.py Step_05_Audio_Review.py
+          python -m py_compile Step_05_Voiceover_Generator.py Step_05_Expression_Director.py Step_05_Audio_Review.py
 
       - name: Download Qwen3-TTS Model Quietly
         if: steps.model-cache.outputs.cache-hit != 'true'
@@ -235,18 +235,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          PLAN="${RUNNER_TEMP}/step05-expression-plan.json"
+          "${RUNNER_TEMP}/venv-tts/bin/python" Step_05_Expression_Director.py --approve-subtitles --output "$PLAN"
           MAX_ATTEMPTS=3
           CANDIDATES="${RUNNER_TEMP}/step05-candidates"
           mkdir -p "$CANDIDATES"
           PASSED=0
           for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
             echo "Step 05 attempt $attempt/$MAX_ATTEMPTS"
-            if ! "${RUNNER_TEMP}/venv-tts/bin/python" Step_05_Voiceover_Generator.py --approve-subtitles --force; then
+            if ! "${RUNNER_TEMP}/venv-tts/bin/python" Step_05_Voiceover_Generator.py --approve-subtitles --force --expression-plan "$PLAN"; then
               echo "Voiceover generation failed on attempt $attempt."
               continue
             fi
             REVIEW_JSON="${RUNNER_TEMP}/step05-review-$attempt.json"
-            if ! HF_HOME="${RUNNER_TEMP}/step05-review-cache" HF_HUB_DISABLE_PROGRESS_BARS=1 "${RUNNER_TEMP}/venv-review/bin/python" Step_05_Audio_Review.py --json-output "$REVIEW_JSON"; then
+            if ! STEP05_EXPRESSION_PLAN_FILE="$PLAN" HF_HOME="${RUNNER_TEMP}/step05-review-cache" HF_HUB_DISABLE_PROGRESS_BARS=1 "${RUNNER_TEMP}/venv-review/bin/python" Step_05_Audio_Review.py --json-output "$REVIEW_JSON"; then
               echo "Gemma/audio review execution failed on attempt $attempt."
               python - "$REVIEW_JSON" <<'PY'
           import json, sys
