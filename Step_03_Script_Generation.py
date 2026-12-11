@@ -989,36 +989,44 @@ def get_selected_title(arena):
     if arena.get("status") != "selected":
         raise ValueError("Step 02 has not produced a valid automatic title selection.")
 
-    selected = arena.get("final_selection")
-    if not isinstance(selected, dict):
-        raise ValueError("Step 02 final_selection must contain exactly one selected title.")
-    candidate_id = selected.get("candidate_id")
-    title = selected.get("title")
-    title_type = selected.get("title_type")
-    if not isinstance(candidate_id, str) or not candidate_id.strip():
-        raise ValueError("Step 02 final_selection is missing candidate_id.")
+    selection = arena.get("final_selection")
+    if not isinstance(selection, dict) or set(selection) != {"title", "thumbnail_text"}:
+        raise ValueError("Step 02 final_selection must contain only title and thumbnail_text.")
+    title = selection.get("title")
+    thumbnail_text = selection.get("thumbnail_text")
     if not isinstance(title, str) or not title.strip():
         raise ValueError("Step 02 final_selection is missing title.")
-    if title_type not in {"direct", "curiosity"}:
-        raise ValueError("Step 02 final_selection has an invalid title_type.")
+    if not isinstance(thumbnail_text, str) or not thumbnail_text.strip():
+        raise ValueError("Step 02 final_selection is missing thumbnail_text.")
+    title = title.strip()
+    thumbnail_text = thumbnail_text.strip()
 
     candidates = arena.get("candidates")
     if not isinstance(candidates, list):
         raise ValueError("Step 02 candidates must be a list.")
-    matches = [row for row in candidates if isinstance(row, dict) and row.get("candidate_id") == candidate_id]
+    matches = [
+        row for row in candidates
+        if isinstance(row, dict)
+        and str(row.get("title") or "").strip() == title
+        and str(row.get("thumbnail_text") or "").strip() == thumbnail_text
+    ]
     if len(matches) != 1:
-        raise ValueError("Selected candidate_id must match exactly one evaluated candidate.")
+        raise ValueError("Selected title and thumbnail_text must match exactly one candidate.")
     candidate = matches[0]
-    if candidate.get("title") != title or candidate.get("type") != title_type:
-        raise ValueError("Selected title/type does not match its evaluated candidate.")
+    candidate_id = candidate.get("candidate_id")
+    title_type = candidate.get("type")
+    if not isinstance(candidate_id, str) or not candidate_id.strip():
+        raise ValueError("Matched candidate is missing candidate_id.")
+    if title_type not in {"direct", "curiosity"}:
+        raise ValueError("Matched candidate has an invalid title type.")
 
     evaluation = candidate.get("evaluation")
     scores = evaluation.get("scores") if isinstance(evaluation, dict) else None
     gates = evaluation.get("hard_gates") if isinstance(evaluation, dict) else None
     if not isinstance(scores, dict) or type(scores.get("total")) is not int:
         raise ValueError("Selected candidate is missing a valid AI evaluation score.")
-    if scores["total"] != selected.get("score") or scores["total"] < 75:
-        raise ValueError("Selected candidate score does not match or is below the minimum threshold.")
+    if scores["total"] < 75:
+        raise ValueError("Selected candidate score is below the minimum threshold.")
     if evaluation.get("semantic_duplicate") is True:
         raise ValueError("Selected candidate is marked as a semantic duplicate.")
     if not isinstance(gates, dict):
@@ -1033,9 +1041,10 @@ def get_selected_title(arena):
     thumbnail_status = thumbnail_gate.get("status") if isinstance(thumbnail_gate, dict) else None
     if thumbnail_status not in {"pass", "pending"} or thumbnail_status != gates.get("thumbnail_non_overlap"):
         raise ValueError("Selected candidate has inconsistent thumbnail Hard Gate results.")
-    pending_gates = [gate for gate in ("content_alignment", "thumbnail_non_overlap") if gates.get(gate) == "pending"]
-    if selected.get("pending_gates", []) != pending_gates:
-        raise ValueError("Selected candidate pending_gates do not match its Hard Gate results.")
+    pending_gates = [
+        gate for gate in ("content_alignment", "thumbnail_non_overlap")
+        if gates.get(gate) == "pending"
+    ]
 
     source = arena.get("source")
     if not isinstance(source, dict):
@@ -1043,8 +1052,8 @@ def get_selected_title(arena):
     return {
         "candidate_id": candidate_id,
         "title_type": title_type,
-        "title": title.strip(),
-        "thumbnail_text": str(selected.get("thumbnail_text") or candidate.get("thumbnail_text") or "").strip(),
+        "title": title,
+        "thumbnail_text": thumbnail_text,
         "score": scores["total"],
         "approval_method": "ai_auto",
         "winner_reason": "Highest AI-evaluated score among eligible non-duplicate candidates.",
