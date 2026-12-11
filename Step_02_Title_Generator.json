@@ -12,124 +12,8 @@
     "region_code": "US",
     "window_hours": 60,
     "count_60h": 15,
-    "trend_evidence": [
-      {
-        "rank": 1,
-        "title": "Who Are the Real Monsters? | The Twilight Zone S01E36 #edit #fyp #foryou",
-        "description": "Series Used: The Twilight Zone S01E36 Editing Software: After Effects 2025 / Adobe Premiere Pro 2025 / Adobe Audition 2025 / Topaz Video AI / CapCut POV：The Monsters Are Coming. Creative Process: Through a series of meticulous steps—including dynamic subtitles, image stabilization, and video restoration—combined with the visual content and character narration, we present the audience with a narrative distinct from the original storyline. By re-editing the footage, we rearrange educational and en"
-      },
-      {
-        "rank": 2,
-        "title": "When a Psycho runs into a Broken Man 💀"
-      },
-      {
-        "rank": 3,
-        "title": "When a Millionaire Lives in a Slum.#movie #shorts #edit",
-        "description": "Movie name:Life Stinks (1991) Director:Mel Brooks Stars:Mel Brooks，Jeffrey Tambor © Copyright Statement for Film Mix Works 🔈All film clips, music, and other copyrighted materials utilized in the works published on this channel are the exclusive property of their respective copyright holders. 🎦The creator of this channel does not claim any ownership rights to the aforementioned copyrighted materials. The use of such materials is solely for the purpose of sharing wonderful audio-visual content, fa"
-      },
-      {
-        "rank": 4,
-        "title": "The inclusivity is mutually exclusive. #standup #comedy #group #inclusive"
-      },
-      {
-        "rank": 5,
-        "title": "Send it to your bestie #cute #relatable #animation #meme #funny"
-      },
-      {
-        "rank": 6,
-        "title": "She Took Her SLEEPY Boyfriend on the CRAZIEST Amusement Park Rides! 🎢😂",
-        "description": "He just wants to sleep, but his girlfriend has a full amusement park adventure planned! 🎢 From carousel rides to water attractions and a terrifying roller coaster, his sleepy day turns into pure chaos! #Shorts #RollerCoaster #CoupleComedy"
-      },
-      {
-        "rank": 7,
-        "title": "I DID REAL STEEL IN REAL LIFE 🤖🥊"
-      },
-      {
-        "rank": 8,
-        "title": "The Funniest Parodies Didn't Even Make the Final Cut | Scary Movie 6 (2026)"
-      },
-      {
-        "rank": 9,
-        "title": "I had her figured all wrong. And she was the one who stood up for me. #shorts",
-        "description": "Welcome to this new little corner for healing stories. Movie name: Love Finds a Home Here, I’ll keep sharing beautiful films about love—not only romance, but also family, friendship, and the quiet warmth that stays with us. If you enjoy quality healing movie mashups, don’t forget to subscribe. Stay tuned—more heartfelt content is on the way."
-      },
-      {
-        "rank": 10,
-        "title": "Patrick Jane 300 IQ The Mentalist #shorts #edit #thementalist #patrickjane #viral #fyp #series",
-        "description": "Patrick Jane 300 IQ The Mentalist #shorts #edit #thementalist #patrickjane #viral #fyp #series #youtubeshorts #movie #trending"
-      },
-      {
-        "rank": 11,
-        "title": "Bro drafted the redeem team🥀 #shorts"
-      },
-      {
-        "rank": 12,
-        "title": "Follow Doakes,Maria began her investigation into the Bay Butcher #dexter #viral #community"
-      },
-      {
-        "rank": 13,
-        "title": "You look up and everyone's on the floor? 😳 #schoolsafety #lockdown #school #students #safetytips",
-        "description": "You take your earbuds out and everyone in the library is lying on the floor? They heard something you didn't. 1. Don't stand up to look around: you'd be the only one anyone can see. 2. Drop down too, right now. 3. Exit close? Crawl to it, then run far away. 4. If not, crawl into a room (like the librarian's office), lock the door, lights off, and stay silent until police come get you. Tip checked with: - The I Love U Guys Foundation, Standard Response Protocol (Lockdown: locks, lights, out of si"
-      },
-      {
-        "rank": 14,
-        "title": "EVERYONE after Loki freezes time 😭 Avengers Doomsday"
-      },
-      {
-        "rank": 15,
-        "title": "They Turned Into SIDEWALK STATUES… Then He SPRAYED Them! 😂",
-        "description": "Two girls somehow become gray human-shaped figures lying on the sidewalk! 🎨 Just when the transformation looks complete, someone shows up and adds bright yellow stripes to their bodies! #Shorts #SurrealComedy #FunnyTransformation"
-      }
-    ],
     "tone_tag": "category-appropriate conversational",
     "tone_tag_source": "category_fallback",
-    "titles": [
-      {
-        "title": "Who Are the Real Monsters? | The Twilight Zone S01E36 #edit #fyp #foryou"
-      },
-      {
-        "title": "When a Psycho runs into a Broken Man 💀"
-      },
-      {
-        "title": "When a Millionaire Lives in a Slum.#movie #shorts #edit"
-      },
-      {
-        "title": "The inclusivity is mutually exclusive. #standup #comedy #group #inclusive"
-      },
-      {
-        "title": "Send it to your bestie #cute #relatable #animation #meme #funny"
-      },
-      {
-        "title": "She Took Her SLEEPY Boyfriend on the CRAZIEST Amusement Park Rides! 🎢😂"
-      },
-      {
-        "title": "I DID REAL STEEL IN REAL LIFE 🤖🥊"
-      },
-      {
-        "title": "The Funniest Parodies Didn't Even Make the Final Cut | Scary Movie 6 (2026)"
-      },
-      {
-        "title": "I had her figured all wrong. And she was the one who stood up for me. #shorts"
-      },
-      {
-        "title": "Patrick Jane 300 IQ The Mentalist #shorts #edit #thementalist #patrickjane #viral #fyp #series"
-      },
-      {
-        "title": "Bro drafted the redeem team🥀 #shorts"
-      },
-      {
-        "title": "Follow Doakes,Maria began her investigation into the Bay Butcher #dexter #viral #community"
-      },
-      {
-        "title": "You look up and everyone's on the floor? 😳 #schoolsafety #lockdown #school #students #safetytips"
-      },
-      {
-        "title": "EVERYONE after Loki freezes time 😭 Avengers Doomsday"
-      },
-      {
-        "title": "They Turned Into SIDEWALK STATUES… Then He SPRAYED Them! 😂"
-      }
-    ],
     "usable_count": 15,
     "band": "weak_trend",
     "trend_percent": 60,
@@ -535,7 +419,7 @@
         "status": "pass",
         "reason": "ai_judge_semantic_review",
         "cosine_similarity": null,
-        "jaccard_similarity": 0.0
+        "jaccard_similarity": 0
       },
       "evaluation": {
         "candidate_id": "A1_CURIOSITY_10",
@@ -955,7 +839,7 @@
         "status": "pass",
         "reason": "ai_judge_semantic_review",
         "cosine_similarity": null,
-        "jaccard_similarity": 0.0
+        "jaccard_similarity": 0
       },
       "evaluation": {
         "candidate_id": "A3_DIRECT_20",
@@ -1103,7 +987,7 @@
         "status": "pass",
         "reason": "ai_judge_semantic_review",
         "cosine_similarity": null,
-        "jaccard_similarity": 0.0
+        "jaccard_similarity": 0
       },
       "evaluation": {
         "candidate_id": "A3_DIRECT_22",
@@ -1396,31 +1280,5 @@
   "instructions": "Review final_candidates (up to five) and human_review_queue. Select exactly one by candidate ID, record pending_gates in the exact listed order and a reviewer_note. If Content Alignment is pending, include content, source, evidence, script, 대본, 내용, or 근거; if thumbnail_non_overlap is pending, include thumbnail or 썸네일. Set approval_method=manual. Step 03 requires approval.status=approved.",
   "review_warnings": [
     "Content Alignment cannot be fully verified: Step 01 input contains no script/content_context. Candidate Evaluator marks this Hard Gate pending."
-  ],
-  "last_checkpoint_at": "2026-12-11T08:15:38+00:00",
-  "semantic_review": "Candidate Evaluator integrated; no separate Filter or embedding service",
-  "manufacturer_separation": {
-    "mode": "single_model",
-    "single_model_mode": true,
-    "shared_model": {
-      "manufacturer": "bartowski",
-      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf"
-    },
-    "generator": [
-      "bartowski"
-    ],
-    "generator_independent": false,
-    "editor": "bartowski",
-    "judge_a": {
-      "manufacturer": "bartowski",
-      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf"
-    },
-    "judge_b": {
-      "manufacturer": "bartowski",
-      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf"
-    },
-    "judges_independent": false,
-    "valid": true,
-    "independence_note": "All Step 02 roles use the same Gemma-4-E4B-it model. A single Judge evaluation is used; the former duplicate Judge B call was removed for runtime efficiency."
-  }
+  ]
 }
