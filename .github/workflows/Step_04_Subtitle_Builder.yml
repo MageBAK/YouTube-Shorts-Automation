@@ -63,11 +63,27 @@ jobs:
 
           path = Path("Step_04_Subtitle_Builder.json")
           output = json.loads(path.read_text(encoding="utf-8"))
-          if not isinstance(output, list) or not output:
-              raise SystemExit("Step 04 output must be a non-empty subtitle string array.")
-          if any(not isinstance(line, str) or not line.strip() for line in output):
-              raise SystemExit("Every Step 04 subtitle item must be a non-empty string.")
-          print(f"Step 04 subtitle data is valid: {len(output)} ordered lines.")
+          if not isinstance(output, dict):
+              raise SystemExit("Step 04 output must be a JSON object.")
+          if output.get("status") != "awaiting_manual_review":
+              raise SystemExit("Step 04 output must await manual review.")
+          if output.get("approval", {}).get("status") != "pending":
+              raise SystemExit("Step 04 approval status must remain pending.")
+
+          blocks = output.get("blocks")
+          if not isinstance(blocks, list) or not blocks:
+              raise SystemExit("Step 04 output must contain subtitle blocks.")
+          for index, block in enumerate(blocks, 1):
+              layout = block.get("layout", {})
+              lines = layout.get("lines")
+              if not isinstance(lines, list) or not 1 <= len(lines) <= 2:
+                  raise SystemExit(f"Subtitle block {index} must contain one or two lines.")
+              if any(not isinstance(line, str) or len(line) > 22 for line in lines):
+                  raise SystemExit(f"Subtitle block {index} exceeds the 22-character line limit.")
+              timing = block.get("timing", {})
+              if timing.get("start_seconds") is not None or timing.get("end_seconds") is not None:
+                  raise SystemExit(f"Subtitle block {index} timing must remain unassigned for Step 05.")
+          print(f"Step 04 subtitle output is valid: {len(blocks)} blocks.")
           PY
 
       - name: Save Step 04 Subtitle JSON
