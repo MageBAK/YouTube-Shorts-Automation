@@ -321,7 +321,6 @@ def select_next_category(
     path: Path,
 ) -> dict[str, Any]:
     """Select the next category after the most recently completed category."""
-    payload = json.loads(path.read_text(encoding="utf-8"))
     ordered = sorted(categories, key=lambda item: int(item["rank"]), reverse=True)
     latest = max(
         ordered,
@@ -346,19 +345,17 @@ def record_successful_category(
 ) -> dict[str, Any]:
     """Advance rotation only after a collection has completed and its output is saved."""
     payload = json.loads(path.read_text(encoding="utf-8"))
-    categories = payload.get("categories", [])
+    categories = payload if isinstance(payload, list) else payload.get("categories", [])
     selected_id = str(selected["id"])
+    collected_date = datetime.fromisoformat(
+        collected_at.replace("Z", "+00:00")
+    ).astimezone(ZoneInfo("Asia/Seoul")).date().isoformat()
     for item in categories:
         if str(item["id"]) == selected_id:
-            item["complete"] = collected_at
+            item["complete"] = collected_date
             break
-    payload["categories"] = categories
-    # Rotation is derived from each category's completed_at; no separate state block is needed.
-    for key in ("rotation", "rotation_direction", "daily_assignment", "daily_runs_per_category",
-                "last_daily_category_id", "last_daily_assignment_date"):
-        payload.pop(key, None)
-    atomic_write_json(path, payload)
-    return {"last_successful_category_id": selected_id, "last_successful_at": collected_at}
+    atomic_write_json(path, categories)
+    return {"last_successful_category_id": selected_id, "complete": collected_date}
 
 
 def save_collection(
