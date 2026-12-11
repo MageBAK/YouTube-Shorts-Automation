@@ -20,6 +20,22 @@ jobs:
         with:
           ref: ${{ github.ref_name }}
 
+      - name: Select Latest Run Folder
+        id: run_date
+        shell: bash
+        run: |
+          set -euo pipefail
+          RUN_DATE="$(find "$GITHUB_WORKSPACE" -mindepth 2 -maxdepth 2 -type f -name Step_01_Collect_Candidates.json -print | awk -F/ '{print $(NF-1)}' | grep -E '^[0-9]{8}[[:space:]]*$' | sort | tail -n 1)"
+          if [ -z "$RUN_DATE" ]; then
+            echo "::error::No YYYYMMDD run folder with Step_01_Collect_Candidates.json was found."
+            exit 1
+          fi
+          RUN_DATA_DIR="$GITHUB_WORKSPACE/$RUN_DATE"
+          echo "run_date=$RUN_DATE" >> "$GITHUB_OUTPUT"
+          echo "run_data_dir=$RUN_DATA_DIR" >> "$GITHUB_OUTPUT"
+          echo "RUN_DATE=$RUN_DATE" >> "$GITHUB_ENV"
+          echo "RUN_DATA_DIR=$RUN_DATA_DIR" >> "$GITHUB_ENV"
+
       - name: Prepare Python Runtime
         uses: actions/setup-python@v7
         with:
@@ -39,11 +55,13 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
 
-          step02 = json.loads(Path("Step_02_Title_Generator.json").read_text(encoding="utf-8"))
-          step03 = json.loads(Path("Step_03_Script_Generation.json").read_text(encoding="utf-8"))
-          step04 = json.loads(Path("Step_04_Subtitle_Builder.json").read_text(encoding="utf-8"))
+          run_dir = Path(os.environ["RUN_DATA_DIR"])
+          step02 = json.loads((run_dir / "Step_02_Title_Generator.json").read_text(encoding="utf-8"))
+          step03 = json.loads((run_dir / "Step_03_Script_Generation.json").read_text(encoding="utf-8"))
+          step04 = json.loads((run_dir / "Step_04_Subtitle_Builder.json").read_text(encoding="utf-8"))
           settings = json.loads(Path("Step_05_Voiceover_Generator.json").read_text(encoding="utf-8"))
 
           if not isinstance(step02, list) or len(step02) < 2 or any(
@@ -99,7 +117,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m py_compile Step_05_Voiceover_Generator.py
+          python -m py_compile source/Step_05_Voiceover_Generator.py
 
       - name: Download Qwen3-TTS Model Quietly
         if: steps.model-cache.outputs.cache-hit != 'true'
@@ -268,16 +286,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          "${RUNNER_TEMP}/venv-tts/bin/python" Step_05_Voiceover_Generator.py --approve-subtitles --force
+          "${RUNNER_TEMP}/venv-tts/bin/python" source/Step_05_Voiceover_Generator.py --approve-subtitles --force
 
       - name: Validate Final Voiceover Output
         shell: bash
         run: |
           set -euo pipefail
           python - <<'PY'
+          import os
           import subprocess
           from pathlib import Path
-          audio=Path("Step_05_Voiceover_Generator.mp3"); srt=Path("Step_05_Voiceover_Generator.srt")
+          run_dir = Path(os.environ["RUN_DATA_DIR"])
+          audio=run_dir / "Step_05_Voiceover_Generator.mp3"; srt=run_dir / "Step_05_Voiceover_Generator.srt"
           if not audio.is_file() or audio.stat().st_size<1024: raise SystemExit("Final MP3 missing or too small.")
           if not srt.is_file() or srt.stat().st_size<20: raise SystemExit("Final SRT missing or too small.")
           entries=[x for x in srt.read_text(encoding="utf-8").strip().split("\n\n") if x.strip()]
@@ -290,10 +310,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -s Step_05_Expression_Plan.json
+          test -s "$RUN_DATA_DIR/Step_05_Expression_Plan.json"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- Step_05_Voiceover_Generator.mp3 Step_05_Voiceover_Generator.srt Step_05_Expression_Plan.json
+          git add -- "$RUN_DATE/Step_05_Voiceover_Generator.mp3" "$RUN_DATE/Step_05_Voiceover_Generator.srt" "$RUN_DATE/Step_05_Expression_Plan.json"
           if git diff --cached --quiet; then
             echo "No new Step 05 output was produced."
             exit 1
