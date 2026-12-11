@@ -75,7 +75,22 @@ async function run() {
   const operation = input("operation").toLowerCase();
   const cachePath = input("path");
   const key = input("key");
-  const { cache, core } = await loadCacheLibrary();
+  if (operation !== "restore" && operation !== "save") {
+    throw new Error("operation must be restore or save.");
+  }
+
+  let modules;
+  try {
+    modules = await loadCacheLibrary();
+  } catch (error) {
+    if (operation === "restore") setOutput("cache-hit", "false");
+    process.stderr.write(
+      "[quiet-cache] Cache client unavailable; continuing without cache: "
+      + String(error).slice(0, 1000) + os.EOL
+    );
+    return;
+  }
+  const { cache, core } = modules;
 
   if (operation === "restore") {
     try {
@@ -98,8 +113,6 @@ async function run() {
     }
     return;
   }
-
-  throw new Error("operation must be restore or save.");
 }
 
 run()
