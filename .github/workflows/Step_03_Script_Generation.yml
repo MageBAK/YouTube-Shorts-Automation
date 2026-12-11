@@ -149,7 +149,6 @@ jobs:
               raise SystemExit("Step 02 input must be [title, thumbnail_text].")
           if any(not isinstance(value, str) or not value.strip() for value in step02):
               raise SystemExit("Step 02 title and thumbnail_text must be non-empty strings.")
-          print("Step 01 and Step 02 inputs are valid.")
           PY
 
       - name: Generate Script with Gemma
@@ -177,7 +176,6 @@ jobs:
               raise SystemExit("Step 03 output must be an ordered subtitle string array.")
           if not all(isinstance(line, str) and line.strip() for line in output):
               raise SystemExit("Every Step 03 subtitle line must be a non-empty string.")
-          print(f"Step 03 subtitle-only output is valid ({len(output)} lines).")
           PY
 
       - name: Save Step 03 Script
