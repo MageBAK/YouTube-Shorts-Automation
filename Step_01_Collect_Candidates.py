@@ -163,6 +163,10 @@ def parse_iso8601_duration_seconds(value: str) -> int:
     return int(hours * 3600 + minutes * 60 + seconds)
 
 
+class CategoryNotFoundError(RuntimeError):
+    """Raised when YouTube does not recognize the requested video category."""
+
+
 def fetch_recent_shorts(
     category_id: str | int,
     *,
@@ -170,8 +174,8 @@ def fetch_recent_shorts(
     max_results: int = 50,
     youtube_client: Any | None = None,
     now: datetime | None = None,
-) -> tuple[list[list[str]], dict[str, int]]:
-    """Fetch one mostPopular chart page and locally retain Shorts published within 60 hours."""
+) -> list[list[str]]:
+    """Fetch one mostPopular chart page and retain Shorts published within 60 hours."""
     if not 1 <= max_results <= 50:
         raise ValueError("max_results must be between 1 and 50")
 
@@ -221,8 +225,7 @@ def fetch_recent_shorts(
         if status in (400, 404) and (
             "videoCategoryNotFound" in detail or ("videoCategory" in detail and "notFound" in detail)
         ):
-            print(f"CATEGORY_NOT_FOUND: videoCategoryId={category_id}; saving empty data.")
-            return [], {"window_hours": 60, "search_result_count": 0}
+            raise CategoryNotFoundError(str(category_id)) from exc
         raise
 
     videos: list[list[str]] = []
@@ -251,10 +254,7 @@ def fetch_recent_shorts(
                 seen_records.add(record)
                 videos.append([title, description])
 
-    return videos, {
-        "window_hours": 60,
-        "search_result_count": len(items),
-    }
+    return videos
 
 
 # ============================================================
@@ -334,32 +334,22 @@ def main() -> None:
 
     video_category_id = str(selected["id"])
     if video_category_id_exists(args.output, video_category_id):
-        print(f"DATA_EXISTS: videoCategoryId={video_category_id}; stopping without API lookup.")
+        print(f"SKIP: category={video_category_id}")
         return
 
-    print(
-        f"NEXT_CATEGORY: category={selected['name']} "
-        f"videoCategoryId={video_category_id} rank={selected['rank']}"
-    )
+    try:
+        videos = fetch_recent_shorts(
+            video_category_id,
+            region_code=args.region_code,
+            max_results=args.max_results,
+        )
+    except CategoryNotFoundError:
+        save_collection(args.output, selected, [])
+        print(f"NOT_FOUND: category={video_category_id}")
+        return
 
-    videos, search_stats = fetch_recent_shorts(
-        video_category_id,
-        region_code=args.region_code,
-        max_results=args.max_results,
-    )
-
-    collected_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    save_collection(
-        args.output,
-        selected,
-        videos,
-        collected_at=collected_at,
-    )
-
-    print(
-        f"COLLECTED: category={selected['id']} window={search_stats.get('window_hours', 60)}h "
-        f"search={search_stats.get('search_result_count', 0)} valid_shorts={len(videos)} output={args.output}"
-    )
+    save_collection(args.output, selected, videos)
+    print(f"OK: category={video_category_id} shorts={len(videos)}")
 
 
 if __name__ == "__main__":
