@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: Replace an existing Step_03_Script.json
+        description: Replace an existing Step_03_Script_Generation.json
         required: false
         default: false
         type: boolean
@@ -138,7 +138,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           STEP03_INPUT_PATH: ${{ github.workspace }}/Step_02_Title_Generator.json
-          STEP03_OUTPUT_PATH: ${{ github.workspace }}/Step_03_Script.json
+          STEP03_OUTPUT_PATH: ${{ github.workspace }}/Step_03_Script_Generation.json
           STEP03_FORCE: ${{ inputs.force }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_HUB_DISABLE_PROGRESS_BARS: "1"
@@ -159,7 +159,7 @@ jobs:
           import json
           from pathlib import Path
 
-          output = json.loads(Path("Step_03_Script.json").read_text(encoding="utf-8"))
+          output = json.loads(Path("Step_03_Script_Generation.json").read_text(encoding="utf-8"))
           required = {"title", "language", "target_duration_seconds", "hook", "ending", "scenes"}
           if not isinstance(output, dict) or not required.issubset(output):
               raise SystemExit("Step 03 output is not the expected script object.")
@@ -172,7 +172,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          OUTPUT_PATH="Step_03_Script.json"
+          OUTPUT_PATH="Step_03_Script_Generation.json"
           if [ -z "$(git status --porcelain -- "$OUTPUT_PATH")" ]; then
             echo "No new script was written."
             exit 0
