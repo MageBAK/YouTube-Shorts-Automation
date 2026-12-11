@@ -353,7 +353,9 @@ def _title_copy_generator_prompt(data, feedback="", locked="", archetypes=None, 
         {
             "r": item.get("rank"),
             "t": str(item.get("title", ""))[:140],
-            "d": str(item.get("description", ""))[:140],
+            "c": str(item.get("context", ""))[:640],
+            "v": item.get("views"),
+            "l": item.get("likes"),
         }
         for item in data.get("trend_evidence", [])[:10]
         if isinstance(item, dict) and item.get("title")
@@ -388,14 +390,14 @@ def _title_copy_generator_prompt(data, feedback="", locked="", archetypes=None, 
     return f"""Step 02 shared generation context
 Category: {data.get('category_name', 'General')}
 Current year: {year}
-Step 1 evidence (top 10; r=rank, t=title, d=description): {evidence_text}
+Step 1 evidence (top 10; r=rank, t=title, c=clean context with uploader text and tags, v=views, l=likes): {evidence_text}
 Category archetypes: {pattern_text}
 Shared rules:
-- Use natural US English; do not invent facts, dates, people, or events. Each description applies only to its paired title.
+- Use natural US English. Never invent events, relationships, motives, dates, or people. Each context belongs only to its paired title; it combines cleaned uploader text and tags, which are unverified hints.
 - Keep titles clear, natural, and within visual width 48–58.
 - Thumbnail: 2–4 words preferred, 5 maximum; 12–22 characters preferred, 26 maximum; 1–2 lines, 14 characters maximum per line.
 - Make thumbnail copy complement the title; avoid repeating key wording or two consecutive content words.
-- Use archetypes as reusable structures, not factual claims.
+- Use archetypes as reusable structures, not factual claims. Views and likes indicate popularity only, never video content. Tags are weak topic hints, not proof.
 - No hashtags, numeric prefixes, unsupported claims, or excessive clickbait.
 - Forbidden terms: {forbidden_text}.
 {mix}
@@ -435,7 +437,9 @@ def candidate_evaluator_prompt(
         {
             "r": item.get("rank"),
             "t": str(item.get("title", ""))[:140],
-            "d": str(item.get("description", ""))[:140],
+            "c": str(item.get("context", ""))[:640],
+            "v": item.get("views"),
+            "l": item.get("likes"),
         }
         for item in (source_evidence or [])[:10]
         if isinstance(item, dict) and item.get("title")
@@ -451,15 +455,15 @@ def candidate_evaluator_prompt(
     ]
     return f"""Role: Candidate Evaluator
 Evaluate every English title and thumbnail-text pair for category: {category_name}.
-Step 1 titles and uploader descriptions are source evidence. Each description applies only to its paired title; do not combine facts across sources.
-Available Step 1 evidence (top 10; r=rank, t=title, d=description): {json.dumps(evidence_brief, ensure_ascii=False, separators=(",", ":"))}
-Use only the available Step 1 evidence and category context; do not claim this verifies the actual video.
+Step 1 titles and paired contexts are source evidence. Context combines cleaned uploader text and tags; both are unverified metadata and must not be blended across videos.
+Available Step 1 evidence (top 10; r=rank, t=title, c=context, v=views, l=likes): {json.dumps(evidence_brief, ensure_ascii=False, separators=(",", ":"))}
+Use only paired Step 1 text and category context; popularity counts are not content evidence, and this metadata does not verify the actual video.
 Each candidate includes its own thumbnail_text. Evaluate the pair together.
 Locked title to avoid: {locked_title or "None"}
 
 Hard Gates:
-1. Content Alignment: assess consistency with the available Step 1 title/description evidence. Do not mark pending; reject concrete claims unsupported by that evidence.
-2. Thumbnail Non-overlap: assess each candidate's title against its paired thumbnail_text. Mark pass only when they complement each other without repeating the same key phrase; otherwise fail. This gate cannot be pending.
+1. Content Alignment: assess consistency with the candidate's paired Step 1 title/context. Do not mark pending; reject concrete claims not explicitly supported by its title or uploader text. Treat tags as weak hints, never as proof of events.
+2. Thumbnail Non-overlap and Completeness: require natural, complete US English that complements the title. Reject clipped fragments such as a possessive followed by an adjective with its noun omitted.
 3. Expectation Matching: return expectation_score as a JSON integer from 1 to 5 only (never 0, null, a float, or a string); it passes only at >= 3. If uncertain, choose 1 (fail), never 0. The expectation_matching gate must agree with the score.
 
 Score dimensions (maximum 95; Python adds length up to 5):
@@ -1035,40 +1039,80 @@ def parse_json(raw: str) -> dict[str, Any]:
     return value
 
 def trend_data(source_payload: dict[str, Any]) -> dict[str, Any]:
-    """Prepare Step 01 title/description pairs as compact trend evidence."""
+    """Prepare Step 01 title/context and popularity fields as compact trend evidence."""
     outer = source_payload
     source_data = outer.get("data") if isinstance(outer.get("data"), dict) else outer
     raw_rows = source_data.get("data", [])
     if not isinstance(raw_rows, list):
         raw_rows = source_data.get("videos", [])
-    rows = []
+    rows: list[dict[str, Any]] = []
+
+    def optional_count(value: Any) -> int | None:
+        if value is None or isinstance(value, bool):
+            return None
+        try:
+            count = int(value)
+        except (TypeError, ValueError):
+            return None
+        return count if count >= 0 else None
+
     for row in raw_rows:
         if isinstance(row, list) and len(row) >= 2:
-            title, description = row[0], row[1]
+            title, context = row[0], row[1]
+            views, likes = None, None
         elif isinstance(row, dict):
-            # Read legacy object-shaped Step 01 records.
-            title, description = row.get("title"), row.get("description", "")
+            title = row.get("title")
+            context = row.get("context", row.get("description", ""))
+            views = optional_count(row.get("views"))
+            likes = optional_count(row.get("likes"))
         else:
             continue
         if isinstance(title, str) and title.strip():
-            rows.append({"title": title.strip(), "description": str(description or "").strip()})
+            rows.append({
+                "title": _WHITESPACE_RE.sub(" ", title).strip(),
+                "context": _WHITESPACE_RE.sub(" ", str(context or "")).strip()[:640],
+                "views": views,
+                "likes": likes,
+            })
+
     if not rows and isinstance(source_data.get("title"), list):
         # Backward compatibility for older Step 01 files with parallel arrays.
         titles_in = source_data.get("title", [])
-        descriptions_in = source_data.get("description", [])
-        descriptions_in = descriptions_in if isinstance(descriptions_in, list) else []
+        contexts_in = source_data.get("description", [])
+        contexts_in = contexts_in if isinstance(contexts_in, list) else []
         rows = [
-            {"title": title.strip(), "description": str(descriptions_in[index] or "").strip()}
+            {
+                "title": _WHITESPACE_RE.sub(" ", title).strip(),
+                "context": _WHITESPACE_RE.sub(
+                    " ", str(contexts_in[index] if index < len(contexts_in) else "")
+                ).strip()[:640],
+                "views": None,
+                "likes": None,
+            }
             for index, title in enumerate(titles_in)
             if isinstance(title, str) and title.strip()
         ][:50]
+
     rows = rows[:50]
-    titles = [{"title": _WHITESPACE_RE.sub(" ", row["title"]).strip()} for row in rows]
+    if any(row["views"] is not None or row["likes"] is not None for row in rows):
+        rows.sort(
+            key=lambda row: (
+                row["views"] if row["views"] is not None else -1,
+                row["likes"] if row["likes"] is not None else -1,
+            ),
+            reverse=True,
+        )
+
+    titles = [{"title": row["title"]} for row in rows]
     evidence = []
     for rank, row in enumerate(rows, 1):
-        item = {"rank": rank, "title": _WHITESPACE_RE.sub(" ", row["title"]).strip()}
-        if row["description"]:
-            item["description"] = row["description"][:500]
+        item = {
+            "rank": rank,
+            "title": row["title"],
+            "context": row["context"],
+            "views": row["views"],
+            "likes": row["likes"],
+        }
         evidence.append(item)
     return {
         "collected_at": source_data.get("collected_at"),
