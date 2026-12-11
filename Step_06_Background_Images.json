@@ -1,0 +1,68 @@
+{
+  "status": "BEST_EFFORT",
+  "attempts": 3,
+  "selected_attempt": 1,
+  "review": {
+    "status": "FAIL",
+    "score": 0,
+    "reason": "Generation or verification error: RuntimeError: Gemma 4 image verification failed (exit 1).\\nerror: invalid argument: --reasoning\n",
+    "scene_reviews": []
+  },
+  "engine": "OnnxStream",
+  "model": "stable-diffusion-xl-turbo-1.0-anyshape-onnxstream",
+  "review_model": "Gemma 4 E4B",
+  "review_threshold": 80,
+  "attempt_history": [
+    {
+      "attempt": 1,
+      "status": "FAIL",
+      "score": 0,
+      "reason": "Generation or verification error: RuntimeError: Gemma 4 image verification failed (exit 1).\\nerror: invalid argument: --reasoning\n",
+      "scene_reviews": []
+    },
+    {
+      "attempt": 2,
+      "status": "FAIL",
+      "score": 0,
+      "reason": "Generation or verification error: RuntimeError: Gemma 4 image verification failed (exit 1).\\nerror: invalid argument: --reasoning\n",
+      "scene_reviews": []
+    },
+    {
+      "attempt": 3,
+      "status": "FAIL",
+      "score": 0,
+      "reason": "Generation or verification error: RuntimeError: Gemma 4 image verification failed (exit 1).\\nerror: invalid argument: --reasoning\n",
+      "scene_reviews": []
+    }
+  ],
+  "images": [
+    [
+      "hook",
+      "Step_06_Background_Images_01.jpg"
+    ],
+    [
+      "scene_01",
+      "Step_06_Background_Images_02.jpg"
+    ],
+    [
+      "scene_02",
+      "Step_06_Background_Images_03.jpg"
+    ],
+    [
+      "scene_03",
+      "Step_06_Background_Images_04.jpg"
+    ],
+    [
+      "scene_04",
+      "Step_06_Background_Images_05.jpg"
+    ],
+    [
+      "scene_05",
+      "Step_06_Background_Images_06.jpg"
+    ],
+    [
+      "ending",
+      "Step_06_Background_Images_07.jpg"
+    ]
+  ]
+}
