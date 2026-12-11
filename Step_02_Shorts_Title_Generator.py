@@ -915,7 +915,8 @@ def configure_run_paths() -> None:
             preferred = RUN_DIR / _STEP01_OUTPUT_NAME
             VIDEOS = preferred if preferred.is_file() else RUN_DIR / _LEGACY_STEP01_OUTPUT_NAME
     explicit_output = os.getenv("STEP02_OUTPUT_PATH", "").strip()
-    OUTPUT = Path(explicit_output).expanduser().resolve() if explicit_output else RUN_DIR / "Step_02_Shorts_Title_Pipeline.json"
+    default_output_name = f"{Path(__file__).stem}.json"
+    OUTPUT = Path(explicit_output).expanduser().resolve() if explicit_output else RUN_DIR / default_output_name
 
 
 def stamp() -> str:
@@ -2418,7 +2419,7 @@ def run_pipeline() -> dict[str, Any]:
 def output_path_label() -> str:
     if isinstance(OUTPUT, Path):
         return OUTPUT.relative_to(ROOT).as_posix()
-    return "Step_02_Shorts_Title_Pipeline.json"
+    return f"{Path(__file__).stem}.json"
 
 
 def _write_github_output(name: str, value: str) -> None:
