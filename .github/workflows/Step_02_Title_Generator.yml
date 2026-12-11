@@ -152,12 +152,13 @@ jobs:
                   return (
                       isinstance(row.get("title"), str)
                       and isinstance(row.get("context", ""), str)
+                      and (row.get("published_at") is None or isinstance(row.get("published_at"), str))
                       and valid_count(row.get("views"))
                       and valid_count(row.get("likes"))
                   )
               return False
           if not isinstance(rows, list) or any(not valid_row(row) for row in rows):
-              raise SystemExit("Step 01 data rows must be [title, description] pairs or title/context/views/likes objects.")
+              raise SystemExit("Step 01 data rows must be legacy title/description pairs or title/context/published_at/views/likes objects.")
           PY
           echo "STEP02_INPUT_PATH=$GITHUB_WORKSPACE/$INPUT_PATH" >> "$GITHUB_ENV"
           echo "STEP02_OUTPUT_PATH=$GITHUB_WORKSPACE/Step_02_Title_Generator.json" >> "$GITHUB_ENV"
