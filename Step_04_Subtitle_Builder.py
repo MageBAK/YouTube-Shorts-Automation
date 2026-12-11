@@ -27,7 +27,7 @@ ABBREVIATIONS = {
     "mr.", "mrs.", "ms.", "dr.", "prof.", "sr.", "jr.",
     "vs.", "etc.", "u.s.", "u.k.", "e.g.", "i.e.", "a.m.", "p.m.",
 }
-MULTI_DOT_ABBR_RE = re.compile(r"^(?:[a-zA-Z]\\.){2,}$")
+MULTI_DOT_ABBR_RE = re.compile(r"^(?:[a-zA-Z]\.){2,}$")
 CLOSING_QUOTES = "\"'”’)]}"
 
 
