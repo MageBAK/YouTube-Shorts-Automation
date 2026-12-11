@@ -66,12 +66,8 @@ def runtime_cache_root() -> Path:
 
 
 def cleanup_runtime_workspace() -> None:
+    # Keep downloaded model files and installed runtime packages for Actions cache reuse.
     clear_model_cache()
-    workspace = runtime_cache_root()
-    if workspace.exists():
-        shutil.rmtree(workspace)
-    if workspace.exists():
-        raise ImportRuntimeError("cleanup", f"Temporary runtime workspace still exists after cleanup: {workspace}")
 
 
 _RUNTIME_PACKAGES_READY: set[str] = set()
@@ -96,11 +92,29 @@ def _ensure_import_dependencies(method: str) -> None:
         clear_model_cache()
         shutil.rmtree(target, ignore_errors=False)
     target.mkdir(parents=True, exist_ok=True)
+    # Reuse a valid cached installation; delete and reinstall only if it cannot be imported.
+    sys.path.insert(0, str(target))
+    try:
+        importlib.invalidate_caches()
+        hub = importlib.import_module("huggingface_hub")
+        importlib.import_module("llama_cpp")
+        HfApi = hub.HfApi
+        hf_hub_download = hub.hf_hub_download
+        _RUNTIME_PACKAGES_READY.add(method)
+        return
+    except Exception:
+        sys.path.remove(str(target))
+        for module_name in ("llama_cpp", "huggingface_hub"):
+            sys.modules.pop(module_name, None)
+        if target.exists():
+            shutil.rmtree(target)
+    target.mkdir(parents=True, exist_ok=True)
     command = [sys.executable, "-m", "pip", "install", "--no-cache-dir", "--disable-pip-version-check", "--prefer-binary", "--target", str(target), "huggingface_hub>=1.2,<2"]
     command.extend(["--extra-index-url", "https://abetlen.github.io/llama-cpp-python/whl/cpu", "llama-cpp-python>=0.3.34,<0.4"])
     try:
         subprocess.run(command, check=True, capture_output=True, text=True, timeout=1800)
-        sys.path.insert(0, str(target))
+        if str(target) not in sys.path:
+            sys.path.insert(0, str(target))
         importlib.invalidate_caches()
         hub = importlib.import_module("huggingface_hub")
         HfApi = hub.HfApi
@@ -311,6 +325,20 @@ def _prepare_files(runtime: dict[str, Any]) -> Path:
     repo_id = runtime["repo_id"]
     files = runtime["files"]
     filenames = [item["filename"] for item in files]
+    # Step 02 and Step 03 use the same pinned GGUF. Reuse its explicit cached path first.
+    shared_model = Path(os.getenv("STEP02_MODEL_PATH", "")).expanduser() if os.getenv("STEP02_MODEL_PATH", "").strip() else None
+    if (runtime.get("import_method") == PINNED_LOCAL_RUNTIME
+            and runtime.get("model_file") == PINNED_MODEL_FILE
+            and shared_model is not None
+            and shared_model.name == PINNED_MODEL_FILE
+            and shared_model.is_file()):
+        model_entry = next((item for item in files if item.get("filename") == PINNED_MODEL_FILE), None)
+        if model_entry is None:
+            raise ImportRuntimeError("configuration", f"Runtime manifest does not declare {PINNED_MODEL_FILE}")
+        file_size = shared_model.stat().st_size
+        if file_size <= 0 or file_size > int(model_entry["max_bytes"]) or file_size > int(runtime["max_download_bytes"]):
+            raise ImportRuntimeError("download_limit", f"Shared Step 02 model file has an invalid size: {file_size:,} bytes")
+        return shared_model.resolve()
     sizes = _file_metadata(repo_id, filenames)
     total = sum(sizes.values())
     if total > runtime["max_download_bytes"]:
@@ -370,9 +398,11 @@ def _load_llama(runtime: dict[str, Any]):
         context = runtime["context"]
         model = Llama(
             model_path=str(model_path),
-            n_ctx=context["n_ctx"],
-            n_batch=context["n_batch"],
-            n_threads=context["n_threads"],
+            n_ctx=min(int(context["n_ctx"]), 4096),
+            n_batch=min(2048, max(512, int(context["n_batch"]))),
+            n_threads=min(int(context["n_threads"]), os.cpu_count() or 4),
+            n_threads_batch=min(int(context.get("n_threads_batch", os.cpu_count() or 4)), os.cpu_count() or 4),
+            flash_attn=True,
             n_gpu_layers=0,
             use_mmap=bool(context.get("use_mmap", True)),
             verbose=bool(context.get("verbose", False)),
@@ -1380,26 +1410,26 @@ def generate(force: bool = False):
     failures={"architect":[],"writer":[],"editor":[],"judge":[]}
     architecture,architect_model,architect_failures=invoke_role(
         role_selection,arena,"script_architect",build_architect_prompt(arena,selected,source),
-        validate_architecture,temperature=.25,max_tokens=2200)
+        validate_architecture,temperature=.25,max_tokens=1000)
     failures["architect"].extend(architect_failures)
 
     writer_raw,writer_model,writer_failures=invoke_role(
         role_selection,arena,"script_writer",build_writer_prompt(arena,selected,source,architecture),
         lambda payload: validate_architecture_aligned_script(payload,selected["title"],architecture),
-        temperature=.55,max_tokens=2400)
+        temperature=.55,max_tokens=1200)
     failures["writer"].extend(writer_failures)
 
     edited,editor_model,editor_failures=invoke_role(
         role_selection,arena,"ai_editor",build_editor_prompt(selected,writer_raw),
         lambda payload: validate_architecture_aligned_script(payload,selected["title"],architecture),
-        temperature=.25,max_tokens=2400)
+        temperature=.25,max_tokens=1200)
     failures["editor"].extend(editor_failures)
     initial_editor_model=editor_model
     revision_editor_models=[]
     first_judge,judge_model,judge_failures=invoke_role(
         role_selection,arena,"ai_judge",build_judge_prompt(selected,edited,source,0,3),
         lambda payload: validate_judge(payload,allow_revise=True),temperature=.1,max_tokens=2200,
-        excluded_manufacturers=(editor_model.get("model_origin") or editor_model.get("manufacturer",""),))
+        excluded_manufacturers=(editor_model.get("model_origin") or editor_model.get("manufacturer",""),),max_tokens=600)
     failures["judge"].extend(judge_failures)
     judge_history=[first_judge]
     final_script=edited
@@ -1412,7 +1442,7 @@ def generate(force: bool = False):
             role_selection,arena,"ai_editor",
             build_editor_prompt(selected,final_script,final_judge["revision_instructions"],revision_count,3),
             lambda payload: validate_architecture_aligned_script(payload,selected["title"],architecture),
-            temperature=.25,max_tokens=2400)
+            temperature=.25,max_tokens=1200)
         failures["editor"].extend(editor_failures)
         revision_editor_models.append(revision_editor_model)
         final_script=revised
@@ -1421,7 +1451,7 @@ def generate(force: bool = False):
             build_judge_prompt(selected,final_script,source,revision_count,3),
             lambda payload: validate_judge(payload,allow_revise=revision_count<3),
             temperature=.1,max_tokens=2200,
-            excluded_manufacturers=(revision_editor_model.get("model_origin") or revision_editor_model.get("manufacturer",""),))
+            excluded_manufacturers=(revision_editor_model.get("model_origin") or revision_editor_model.get("manufacturer",""),),max_tokens=600)
         failures["judge"].extend(judge_failures)
         judge_history.append(final_judge)
 
