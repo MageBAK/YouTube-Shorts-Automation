@@ -326,7 +326,7 @@ def select_next_category(
     latest = max(
         ordered,
         key=lambda item: (
-            parse_timestamp(item.get("completed_at")) or datetime.min.replace(tzinfo=timezone.utc),
+            parse_timestamp(item.get("complete")) or datetime.min.replace(tzinfo=timezone.utc),
             int(item["rank"]),
         ),
     )
@@ -350,7 +350,7 @@ def record_successful_category(
     selected_id = str(selected["id"])
     for item in categories:
         if str(item["id"]) == selected_id:
-            item["completed_at"] = collected_at
+            item["complete"] = collected_at
             break
     payload["categories"] = categories
     # Rotation is derived from each category's completed_at; no separate state block is needed.
