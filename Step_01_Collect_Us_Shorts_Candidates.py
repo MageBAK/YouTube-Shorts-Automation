@@ -25,6 +25,11 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 RUN_NAME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})_(\d{3,})$")
 STEP01_OUTPUT_NAME = "Step_01_Collect_Us_Shorts_Candidates.json"
+STEP01_DEFAULT_SETTINGS = {
+    "region_code": "US",
+    "max_results": 50,
+    "minimum_valid_results_before_expansion": 5,
+}
 DEFAULT_OUTPUT: Path | None = None
 def _load_run_settings(data_root):
     settings_path = data_root.parent / "config" / "Models.json"
@@ -74,20 +79,14 @@ def load_step01_settings(root_dir: Path = ROOT_DIR) -> tuple[dict[str, Any], Pat
         if isinstance(value, dict):
             state = value
 
-    step01: dict[str, Any] = {}
+    # Defaults live in source; optional Common.json values can override them.
+    step01: dict[str, Any] = dict(STEP01_DEFAULT_SETTINGS)
     common_path = root_dir / "config" / "Common.json"
     if common_path.is_file():
         common = json.loads(common_path.read_text(encoding="utf-8"))
         configured = common.get("steps", {}).get("step_01", {}) if isinstance(common, dict) else {}
         if isinstance(configured, dict):
             step01.update(configured)
-    embedded = state.get("step01_settings", {})
-    if isinstance(embedded, dict):
-        step01.update(embedded)
-
-    step01.setdefault("region_code", state.get("region_code", "US"))
-    step01.setdefault("max_results", 50)
-    step01.setdefault("minimum_valid_results_before_expansion", 5)
     # Category rotation and collection results intentionally share this one JSON.
     return step01, state_path
 
@@ -321,15 +320,17 @@ def select_next_category(
     categories: list[dict[str, Any]],
     path: Path,
 ) -> dict[str, Any]:
-    """Select the next category in descending rank order after the last success."""
+    """Select the next category after the most recently completed category."""
     payload = json.loads(path.read_text(encoding="utf-8"))
     ordered = sorted(categories, key=lambda item: int(item["rank"]), reverse=True)
-    rotation = payload.get("rotation", {}) if isinstance(payload, dict) else {}
-    last_id = str(
-        rotation.get("last_successful_category_id")
-        or payload.get("last_daily_category_id")
-        or ""
+    latest = max(
+        ordered,
+        key=lambda item: (
+            parse_timestamp(item.get("completed_at")) or datetime.min.replace(tzinfo=timezone.utc),
+            int(item["rank"]),
+        ),
     )
+    last_id = str(latest.get("id") or "")
     last_index = next(
         (index for index, item in enumerate(ordered) if str(item["id"]) == last_id),
         -1,
@@ -346,41 +347,18 @@ def record_successful_category(
     """Advance rotation only after a collection has completed and its output is saved."""
     payload = json.loads(path.read_text(encoding="utf-8"))
     categories = payload.get("categories", [])
-    ordered = sorted(categories, key=lambda item: int(item["rank"]), reverse=True)
     selected_id = str(selected["id"])
-    selected_index = next(
-        (index for index, item in enumerate(ordered) if str(item["id"]) == selected_id),
-        None,
-    )
-    if selected_index is None:
-        raise ValueError(f"Selected category {selected_id} is missing from rotation state.")
-    next_category = ordered[(selected_index + 1) % len(ordered)]
     for item in categories:
         if str(item["id"]) == selected_id:
             item["completed_at"] = collected_at
             break
-    rotation = payload.get("rotation")
-    if not isinstance(rotation, dict):
-        rotation = {}
-    rotation.update({
-        "mode": "per_successful_execution",
-        "direction": "descending_rank",
-        "last_successful_category_id": selected_id,
-        "last_successful_category_name": str(selected["name"]),
-        "last_successful_at": collected_at,
-        "last_successful_video_count": int(video_count),
-        "successful_execution_count": int(rotation.get("successful_execution_count", 0)) + 1,
-        "next_category_id": str(next_category["id"]),
-        "next_category_name": str(next_category["name"]),
-    })
-    payload["rotation"] = rotation
-    payload.pop("daily_assignment", None)
-    payload.pop("daily_runs_per_category", None)
-    payload.pop("last_daily_category_id", None)
-    payload.pop("last_daily_assignment_date", None)
-    payload["rotation_direction"] = "descending_rank"
+    payload["categories"] = categories
+    # Rotation is derived from each category's completed_at; no separate state block is needed.
+    for key in ("rotation", "rotation_direction", "daily_assignment", "daily_runs_per_category",
+                "last_daily_category_id", "last_daily_assignment_date"):
+        payload.pop(key, None)
     atomic_write_json(path, payload)
-    return rotation
+    return {"last_successful_category_id": selected_id, "last_successful_at": collected_at}
 
 
 def save_collection(
