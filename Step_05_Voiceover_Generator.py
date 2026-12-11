@@ -803,7 +803,6 @@ def gemma_phase(work):
     )
     command = [
         binary, "-m", model_path, "--mmproj", mmproj_path, "--jinja",
-        "--reasoning", "off", "--reasoning-budget", "0",
         "--json-schema", review_schema, "--ctx-size", "8192",
         "--threads", str(max(2, min(os.cpu_count() or 2, 8))), "-ngl", "0",
         "--no-mmproj-offload",
