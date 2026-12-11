@@ -1217,6 +1217,7 @@ def load_step01_trend_evidence(source):
 
 def build_story_architect_prompt(selected, source):
     category = source.get("category_name") or "General"
+    beat_count = len(story_architecture.get("beats", []))
     trend_evidence = source.get("trend_evidence", [])
     trend_examples = [
         {"title": str(item.get("title", ""))[:180], "description": str(item.get("description", ""))[:300]}
@@ -1287,7 +1288,7 @@ Requirements:
 - Use concrete, everyday spoken language. Prefer clear actions and plain descriptions over abstract or literary wording. Avoid terms such as "duality", "chasm", "facade", "tangible", "boundless", and "undeniable".
 - Do not repeat the exact full title or thumbnail phrase anywhere in narration.
 - Stay within facts supported by the approved title and thumbnail. Do not invent events, locations, possessions, dialogue, statistics, motives, sources, or claims. Trend examples are not evidence about this video.
-- Follow the beats in order; create 5–9 sequential scenes.
+- Follow the {beat_count} beats in exact 1-to-1 order and output EXACTLY {beat_count} sequential scenes (scene_01 through scene_{beat_count:02d}).
 - The title and thumbnail remain unchanged as metadata; do not speak them as a closing tagline.
 - The saved result is only ordered spoken lines: hook, each scene's narration, then ending. Do not include visual prompts, shot lists, audio, music, or editing instructions.
 Return ONLY JSON:
@@ -1296,6 +1297,7 @@ Return ONLY JSON:
 "scenes":[{{"scene_id":"scene_01","narration":"complete narration including the exact hook"}}]}}"""
 
 def build_content_editor_prompt(selected, script, revision_feedback=None, revision_round=0, max_revisions=3):
+    scene_count = len(script.get("scenes", []))
     revision = (
         f"Revision round {revision_round} of {max_revisions}. Apply the Quality Reviewer feedback precisely: {revision_feedback}\n"
         if revision_feedback else
@@ -1310,7 +1312,7 @@ Approved thumbnail text (support its promise; do not quote it): {selected.get('t
 - Use plain, concrete, conversational US English; remove abstract essay wording such as "duality", "chasm", "facade", "tangible", "boundless", and "undeniable".
 - Never repeat the exact full title or thumbnail phrase in narration.
 - Do not add unsupported events, locations, possessions, dialogue, statistics, motives, or facts.
-- Keep the Story Architect's beat order, 5–9 scenes, and 35–55 second target.
+- Keep the Story Architect's beat order, EXACTLY {scene_count} scenes, and 35–55 second target.
 Return the complete revised script in the same JSON schema:
 {json.dumps(script,ensure_ascii=False)}
 Return ONLY JSON with title, language, target_duration_seconds, hook, ending, and scenes containing only scene_id and narration."""
