@@ -132,20 +132,15 @@ def video_category_id_exists(path: Path, video_category_id: str | int) -> bool:
     if not path.is_file():
         return False
     payload = json.loads(path.read_text(encoding="utf-8"))
-    target = str(video_category_id)
-
-    def contains(value: Any) -> bool:
-        if isinstance(value, list):
-            return any(contains(item) for item in value)
-        if isinstance(value, dict):
-            for key, item in value.items():
-                if key in {"id", "category_id", "videoCategoryId"} and str(item) == target:
-                    return True
-                if isinstance(item, (dict, list)) and contains(item):
-                    return True
+    if not isinstance(payload, dict) or str(payload.get("videoCategoryId") or "") != str(video_category_id):
         return False
-
-    return contains(payload)
+    titles = payload.get("title")
+    descriptions = payload.get("description")
+    return (
+        isinstance(titles, list)
+        and isinstance(descriptions, list)
+        and len(titles) == len(descriptions)
+    )
 
 
 # ============================================================
@@ -181,7 +176,7 @@ def fetch_recent_shorts(
     max_results: int = 50,
     youtube_client: Any | None = None,
     now: datetime | None = None,
-) -> tuple[list[str], dict[str, int]]:
+) -> tuple[list[str], list[str], dict[str, int]]:
     """Fetch one mostPopular chart page and locally retain Shorts published within 60 hours."""
     if not 1 <= max_results <= 50:
         raise ValueError("max_results must be between 1 and 50")
@@ -232,10 +227,11 @@ def fetch_recent_shorts(
             "videoCategoryNotFound" in detail or ("videoCategory" in detail and "notFound" in detail)
         ):
             print(f"CATEGORY_NOT_FOUND: videoCategoryId={category_id}; saving empty data.")
-            return [], {"window_hours": 60, "search_result_count": 0}
+            return [], [], {"window_hours": 60, "search_result_count": 0}
         raise
 
     titles = []
+    descriptions = []
     for item in response.get("items", []):
         if not isinstance(item, dict):
             continue
@@ -256,8 +252,9 @@ def fetch_recent_shorts(
         title = str(snippet.get("title") or "").strip()
         if title:
             titles.append(title)
+            descriptions.append(str(snippet.get("description") or ""))
 
-    return titles, {
+    return titles, descriptions, {
         "window_hours": 60,
         "search_result_count": len(response.get("items", [])),
     }
@@ -273,7 +270,8 @@ def atomic_write_json(path: Path, payload: Any) -> None:
     try:
         with temporary.open("w", encoding="utf-8") as stream:
             titles = payload.get("title") if isinstance(payload, dict) else None
-            if isinstance(titles, list):
+            descriptions = payload.get("description") if isinstance(payload, dict) else None
+            if isinstance(titles, list) and isinstance(descriptions, list):
                 meta = {key: payload[key] for key in ("videoCategoryId", "category_name", "collected_at") if key in payload}
                 meta_text = ", ".join(
                     json.dumps(key, ensure_ascii=False) + ": " + json.dumps(value, ensure_ascii=False)
@@ -284,6 +282,12 @@ def atomic_write_json(path: Path, payload: Any) -> None:
                     "    " + json.dumps(title, ensure_ascii=False)
                     + ("," if index < len(titles) - 1 else "")
                     for index, title in enumerate(titles)
+                )
+                lines.extend(['  ],', '  "description": ['])
+                lines.extend(
+                    "    " + json.dumps(description, ensure_ascii=False)
+                    + ("," if index < len(descriptions) - 1 else "")
+                    for index, description in enumerate(descriptions)
                 )
                 lines.extend(["  ]", "}"])
                 text = "\n".join(lines)
@@ -304,6 +308,7 @@ def save_collection(
     output_path: Path | str,
     selected: dict[str, Any],
     titles: list[str],
+    descriptions: list[str],
     *,
     collected_at: str | None = None,
 ) -> None:
@@ -312,6 +317,7 @@ def save_collection(
         "category_name": str(selected["name"]),
         "collected_at": collected_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "title": titles,
+        "description": descriptions,
     }
     atomic_write_json(Path(output_path), payload)
 
@@ -354,7 +360,7 @@ def main() -> None:
         f"videoCategoryId={video_category_id} rank={selected['rank']}"
     )
 
-    titles, search_stats = fetch_recent_shorts(
+    titles, descriptions, search_stats = fetch_recent_shorts(
         video_category_id,
         region_code=args.region_code,
         max_results=args.max_results,
@@ -365,6 +371,7 @@ def main() -> None:
         args.output,
         selected,
         titles,
+        descriptions,
         collected_at=collected_at,
     )
 
