@@ -77,6 +77,15 @@ jobs:
           path: ${{ runner.temp }}/step05-hf-cache
           key: qwen3-tts-12hz-1.7b-customvoice-v1
 
+
+      - name: Restore Step 05 Review Model Cache Quietly
+        id: review-cache
+        uses: ./.github/actions/quiet-cache
+        with:
+          operation: restore
+          path: ${{ runner.temp }}/step05-review-cache
+          key: qwen3-asr-1.7b-forced-aligner-0.6b-qwen25-omni-3b-q4km-v1
+
       - name: Install Step 05 Dependencies
         shell: bash
         run: |
@@ -126,6 +135,66 @@ jobs:
           echo "OMP_NUM_THREADS=$(nproc)" >> "$GITHUB_ENV"
           echo "MKL_NUM_THREADS=$(nproc)" >> "$GITHUB_ENV"
 
+
+      - name: Build llama.cpp Audio Runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install --yes --no-install-recommends build-essential cmake git libcurl4-openssl-dev
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git "${RUNNER_TEMP}/llama.cpp"
+          cmake -S "${RUNNER_TEMP}/llama.cpp" -B "${RUNNER_TEMP}/llama.cpp/build" -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DGGML_OPENMP=ON
+          cmake --build "${RUNNER_TEMP}/llama.cpp/build" --config Release --target llama-mtmd-cli -j2
+          test -x "${RUNNER_TEMP}/llama.cpp/build/bin/llama-mtmd-cli"
+          echo "${RUNNER_TEMP}/llama.cpp/build/bin" >> "$GITHUB_PATH"
+
+      - name: Download Step 05 Review Models Quietly
+        if: steps.review-cache.outputs.cache-hit != 'true'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_HOME: ${{ runner.temp }}/step05-review-cache
+          HF_HUB_DISABLE_PROGRESS_BARS: "1"
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HF_HOME"
+          LOG="${RUNNER_TEMP}/step05-review-model-download.log"
+          if ! python - <<'PY' >"$LOG" 2>&1
+          import os
+          from huggingface_hub import hf_hub_download, snapshot_download
+          token = os.environ.get("HF_TOKEN") or None
+          snapshot_download(repo_id="Qwen/Qwen3-ASR-1.7B", token=token)
+          snapshot_download(repo_id="Qwen/Qwen3-ForcedAligner-0.6B", token=token)
+          model = hf_hub_download(repo_id="ggml-org/Qwen2.5-Omni-3B-GGUF", filename="Qwen2.5-Omni-3B-Q4_K_M.gguf", token=token)
+          mmproj = hf_hub_download(repo_id="ggml-org/Qwen2.5-Omni-3B-GGUF", filename="mmproj-Qwen2.5-Omni-3B-Q8_0.gguf", token=token)
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write(f"STEP05_OMNI_MODEL_FILE={model}\n")
+              env.write(f"STEP05_OMNI_MMPROJ_FILE={mmproj}\n")
+          PY
+          then
+            cat "$LOG"
+            exit 1
+          fi
+          rm -f "$LOG"
+
+      - name: Save Step 05 Review Model Cache Quietly
+        if: steps.review-cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/quiet-cache
+        with:
+          operation: save
+          path: ${{ runner.temp }}/step05-review-cache
+          key: qwen3-asr-1.7b-forced-aligner-0.6b-qwen25-omni-3b-q4km-v1
+
+      - name: Configure Step 05 Review Runtime
+        shell: bash
+        run: |
+          echo "HF_HOME=${RUNNER_TEMP}/step05-review-cache" >> "$GITHUB_ENV"
+          echo "HF_HUB_DISABLE_PROGRESS_BARS=1" >> "$GITHUB_ENV"
+          echo "TOKENIZERS_PARALLELISM=false" >> "$GITHUB_ENV"
+          echo "TRANSFORMERS_VERBOSITY=error" >> "$GITHUB_ENV"
+          echo "OMP_NUM_THREADS=$(nproc)" >> "$GITHUB_ENV"
+          echo "MKL_NUM_THREADS=$(nproc)" >> "$GITHUB_ENV"
+
       - name: Generate Voiceover and Subtitle Timing
         shell: bash
         run: |
@@ -163,6 +232,12 @@ jobs:
               raise SystemExit("Generated MP3 duration is invalid.")
           print(f"Voiceover and subtitles validated: {len(entries)} SRT entries, {duration:.2f}s, {audio.stat().st_size} bytes.")
           PY
+
+      - name: Run Step 05 Final Audio Review
+        shell: bash
+        run: |
+          set -euo pipefail
+          python Step_05_Audio_Review.py
 
       - name: Save Step 05 Voiceover and SRT Outputs
         shell: bash
