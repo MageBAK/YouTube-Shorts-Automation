@@ -1,0 +1,130 @@
+name: Step 06 | Background Images
+
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Replace existing Step 06 images and manifest
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: step-06-background-images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  background-images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install OnnxStream build tools and image processing
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install --yes --no-install-recommends build-essential cmake git libcurl4-openssl-dev
+          python -m pip install --quiet --disable-pip-version-check Pillow
+
+      - name: Validate Step 03–05 inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          script = json.loads(Path("Step_03_Script_Generation.json").read_text(encoding="utf-8"))
+          subtitles = json.loads(Path("Step_04_Subtitle_Builder.json").read_text(encoding="utf-8"))
+          audio = Path("Step_05_Voiceover_Generator.mp3")
+          srt = Path("Step_05_Voiceover_Generator.srt")
+          if not isinstance(script, list) or len(script) < 7 or any(
+              not isinstance(item, str) or not item.strip() for item in script
+          ):
+              raise SystemExit("Step 03 must contain hook, five or more scenes, and ending.")
+          if not isinstance(subtitles, list) or not subtitles:
+              raise SystemExit("Step 04 must contain ordered [scene_id, subtitle_text] rows.")
+          if any(
+              not isinstance(row, list) or len(row) != 2
+              or not isinstance(row[0], str) or not row[0].strip()
+              or not isinstance(row[1], str) or not row[1].strip()
+              for row in subtitles
+          ):
+              raise SystemExit("Every Step 04 row must contain a scene ID and subtitle text.")
+          if not audio.is_file() or audio.stat().st_size < 500:
+              raise SystemExit("Step 05 MP3 is missing or incomplete.")
+          if not srt.is_file() or srt.stat().st_size < 20:
+              raise SystemExit("Step 05 SRT is missing or incomplete.")
+          print(f"Inputs ready: {len(script)} narration items, {len(subtitles)} subtitle rows.")
+          PY
+
+      - name: Restore SDXL Turbo model cache quietly
+        id: model-cache
+        uses: ./.github/actions/quiet-cache
+        with:
+          operation: restore
+          path: ${{ runner.temp }}/onnxstream-models
+          key: onnxstream-sdxl-turbo-anyshape-v1
+
+      - name: Build OnnxStream
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --quiet https://github.com/vitoplantamura/OnnxStream.git "${RUNNER_TEMP}/OnnxStream"
+          git -C "${RUNNER_TEMP}/OnnxStream" checkout --quiet d60b6e1cc6323fe3ef4b2b00654f39705e96d721
+          cmake -S "${RUNNER_TEMP}/OnnxStream/src" -B "${RUNNER_TEMP}/OnnxStream/src/build" -DCMAKE_BUILD_TYPE=Release -DMAX_SPEED=ON
+          cmake --build "${RUNNER_TEMP}/OnnxStream/src/build" --config Release --target sd -j2
+          test -x "${RUNNER_TEMP}/OnnxStream/src/build/sd"
+          echo "ONNXSTREAM_BIN=${RUNNER_TEMP}/OnnxStream/src/build/sd" >> "$GITHUB_ENV"
+          echo "ONNXSTREAM_MODEL_DIR=${RUNNER_TEMP}/onnxstream-models" >> "$GITHUB_ENV"
+
+      - name: Generate and process scene images
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_PROGRESS_BARS: "1"
+          PYTHONUNBUFFERED: "1"
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ inputs.force }}" == "true" ]]; then
+            python Step_06_Background_Images.py --force
+          else
+            python Step_06_Background_Images.py
+          fi
+
+      - name: Save SDXL Turbo model cache quietly
+        if: always() && steps.model-cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/quiet-cache
+        with:
+          operation: save
+          path: ${{ runner.temp }}/onnxstream-models
+          key: onnxstream-sdxl-turbo-anyshape-v1
+
+      - name: Commit Step 06 outputs
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- Step_06_Background_Images.json Step_06_Background_Images_*.jpg
+          if git diff --cached --quiet; then
+            echo "No new Step 06 output was produced."
+            exit 1
+          fi
+          git commit --quiet -m "Save Step 06 background images"
+          git pull --quiet --rebase origin "$GITHUB_REF_NAME"
+          git push --quiet origin "HEAD:$GITHUB_REF_NAME"
