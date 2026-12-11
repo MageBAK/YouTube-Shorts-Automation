@@ -47,10 +47,14 @@ function setOutput(name, value) {
 
 async function loadCacheLibrary() {
   const dependencyRoot = path.join(os.tmpdir(), "quiet-github-cache-node");
+  const packageFile = path.join(dependencyRoot, "package.json");
   const cacheModule = path.join(dependencyRoot, "node_modules", "@actions", "cache", "lib", "cache.js");
   const coreModule = path.join(dependencyRoot, "node_modules", "@actions", "core", "lib", "core.js");
   if (!fs.existsSync(cacheModule) || !fs.existsSync(coreModule)) {
     fs.mkdirSync(dependencyRoot, { recursive: true });
+    if (!fs.existsSync(packageFile)) {
+      fs.writeFileSync(packageFile, JSON.stringify({ name: "quiet-github-cache-client", private: true }), "utf8");
+    }
     const install = spawnSync(
       "npm",
       ["install", "--prefix", dependencyRoot, "--silent", "--no-audit", "--no-fund", "@actions/cache@6.3.0"],
