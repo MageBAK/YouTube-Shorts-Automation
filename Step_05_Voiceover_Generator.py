@@ -14,13 +14,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from Step_04_Subtitle_Builder import build_output as build_step04_output, load_script as load_step03_script, validate_script as validate_step03_script
-
 ROOT = Path(__file__).resolve().parent
 STEP02_PATH = ROOT / "Step_02_Title_Generator.json"
 STEP03_PATH = ROOT / "Step_03_Script_Generation.json"
 STEP04_PATH = ROOT / "Step_04_Subtitle_Builder.json"
-TIMELINE_PATH = ROOT / "Step_05_Voiceover_Timeline.json"
 SETTINGS_PATH = ROOT / "Step_05_Voiceover_Generator.json"
 DEFAULT_AUDIO_PATH = ROOT / "Step_05_Voiceover.mp3"
 
@@ -360,26 +357,12 @@ async def generate(
     preview_only: bool = False,
     subtitle_path: Path = STEP04_PATH,
     audio_path: Path | None = None,
-    approve_subtitles: bool = False,
 ) -> None:
     settings = load_settings()
     payload = load_json(subtitle_path)
-    subtitle_data_only = isinstance(payload, list)
-    if subtitle_data_only:
-        if not preview_only and not approve_subtitles:
-            raise ValueError("Review Step 04 subtitle lines, then pass --approve-subtitles to continue.")
-        script = validate_step03_script(load_step03_script(STEP03_PATH))
-        rebuilt = build_step04_output(script, subtitle_path)
-        expected_lines = [block["text"] for block in rebuilt["blocks"]]
-        if payload != expected_lines:
-            raise ValueError("Step 04 subtitle lines do not match the ordered blocks rebuilt from Step 03.")
-        payload = rebuilt
-    elif not isinstance(payload, dict):
-        raise ValueError("Step 04 subtitle file must contain an ordered string array.")
-    blocks = validate_approved_subtitles(
-        payload,
-        require_approval=not preview_only and not subtitle_data_only,
-    )
+    if not isinstance(payload, dict):
+        raise ValueError("Step 04 subtitle file must contain a JSON object.")
+    blocks = validate_approved_subtitles(payload, require_approval=not preview_only)
     context = load_story_context(blocks)
     expressions = build_scene_expressions(context, settings)
     if preview_only:
@@ -387,7 +370,7 @@ async def generate(
         return
 
     destination = audio_path or (ROOT / settings.get("audio", {}).get("output_file", DEFAULT_AUDIO_PATH.name))
-    has_existing_timeline = TIMELINE_PATH.exists() or bool(payload.get("tts")) or any(
+    has_existing_timeline = bool(payload.get("tts")) or any(
         isinstance(block.get("timing"), dict)
         and (block["timing"].get("start_seconds") is not None
              or block["timing"].get("end_seconds") is not None)
@@ -488,22 +471,22 @@ async def generate(
     )
 
     try:
-        staged_timeline = stage_json(TIMELINE_PATH, payload)
+        staged_subtitles = stage_json(subtitle_path, payload)
     except Exception:
         staged_audio.unlink(missing_ok=True)
         raise
     try:
         commit_staged_outputs([
             (staged_audio, destination),
-            (staged_timeline, TIMELINE_PATH),
+            (staged_subtitles, subtitle_path),
         ])
     finally:
-        staged_timeline.unlink(missing_ok=True)
+        staged_subtitles.unlink(missing_ok=True)
         staged_audio.unlink(missing_ok=True)
 
     print(f"Created {len(blocks)} Qwen3-TTS voice segments; total duration {total_duration:.2f}s.")
     print(f"Audio: {destination}")
-    print(f"Timeline metadata saved: {TIMELINE_PATH}")
+    print(f"Timeline and expression metadata updated: {subtitle_path}")
 
 
 def main() -> None:
@@ -518,16 +501,11 @@ def main() -> None:
         action="store_true",
         help="Print the Step 02–04 context-aware expression plan without loading the TTS model.",
     )
-    parser.add_argument(
-        "--approve-subtitles", action="store_true",
-        help="Confirm the Step 04 data-only subtitle list was reviewed before TTS generation.",
-    )
     args = parser.parse_args()
     asyncio.run(generate(
         force=args.force,
         preview_only=args.preview_expressions,
         subtitle_path=args.subtitle.resolve(),
-        approve_subtitles=args.approve_subtitles,
         audio_path=args.audio.resolve() if args.audio else None,
     ))
 
