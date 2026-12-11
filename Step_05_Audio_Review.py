@@ -115,16 +115,15 @@ def omni_phase(work):
     result = subprocess.run(command, check=True, capture_output=True, text=True, timeout=2400)
     output = result.stdout or ""
     parsed = None
-    end = output.rfind("}")
-    if end >= 0:
-        for match in re.finditer(r"\{", output):
-            try:
-                candidate = json.loads(output[match.start():end + 1])
-            except json.JSONDecodeError:
-                continue
-            if isinstance(candidate, dict) and "overall_score" in candidate:
-                parsed = candidate
-                break
+    decoder = json.JSONDecoder()
+    for match in re.finditer(r"\{", output):
+        try:
+            candidate, _ = decoder.raw_decode(output[match.start():])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(candidate, dict) and "overall_score" in candidate:
+            parsed = candidate
+            break
     if parsed is None:
         raise RuntimeError("Qwen2.5-Omni did not return valid review JSON. " + output[-2500:] + (result.stderr or "")[-1000:])
     score = float(parsed.get("overall_score", 0))
