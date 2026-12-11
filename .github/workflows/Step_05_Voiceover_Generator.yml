@@ -171,8 +171,8 @@ jobs:
           token = os.environ.get("HF_TOKEN") or None
           snapshot_download(repo_id="Qwen/Qwen3-ASR-1.7B", token=token)
           snapshot_download(repo_id="Qwen/Qwen3-ForcedAligner-0.6B", token=token)
-          model = hf_hub_download(repo_id="ggml-org/google_gemma-4-E4B-it-GGUF", filename="google_gemma-4-E4B-it-Q4_K_M.gguf", token=token)
-          mmproj = hf_hub_download(repo_id="ggml-org/google_gemma-4-E4B-it-GGUF", filename="mmproj-google_gemma-4-E4B-it-bf16.gguf", token=token)
+          model = hf_hub_download(repo_id="bartowski/google_gemma-4-E4B-it-GGUF", filename="google_gemma-4-E4B-it-Q4_K_M.gguf", token=token)
+          mmproj = hf_hub_download(repo_id="bartowski/google_gemma-4-E4B-it-GGUF", filename="mmproj-google_gemma-4-E4B-it-bf16.gguf", token=token)
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
               env.write(f"STEP05_GEMMA_MODEL_FILE={model}\n")
               env.write(f"STEP05_GEMMA_MMPROJ_FILE={mmproj}\n")
