@@ -777,8 +777,9 @@ def gemma_phase(work):
     command = [
         binary, "-m", model_path, "--mmproj", mmproj_path, "--jinja", "--ctx-size", "4096",
         "--threads", str(max(2, min(os.cpu_count() or 2, 8))), "-ngl", "0",
-        "--no-mmproj-offload", "--temp", "0.1", "--top-p", "0.8", "--top-k", "40",
-        "-n", "512", "--audio", str(wav_path), "--prompt", prompt,
+        "--no-mmproj-offload", "--reasoning-budget", "0",
+        "--temp", "0.1", "--top-p", "0.8", "--top-k", "40",
+        "-n", "2048", "--audio", str(wav_path), "--prompt", prompt,
     ]
     result = subprocess.run(command, check=False, capture_output=True, text=True, timeout=2400)
     if result.returncode != 0:
