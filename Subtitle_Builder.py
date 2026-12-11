@@ -84,15 +84,15 @@ def validate_script(payload: dict[str, Any]) -> dict[str, Any]:
             raise ValueError(f"Scene {index} narration must be a non-empty string.")
         normalized_scenes.append({
             "scene_id": f"scene_{index:02d}",
-            "narration": re.sub(r"\\s+", " ", narration).strip(),
+            "narration": re.sub(r"\s+", " ", narration).strip(),
         })
 
     return {
         "title": title.strip(),
         "language": EXPECTED_LANGUAGE,
         "target_duration_seconds": duration,
-        "hook": re.sub(r"\\s+", " ", payload["hook"]).strip(),
-        "ending": re.sub(r"\\s+", " ", payload["ending"]).strip(),
+        "hook": re.sub(r"\s+", " ", payload["hook"]).strip(),
+        "ending": re.sub(r"\s+", " ", payload["ending"]).strip(),
         "scenes": normalized_scenes,
     }
 
@@ -278,7 +278,7 @@ def write_json(path: Path, payload: dict[str, Any]) -> None:
         ) as handle:
             temp_path = Path(handle.name)
             json.dump(payload, handle, ensure_ascii=False, indent=2)
-            handle.write("\\n")
+            handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temp_path, path)
