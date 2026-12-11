@@ -1027,38 +1027,41 @@ def parse_json(raw: str) -> dict[str, Any]:
     return value
 
 def trend_data(videos: dict[str, Any]) -> dict[str, Any]:
-    """Prepare Step 01 title/description records as compact trend evidence."""
+    """Prepare Step 01 title/description pairs as compact trend evidence."""
     outer = videos
     videos = outer.get("data") if isinstance(outer.get("data"), dict) else outer
     collected_at = parse_datetime(videos.get("collected_at")) or datetime.now(timezone.utc)
     raw_rows = videos.get("data", [])
     if not isinstance(raw_rows, list):
         raw_rows = videos.get("videos", [])
-    if not raw_rows and isinstance(videos.get("title"), list):
+    rows = []
+    for row in raw_rows:
+        if isinstance(row, list) and len(row) >= 2:
+            title, description = row[0], row[1]
+        elif isinstance(row, dict):
+            # Read legacy object-shaped Step 01 records.
+            title, description = row.get("title"), row.get("description", "")
+        else:
+            continue
+        if isinstance(title, str) and title.strip():
+            rows.append({"title": title.strip(), "description": str(description or "").strip()})
+    if not rows and isinstance(videos.get("title"), list):
         # Backward compatibility for older Step 01 files with parallel arrays.
         titles_in = videos.get("title", [])
         descriptions_in = videos.get("description", [])
         descriptions_in = descriptions_in if isinstance(descriptions_in, list) else []
-        raw_rows = [
-            {
-                "title": title,
-                "description": descriptions_in[index] if index < len(descriptions_in) else "",
-            }
+        rows = [
+            {"title": title.strip(), "description": str(descriptions_in[index] or "").strip()}
             for index, title in enumerate(titles_in)
-            if isinstance(title, str)
-        ]
-    rows = [
-        {"title": row["title"].strip(), "description": str(row.get("description") or "")}
-        for row in raw_rows
-        if isinstance(row, dict) and isinstance(row.get("title"), str) and row["title"].strip()
-    ][:50]
+            if isinstance(title, str) and title.strip()
+        ][:50]
+    rows = rows[:50]
     titles = [{"title": re.sub(r"\\s+", " ", row["title"]).strip()} for row in rows]
     evidence = []
     for rank, row in enumerate(rows, 1):
         item = {"rank": rank, "title": re.sub(r"\\s+", " ", row["title"]).strip()}
-        description = row["description"].strip()
-        if description:
-            item["description"] = description[:500]
+        if row["description"]:
+            item["description"] = row["description"][:500]
         evidence.append(item)
     return {
         "collected_at": videos.get("collected_at"),
