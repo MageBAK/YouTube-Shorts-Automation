@@ -21,49 +21,9 @@ import re
 import sys
 import uuid
 from datetime import datetime, timedelta, timezone
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-RUN_NAME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})_(\d{3,})$")
 STEP01_OUTPUT_NAME = "Step_01_Collect_Us_Shorts_Candidates.json"
 STEP01_RESULT_NAME = "Step_99_Upload_Completed.json"
-STEP01_DEFAULT_SETTINGS = {
-    "region_code": "US",
-    "max_results": 50,
-    "minimum_valid_results_before_expansion": 5,
-}
-DEFAULT_OUTPUT: Path | None = None
-def _load_run_settings(data_root):
-    settings_path = data_root.parent / "config" / "Models.json"
-    if not settings_path.is_file():
-        raise FileNotFoundError(f"Required shared settings not found: {settings_path}")
-    payload = json.loads(settings_path.read_text(encoding="utf-8"))
-    common = payload.get("common") if isinstance(payload, dict) else None
-    if not isinstance(common, dict):
-        raise ValueError("config/Models.json must contain a common object.")
-    timezone_name = str(common.get("timezone") or "").strip()
-    if not timezone_name:
-        raise ValueError("common.timezone is required in config/Models.json.")
-    try:
-        return ZoneInfo(timezone_name)
-    except ZoneInfoNotFoundError as exc:
-        raise ValueError(f"Unsupported project timezone: {timezone_name}") from exc
-
-
-def start_new_run(data_root):
-    timezone = _load_run_settings(data_root)
-    today = datetime.now(timezone).date().isoformat()
-    data_root.mkdir(parents=True, exist_ok=True)
-    used = []
-    for path in data_root.iterdir():
-        if not path.is_dir():
-            continue
-        match = RUN_NAME_RE.fullmatch(path.name)
-        if match and match.group(1) == today:
-            used.append(int(match.group(2)))
-    run_dir = data_root / f"{today}_{max(used, default=0) + 1:03d}"
-    run_dir.mkdir(parents=True, exist_ok=False)
-    return run_dir
-
 _SCRIPT_DIR = Path(__file__).resolve().parent
 ROOT_DIR = _SCRIPT_DIR.parent if _SCRIPT_DIR.name == "source" else _SCRIPT_DIR
 if str(ROOT_DIR) not in sys.path:
@@ -72,16 +32,9 @@ DEFAULT_OUTPUT = ROOT_DIR / STEP01_OUTPUT_NAME
 
 
 def load_step01_settings(root_dir: Path = ROOT_DIR) -> tuple[dict[str, Any], Path]:
-    """Load settings and category rotation state from the shared Step 01 JSON."""
+    """Load Step 01 settings and the category list path."""
     state_path = root_dir / STEP01_RESULT_NAME
-    state: dict[str, Any] = {}
-    if state_path.is_file():
-        value = json.loads(state_path.read_text(encoding="utf-8"))
-        if isinstance(value, dict):
-            state = value
-
-    # Defaults live in source; optional Common.json values can override them.
-    step01: dict[str, Any] = dict(STEP01_DEFAULT_SETTINGS)
+    step01: dict[str, Any] = {"region_code": "US", "max_results": 50}
     common_path = root_dir / "config" / "Common.json"
     if common_path.is_file():
         common = json.loads(common_path.read_text(encoding="utf-8"))
@@ -189,6 +142,8 @@ def load_category_data(path: Path) -> list[dict[str, Any]]:
 
 def video_category_id_exists(path: Path, video_category_id: str | int) -> bool:
     """Check whether Step 01 JSON already contains this videoCategoryId."""
+    if not path.is_file():
+        return False
     payload = json.loads(path.read_text(encoding="utf-8"))
     target = str(video_category_id)
 
@@ -256,7 +211,6 @@ def fetch_recent_shorts(
     max_results: int = 50,
     youtube_client: Any | None = None,
     now: datetime | None = None,
-    minimum_results: int = 5,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Fetch one mostPopular chart page and locally retain videos published in 60 hours."""
     if not 1 <= max_results <= 50:
@@ -361,8 +315,9 @@ def fetch_recent_shorts(
 def select_next_category(
     categories: list[dict[str, Any]],
     path: Path,
+    output_path: Path = DEFAULT_OUTPUT,
 ) -> dict[str, Any]:
-    """Select the first category ID under the oldest date key in the JSON."""
+    """Select the category after the most recently collected ID in the oldest date group."""
     if not categories:
         raise ValueError("No category IDs are available in the Step 99 JSON.")
 
@@ -375,7 +330,13 @@ def select_next_category(
         raise ValueError("Step 99 JSON has no date-keyed category ID arrays.")
 
     ids = [str(value) for value in payload[date_keys[0]]]
-    previous_id = str(payload.get("videoCategoryId") or "")
+    previous_id = ""
+    if output_path.is_file():
+        try:
+            previous_output = json.loads(output_path.read_text(encoding="utf-8"))
+            previous_id = str(previous_output.get("videoCategoryId") or "") if isinstance(previous_output, dict) else ""
+        except (OSError, json.JSONDecodeError):
+            previous_id = ""
     if previous_id in ids:
         next_id = ids[(ids.index(previous_id) + 1) % len(ids)]
     else:
@@ -386,38 +347,14 @@ def select_next_category(
     )
 
 
-def record_successful_category(
-    path: Path,
-    selected: dict[str, Any],
-    collected_at: str,
-    video_count: int,
-) -> dict[str, Any]:
-    """Advance rotation only after a collection has completed and its output is saved."""
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    categories = payload if isinstance(payload, list) else payload.get("categories", [])
-    selected_id = str(selected["id"])
-    collected_date = datetime.fromisoformat(
-        collected_at.replace("Z", "+00:00")
-    ).astimezone(ZoneInfo("Asia/Seoul")).date().isoformat()
-    for item in categories:
-        if str(item["id"]) == selected_id:
-            item["complete"] = collected_date
-            break
-    atomic_write_json(path, categories)
-    return {"last_successful_category_id": selected_id, "complete": collected_date}
-
-
 def save_collection(
     output_path,
     region_code,
     selected,
     videos,
     *,
-    search_stats: dict[str, Any] | None = None,
     collected_at: str | None = None,
-    minimum_results: int = 5,
 ) -> None:
-    stats = search_stats or {}
     output_path = Path(output_path)
     payload = {
         "videoCategoryId": int(selected["id"]),
@@ -431,10 +368,6 @@ def main() -> None:
     import argparse
 
     step01_settings, categories_file = load_step01_settings()
-    minimum_results = int(step01_settings.get("minimum_valid_results_before_expansion", 5))
-    if minimum_results < 1:
-        raise ValueError("minimum_valid_results_before_expansion must be at least 1")
-
     parser = argparse.ArgumentParser(
         description="Collect US YouTube Shorts candidates published within the latest 60 hours."
     )
@@ -453,7 +386,7 @@ def main() -> None:
         if selected is None:
             raise SystemExit(f"Unknown category ID: {args.category_id}")
     else:
-        selected = select_next_category(categories, categories_file)
+        selected = select_next_category(categories, categories_file, args.output)
 
     videoCategoryId = str(selected["id"])
     source_data_path = ROOT_DIR / STEP01_OUTPUT_NAME
@@ -471,7 +404,6 @@ def main() -> None:
         videoCategoryId,
         region_code=args.region_code,
         max_results=args.max_results,
-        minimum_results=minimum_results,
     )
 
     if args.output is None:
@@ -483,9 +415,7 @@ def main() -> None:
         args.region_code,
         selected,
         videos,
-        search_stats=search_stats,
         collected_at=collected_at,
-        minimum_results=minimum_results,
     )
 
     print(
