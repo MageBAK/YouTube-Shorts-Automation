@@ -81,8 +81,8 @@ def _ensure_import_dependencies(method: str) -> None:
     global HfApi, hf_hub_download
     if method in _RUNTIME_PACKAGES_READY:
         return
-    if method not in {"llama.cpp", "onnxruntime"}:
-        raise ImportRuntimeError("configuration", f"No installed runtime adapter for Import method: {method}")
+    if method != PINNED_LOCAL_RUNTIME:
+        raise ImportRuntimeError("configuration", f"Step 03 permits only {PINNED_LOCAL_RUNTIME}; received: {method}")
     workspace = runtime_cache_root()
     target = workspace / "python_packages"
     if _RUNTIME_PACKAGES_READY:
@@ -97,10 +97,7 @@ def _ensure_import_dependencies(method: str) -> None:
         shutil.rmtree(target, ignore_errors=False)
     target.mkdir(parents=True, exist_ok=True)
     command = [sys.executable, "-m", "pip", "install", "--no-cache-dir", "--disable-pip-version-check", "--prefer-binary", "--target", str(target), "huggingface_hub>=1.2,<2"]
-    if method == "llama.cpp":
-        command.extend(["--extra-index-url", "https://abetlen.github.io/llama-cpp-python/whl/cpu", "llama-cpp-python>=0.3.34,<0.4"])
-    else:
-        command.append("onnxruntime-genai==0.14.1")
+    command.extend(["--extra-index-url", "https://abetlen.github.io/llama-cpp-python/whl/cpu", "llama-cpp-python>=0.3.34,<0.4"])
     try:
         subprocess.run(command, check=True, capture_output=True, text=True, timeout=1800)
         sys.path.insert(0, str(target))
@@ -108,7 +105,7 @@ def _ensure_import_dependencies(method: str) -> None:
         hub = importlib.import_module("huggingface_hub")
         HfApi = hub.HfApi
         hf_hub_download = hub.hf_hub_download
-        importlib.import_module("llama_cpp" if method == "llama.cpp" else "onnxruntime_genai")
+        importlib.import_module("llama_cpp")
     except Exception as exc:
         shutil.rmtree(target, ignore_errors=True)
         raise ImportRuntimeError("dependency_install", f"Could not prepare temporary {method} runtime dependencies: {exc}") from exc
@@ -696,10 +693,11 @@ def invoke(model,prompt,temperature=.35,max_tokens=1800):
     model_id=str(model.get("model_id","")).strip()
     base_url=str(model.get("base_url","")).strip().rstrip("/")
     if access=="IMPORT":
+        if model.get("import_method")!=PINNED_LOCAL_RUNTIME or model.get("_runtime_config",{}).get("model_file")!=PINNED_MODEL_FILE:
+            raise RuntimeError(f"Step 03 permits only {PINNED_LOCAL_RUNTIME} with {PINNED_MODEL_FILE}.")
         response=invoke_import_model(model,prompt,temperature=temperature,max_tokens=max_tokens)
         return response["raw"],response["duration_ms"],response.get("usage")
-    if access!="API":
-        raise RuntimeError("Unsupported Step 03 model access type: "+(access or "missing"))
+    raise RuntimeError("Step 03 permits only the pinned local llama.cpp GGUF model; API access is disabled.")
     if not model_id or not base_url:
         raise ValueError(f"Configured model {model_id or 'unknown'} requires model_id and base_url.")
     key_env=str(model.get("api_key_env","")).strip()
@@ -898,34 +896,38 @@ def _api_execution_tier(model):
         pass
     return 99
 
+PINNED_LOCAL_RUNTIME = "llama.cpp"
+PINNED_MODEL_FILE = "google_gemma-4-E4B-it-Q4_K_M.gguf"
+
+
 def get_role_models(role_selection,arena,role_name,excluded_manufacturers=()):
+    """Return only the pinned local GGUF model; API and other local backends are disabled."""
     roles=role_selection.get("roles")
     role=roles.get(role_name) if isinstance(roles,dict) else None
     if not isinstance(role,dict):
         raise ValueError(f"Step 03 role selection is missing roles.{role_name}.")
-    excluded={str(x).strip().casefold() for x in excluded_manufacturers if str(x).strip()}
-    result=[];seen=set()
-    api_candidates=sorted(enumerate(role.get("api_candidates",[])),key=lambda pair:(_api_execution_tier(pair[1]),pair[0]))
-    for _,model in api_candidates:
-        origin=str(model.get("model_origin") or model.get("manufacturer","")).strip().casefold()
-        signature=model_signature(model)
-        if origin and origin not in excluded and signature not in seen:
-            result.append(model);seen.add(signature)
-    if role.get("import_fallbacks") and role_selection.get("_import_runtime_ready"):
-        allowed=set(role.get("import_fallbacks",[]))
-        local=ordered_import_candidates(
-            role_selection.get("_import_candidates",[]),
-            role_name,
-            set(role_selection.get("_validated_import_manifest_ids",[])),
+    if not role_selection.get("_import_runtime_ready"):
+        raise RuntimeError("Pinned llama.cpp runtime is unavailable: " + str(role_selection.get("_import_runtime_error", "runtime validation failed")))
+    allowed=set(role.get("import_fallbacks",[]))
+    local=ordered_import_candidates(
+        role_selection.get("_import_candidates",[]),
+        role_name,
+        set(role_selection.get("_validated_import_manifest_ids",[])),
+    )
+    selected=[]
+    for model in local:
+        runtime=model.get("_runtime_config")
+        if (model.get("import_method")==PINNED_LOCAL_RUNTIME
+                and isinstance(runtime,dict)
+                and runtime.get("import_method")==PINNED_LOCAL_RUNTIME
+                and runtime.get("model_file")==PINNED_MODEL_FILE
+                and model.get("runtime_manifest_id") in allowed):
+            selected.append(model)
+    if not selected:
+        raise RuntimeError(
+            f"No validated {PINNED_LOCAL_RUNTIME} candidate using {PINNED_MODEL_FILE} is configured for roles.{role_name}."
         )
-        for model in local:
-            origin=str(model.get("model_origin") or model.get("manufacturer","")).strip().casefold()
-            signature=model_signature(model)
-            if model.get("runtime_manifest_id") in allowed and origin and origin not in excluded and signature not in seen:
-                result.append(model);seen.add(signature)
-    if not result:
-        raise RuntimeError(f"No eligible API or validated Import model remains for roles.{role_name} after manufacturer separation.")
-    return result
+    return selected[:1]
 
 def invoke_role(role_selection,arena,role_name,prompt,validator,excluded_manufacturers=(),temperature=.35,max_tokens=1800):
     candidates=get_role_models(role_selection,arena,role_name,excluded_manufacturers)
