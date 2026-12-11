@@ -775,7 +775,7 @@ def gemma_phase(work):
 
     prompt = "<__media__>\n" + prompt
     command = [
-        binary, "-m", model_path, "--mmproj", mmproj_path, "--ctx-size", "4096",
+        binary, "-m", model_path, "--mmproj", mmproj_path, "--jinja", "--ctx-size", "4096",
         "--threads", str(max(2, min(os.cpu_count() or 2, 8))), "-ngl", "0",
         "--no-mmproj-offload", "--temp", "0.1", "--top-p", "0.8", "--top-k", "40",
         "-n", "512", "--audio", str(wav_path), "--prompt", prompt,
