@@ -1316,7 +1316,7 @@ Decision meanings:
 - REVISE: one specific editorial revision is necessary and likely to fix the script; only allowed while rewrites remain.
 - REJECT: the script fundamentally fails the title promise or has a serious unresolved content problem.
 Score requirements:
-- Independently evaluate the script and assign its actual integer score from 0 to 100.
+- Evaluate this script and assign its actual integer score from 0 to 100.
 - An APPROVE decision with a score below 70 is invalid.
 Return JSON only:
 {{"decision":"APPROVE|REVISE|REJECT","score":85,"reasons":["concise reason"],"revision_instructions":"specific editor instructions or empty string"}}
