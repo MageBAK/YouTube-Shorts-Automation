@@ -234,8 +234,9 @@ def main():
         if not shutil.which(tool): raise RuntimeError(f"{tool} required.")
     with tempfile.TemporaryDirectory(prefix="step05_review_") as temp:
         work=Path(temp); run_child("omni",work); run_child("asr",work); run_child("align",work); result=report(cfg,work)
-    lines=[# Step 05 — Final Audio Review,"",f"**Status:** {result['status']}","",
+    lines=["# Step 05 — Final Audio Review","",f"**Status:** {result['status']}","",
         f"- Audio: {result['audio']['duration_seconds']:.2f}s MP3",
+        f"- Omni audio score: {result['omni']['overall_score']:.1f}/5 ({result['omni']['verdict']})",
         f"- Script words: {result['counts']['script_words']}; SRT cues: {result['counts']['srt_cues']}",
         f"- ASR WER: {result['wer']['step03_vs_asr']:.1%}",
         f"- Timing cues checked: {result['timing']['cues_checked']}",""]
