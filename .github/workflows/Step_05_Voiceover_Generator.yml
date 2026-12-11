@@ -147,7 +147,7 @@ jobs:
           if not subtitles.is_file() or subtitles.stat().st_size < 20:
               raise SystemExit("Step 05 SRT output is missing or too small.")
           srt_text = subtitles.read_text(encoding="utf-8").strip()
-          entries = [entry for entry in srt_text.split("\\n\\n") if entry.strip()]
+          entries = [entry for entry in srt_text.split("\n\n") if entry.strip()]
           if not entries:
               raise SystemExit("Step 05 SRT contains no subtitle entries.")
           for index, entry in enumerate(entries, 1):
