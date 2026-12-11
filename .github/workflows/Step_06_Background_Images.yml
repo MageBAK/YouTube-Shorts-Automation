@@ -65,7 +65,7 @@ jobs:
         with:
           operation: restore
           path: ${{ runner.temp }}/onnxstream-models
-          key: onnxstream-sdxl-turbo-anyshape-v1
+          key: onnxstream-sdxl-turbo-anyshape-v2
 
       - name: Restore OnnxStream runtime binaries quietly
         id: onnx-bin-cache
@@ -213,13 +213,22 @@ jobs:
           set -euo pipefail
           python Step_06_Background_Images.py --force
 
+      - name: Validate SDXL Turbo model cache contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          MODEL_DIR="${RUNNER_TEMP}/onnxstream-models/stable-diffusion-xl-turbo-1.0-anyshape-onnxstream"
+          test -s "${MODEL_DIR}/model.txt"
+          find "${MODEL_DIR}" -type f -name '*.bin' -size +0c -print -quit | grep -q .
+          echo "SDXL Turbo model metadata and weight files are present."
+
       - name: Save SDXL Turbo model cache quietly
-        if: always() && steps.model-cache.outputs.cache-hit != 'true'
+        if: success() && steps.model-cache.outputs.cache-hit != 'true'
         uses: ./.github/actions/quiet-cache
         with:
           operation: save
           path: ${{ runner.temp }}/onnxstream-models
-          key: onnxstream-sdxl-turbo-anyshape-v1
+          key: onnxstream-sdxl-turbo-anyshape-v2
 
       - name: Commit Step 06 outputs
         if: success()
