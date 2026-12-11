@@ -7,7 +7,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: step-04-subtitle-\${{ github.ref }}
+  group: step-04-subtitle-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -18,7 +18,7 @@ jobs:
       - name: Prepare Subtitle Builder Workspace
         uses: actions/checkout@v7
         with:
-          ref: \${{ github.ref_name }}
+          ref: ${{ github.ref_name }}
 
       - name: Prepare Python Runtime
         uses: actions/setup-python@v7
@@ -48,8 +48,8 @@ jobs:
 
       - name: Build Subtitle Blocks
         env:
-          STEP04_INPUT_PATH: \${{ github.workspace }}/Step_03_Script_Generation.json
-          STEP04_OUTPUT_PATH: \${{ github.workspace }}/Step_04_Subtitles.json
+          STEP04_INPUT_PATH: ${{ github.workspace }}/Step_03_Script_Generation.json
+          STEP04_OUTPUT_PATH: ${{ github.workspace }}/Step_04_Subtitles.json
         run: python Step_04_Subtitle_Builder.py --force
 
       - name: Validate Step 04 Subtitle Output
