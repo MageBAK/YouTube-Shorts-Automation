@@ -49,5 +49,23 @@
   "subtitles": {
     "output_file": "Step_05_Voiceover_Generator.srt",
     "format": "srt"
+  },
+  "speaker_selection": {
+    "mode": "gemma_pre_generation",
+    "candidates": [
+      {
+        "id": "Ryan",
+        "native_language": "English",
+        "voice_description": "Dynamic male voice with strong rhythmic drive.",
+        "best_for": "High-energy documentary narration, decisive emphasis, and action-driven storytelling."
+      },
+      {
+        "id": "Aiden",
+        "native_language": "English",
+        "voice_description": "Sunny American male voice with a clear midrange.",
+        "best_for": "Clear, approachable American narration, explanatory storytelling, and warm delivery."
+      }
+    ],
+    "consistency": "Select one speaker for the entire video; do not switch speakers between scenes."
   }
 }
