@@ -1392,9 +1392,47 @@ def script_job_identity(selected, source):
     }
 
 
+def load_step01_trend_evidence(source):
+    source_timestamp = str(source.get("collected_at") or "")
+    source_category = str(source.get("videoCategoryId") or source.get("category_id") or "")
+    candidates = list(dict.fromkeys((
+        RUN_DIR / "Step_01_Collect_Candidates.json",
+        ROOT / "Step_01_Collect_Candidates.json",
+    )))
+    for path in candidates:
+        if not path.is_file():
+            continue
+        step01 = load(path)
+        if str(step01.get("collected_at") or "") != source_timestamp:
+            continue
+        if str(step01.get("videoCategoryId") or "") != source_category:
+            continue
+        rows = step01.get("data")
+        if not isinstance(rows, list):
+            raise ValueError("Matching Step 01 source data must be an array.")
+        evidence = []
+        for rank, row in enumerate(rows[:50], 1):
+            if not isinstance(row, list) or len(row) != 2:
+                continue
+            title, description = row
+            if not isinstance(title, str) or not title.strip():
+                continue
+            item = {"rank": rank, "title": re.sub(r"\\s+", " ", title).strip()}
+            if isinstance(description, str) and description.strip():
+                item["description"] = description.strip()[:500]
+            evidence.append(item)
+        return evidence
+    raise FileNotFoundError(
+        "A matching Step_01_Collect_Candidates.json was not found for this Step 02 run "
+        "(collected_at and videoCategoryId must match)."
+    )
+
+
 def generate(force: bool = False):
     role_selection,arena=load_role_selection(),load(ARENA)
     selected,source=get_selected_title(arena)
+    if not isinstance(source.get("trend_evidence"), list):
+        source = {**source, "trend_evidence": load_step01_trend_evidence(source)}
     job_identity=script_job_identity(selected,source)
     if not job_identity["category_id"] or not job_identity["source_checkpoint"]:
         raise ValueError("Step 02 source must include category_id and collected_at to establish a safe Script.json job identity.")
