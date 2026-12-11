@@ -128,6 +128,11 @@ def omni_phase(work):
     if parsed is None:
         raise RuntimeError("Qwen2.5-Omni did not return valid review JSON. " + output[-2500:])
     score = float(parsed.get("overall_score", 0))
+    review_cfg = load(CFG)
+    min_score = float(review_cfg.get("omni_min_score", 3.5))
+    fail_score = float(review_cfg.get("omni_fail_score", 2.5))
+    if not 1 <= fail_score < min_score <= 5:
+        raise RuntimeError("Omni score thresholds in Step_05_Audio_Review.json are invalid.")
     if not 1 <= score <= 5:
         raise RuntimeError("Qwen2.5-Omni overall_score must be between 1 and 5.")
     for key in ("intelligibility", "pronunciation", "naturalness", "pacing", "emotional_fit", "cutoff_and_artifacts"):
@@ -138,7 +143,7 @@ def omni_phase(work):
     parsed["overall_score"] = round(score, 2)
     parsed["critical_issues"] = [str(x).strip() for x in parsed.get("critical_issues", []) if str(x).strip()]
     parsed["observations"] = [str(x).strip() for x in parsed.get("observations", []) if str(x).strip()]
-    parsed["verdict"] = "failed" if score < 2.5 else ("needs_review" if score < 3.5 else "passed")
+    parsed["verdict"] = "failed" if score < fail_score else ("needs_review" if score < min_score else "passed")
     (work / "omni.json").write_text(json.dumps(parsed, ensure_ascii=False), encoding="utf-8")
 
 
@@ -227,9 +232,9 @@ def main():
     cfg=load(CFG)
     for tool in ("ffmpeg","ffprobe"):
         if not shutil.which(tool): raise RuntimeError(f"{tool} required.")
-    with tempfile.TemporaryDirectory(prefix="step06_review_") as temp:
+    with tempfile.TemporaryDirectory(prefix="step05_review_") as temp:
         work=Path(temp); run_child("omni",work); run_child("asr",work); run_child("align",work); result=report(cfg,work)
-    lines=["# Step 06 — Final Review","",f"**Status:** {result['status']}","",
+    lines=[# Step 05 — Final Audio Review,"",f"**Status:** {result['status']}","",
         f"- Audio: {result['audio']['duration_seconds']:.2f}s MP3",
         f"- Script words: {result['counts']['script_words']}; SRT cues: {result['counts']['srt_cues']}",
         f"- ASR WER: {result['wer']['step03_vs_asr']:.1%}",
