@@ -67,7 +67,16 @@ jobs:
           path: ${{ runner.temp }}/onnxstream-models
           key: onnxstream-sdxl-turbo-anyshape-v1
 
+      - name: Restore OnnxStream runtime binaries quietly
+        id: onnx-bin-cache
+        uses: ./.github/actions/quiet-cache
+        with:
+          operation: restore
+          path: ${{ runner.temp }}/OnnxStream/src/build
+          key: onnxstream-bin-${{ runner.os }}-d60b6e1cc6323fe3ef4b2b00654f39705e96d721-maxspeed-v1
+
       - name: Build OnnxStream
+        if: steps.onnx-bin-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -76,8 +85,14 @@ jobs:
           cmake -S "${RUNNER_TEMP}/OnnxStream/src" -B "${RUNNER_TEMP}/OnnxStream/src/build" -DCMAKE_BUILD_TYPE=Release -DMAX_SPEED=ON
           cmake --build "${RUNNER_TEMP}/OnnxStream/src/build" --config Release --target sd -j2
           test -x "${RUNNER_TEMP}/OnnxStream/src/build/sd"
-          echo "ONNXSTREAM_BIN=${RUNNER_TEMP}/OnnxStream/src/build/sd" >> "$GITHUB_ENV"
-          echo "ONNXSTREAM_MODEL_DIR=${RUNNER_TEMP}/onnxstream-models" >> "$GITHUB_ENV"
+
+      - name: Save OnnxStream runtime binaries quietly
+        if: steps.onnx-bin-cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/quiet-cache
+        with:
+          operation: save
+          path: ${{ runner.temp }}/OnnxStream/src/build
+          key: onnxstream-bin-${{ runner.os }}-d60b6e1cc6323fe3ef4b2b00654f39705e96d721-maxspeed-v1
 
       - name: Restore Gemma 4 multimodal review cache quietly
         id: gemma-cache
@@ -87,7 +102,16 @@ jobs:
           path: ${{ runner.temp }}/step06-gemma
           key: gemma-4-e4b-it-q4-0-mmproj-q8-v1
 
+      - name: Restore llama.cpp multimodal runtime binaries quietly
+        id: llama-bin-cache
+        uses: ./.github/actions/quiet-cache
+        with:
+          operation: restore
+          path: ${{ runner.temp }}/llama.cpp/build/bin
+          key: llama-cpp-bin-${{ runner.os }}-e43fe3ba5c48839c749b328a44ea35cd85ce93df-step06-cpu-v1
+
       - name: Build llama.cpp multimodal runtime
+        if: steps.llama-bin-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -96,7 +120,14 @@ jobs:
           cmake -S "${RUNNER_TEMP}/llama.cpp" -B "${RUNNER_TEMP}/llama.cpp/build" -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DGGML_OPENMP=ON
           cmake --build "${RUNNER_TEMP}/llama.cpp/build" --config Release --target llama-mtmd-cli -j2
           test -x "${RUNNER_TEMP}/llama.cpp/build/bin/llama-mtmd-cli"
-          echo "LLAMA_MTMD_CLI=${RUNNER_TEMP}/llama.cpp/build/bin/llama-mtmd-cli" >> "$GITHUB_ENV"
+
+      - name: Save llama.cpp multimodal runtime binaries quietly
+        if: steps.llama-bin-cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/quiet-cache
+        with:
+          operation: save
+          path: ${{ runner.temp }}/llama.cpp/build/bin
+          key: llama-cpp-bin-${{ runner.os }}-e43fe3ba5c48839c749b328a44ea35cd85ce93df-step06-cpu-v1
 
       - name: Download Gemma 4 and mmproj quietly
         if: steps.gemma-cache.outputs.cache-hit != 'true'
@@ -132,6 +163,17 @@ jobs:
           operation: save
           path: ${{ runner.temp }}/step06-gemma
           key: gemma-4-e4b-it-q4-0-mmproj-q8-v1
+
+      - name: Configure Step 06 engine paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -x "${RUNNER_TEMP}/OnnxStream/src/build/sd"
+          test -x "${RUNNER_TEMP}/llama.cpp/build/bin/llama-mtmd-cli"
+          echo "ONNXSTREAM_BIN=${RUNNER_TEMP}/OnnxStream/src/build/sd" >> "$GITHUB_ENV"
+          echo "ONNXSTREAM_MODEL_DIR=${RUNNER_TEMP}/onnxstream-models" >> "$GITHUB_ENV"
+          echo "LLAMA_MTMD_CLI=${RUNNER_TEMP}/llama.cpp/build/bin/llama-mtmd-cli" >> "$GITHUB_ENV"
+          echo "${RUNNER_TEMP}/llama.cpp/build/bin" >> "$GITHUB_PATH"
 
       - name: Configure Step 06 model paths
         shell: bash
