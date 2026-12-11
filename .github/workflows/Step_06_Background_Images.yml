@@ -172,8 +172,8 @@ jobs:
 
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
               for variable, path in resolved.items():
-                  env.write(f"{variable}={path}\\n")
-              env.write(f"FFMPEG_PATH={ffmpeg}\\n")
+                  env.write(f"{variable}={path}\n")
+              env.write(f"FFMPEG_PATH={ffmpeg}\n")
           print("Step 06 Gemma model, mmproj, and FFmpeg paths validated.")
           PY
 
