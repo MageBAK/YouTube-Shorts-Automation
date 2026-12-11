@@ -201,7 +201,7 @@ def fetch_recent_shorts(
         response = (
             youtube_client.videos()
             .list(
-                part="snippet,contentDetails,statistics",
+                part="snippet,contentDetails",
                 chart="mostPopular",
                 regionCode=region_code,
                 videoCategoryId=str(category_id),
@@ -241,7 +241,6 @@ def fetch_recent_shorts(
             continue
         snippet = item.get("snippet", {})
         details = item.get("contentDetails", {})
-        statistics = item.get("statistics", {})
 
         published_at = parse_timestamp(snippet.get("publishedAt"))
         if published_at is None:
