@@ -1289,7 +1289,7 @@ Requirements:
 - Stay within facts supported by the approved title and thumbnail. Do not invent events, locations, possessions, dialogue, statistics, motives, sources, or claims. Trend examples are not evidence about this video.
 - Follow the beats in order; create 5–9 sequential scenes.
 - The title and thumbnail remain unchanged as metadata; do not speak them as a closing tagline.
-- This step is script-only. Do not create visual prompts, shot lists, subtitles, captions, audio, music, or editing instructions.
+- The saved result is only ordered spoken lines: hook, each scene's narration, then ending. Do not include visual prompts, shot lists, audio, music, or editing instructions.
 Return ONLY JSON:
 {{"title":{json.dumps(selected['title'])},"language":"en","target_duration_seconds":45,
 "hook":"opening spoken sentence","ending":"final spoken sentence",
@@ -1377,6 +1377,22 @@ def normalize(payload, selected_title, thumbnail_text=""):
         "ending": ending_clean,
         "scenes": normalized_scenes,
     }
+
+def subtitle_lines(script: dict[str, Any]) -> list[str]:
+    """Flatten approved narration into hook, per-scene lines, and ending."""
+    hook = script["hook"].strip()
+    ending = script["ending"].strip()
+    scenes = [
+        str(scene.get("narration") or "").strip()
+        for scene in script.get("scenes", [])
+        if isinstance(scene, dict)
+    ]
+    if scenes and scenes[0].startswith(hook):
+        scenes[0] = scenes[0][len(hook):].strip()
+    if scenes and scenes[-1].endswith(ending):
+        scenes[-1] = scenes[-1][:-len(ending)].strip()
+    return [hook, *(line for line in scenes if line), ending]
+
 
 def validate_script_against_architecture(
     payload, selected_title, story_architecture, thumbnail_text=""
@@ -1519,7 +1535,7 @@ def generate(force: bool = False):
         )
 
     decision = quality_review["decision"]
-    atomic_write_json(OUTPUT, final_script)
+    atomic_write_json(OUTPUT, subtitle_lines(final_script))
     print(
         f"[Step 03] Pipeline complete: Quality Reviewer {decision} "
         f"({quality_review['score']}/100); revisions={revision_round}/3; "
