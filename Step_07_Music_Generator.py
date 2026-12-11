@@ -25,14 +25,14 @@ SUBTITLES_PATH = ROOT / "Step_04_Subtitle_Builder.json"
 VOICE_PATH = ROOT / "Step_05_Voiceover_Generator.mp3"
 VOICE_PLAN_PATH = ROOT / "Step_05_Expression_Plan.json"
 BACKGROUNDS_PATH = ROOT / "Step_06_Background_Images.json"
-SETTINGS_PATH = ROOT / "Step_07_Music_Generator.json"
+SETTINGS_PATH = ROOT / "Step_07_Music_Generator_Config.json"
 OUTPUT_AUDIO = ROOT / "Step_07_Music_Generator.wav"
 OUTPUT_MANIFEST = ROOT / "Step_07_Music_Generator.json"
 SAMPLE_RATE = 22050
 WORD_RE = re.compile(r"[a-z0-9]+(?:['’][a-z0-9]+)?", re.I)
 POSITIVE_WORDS = {
     "win", "won", "victory", "success", "hope", "bright", "rise", "hero",
-    "breakthrough", "discover", "wonder", "beautiful", "incredible", " triumph",
+    "breakthrough", "discover", "wonder", "beautiful", "incredible",
 }
 TENSION_WORDS = {
     "danger", "fear", "risk", "threat", "fight", "crash", "attack", "secret",
@@ -113,6 +113,10 @@ def validate_inputs() -> tuple[list[str], list[tuple[str, str]], dict[str, Any],
     for index, narration in enumerate(script[1:-1], 1):
         segments[f"scene_{index:02d}"] = narration.strip()
     segments["ending"] = script[-1].strip()
+    row_scene_order = list(dict.fromkeys(scene_id for scene_id, _ in rows))
+    expected_scene_order = list(segments)
+    if row_scene_order != expected_scene_order:
+        raise ValueError("Step 04 scene order must match the Step 03 narration order exactly.")
     if not isinstance(plan, dict) or plan.get("schema_version") != 1:
         raise ValueError("Step_05_Expression_Plan.json must contain the approved Gemma voice plan.")
     planned_scenes = plan.get("scenes")
