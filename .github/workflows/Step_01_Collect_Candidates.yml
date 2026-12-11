@@ -32,7 +32,6 @@ jobs:
       - name: Execute Step 01 Candidate Collection
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
-          PYTHONUNBUFFERED: "1"
         run: python Step_01_Collect_Candidates.py
 
       - name: Save Step 01 Candidate Collection JSON
@@ -41,7 +40,6 @@ jobs:
           set -euo pipefail
           OUTPUT_PATH="Step_01_Collect_Candidates.json"
           if [ -z "$(git status --porcelain -- "$OUTPUT_PATH")" ]; then
-            echo "No new collection data was written."
             exit 0
           fi
           git config user.name "github-actions[bot]"
