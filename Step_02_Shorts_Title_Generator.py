@@ -127,8 +127,8 @@ def _start_gemma_server() -> str:
             "--ctx-size", str(context_size),
             "--threads", str(threads),
             "--threads-batch", str(threads),
-            "--batch-size", "512",
-            "--ubatch-size", "256",
+            "--batch-size", "2048",
+            "--ubatch-size", "512",
             "--parallel", "1",
             "--n-gpu-layers", "0",
             "--jinja",
@@ -1571,7 +1571,7 @@ def _evaluate_judge_batch(
 
 
 def _run_ai_judge(rows, source, thumbnail_text, locked_title, content_context, history):
-    batch_size = 3
+    batch_size = 4
     judge_a_evals = []
     judge_a_meta = {}
 
