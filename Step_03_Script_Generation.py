@@ -1470,7 +1470,6 @@ def validate_quality_review(payload,allow_revise=True):
         "revision_instructions":instructions}
 
 def generate(force: bool = False):
-    pipeline_started = time.monotonic()
     step02_payload = load(ARENA, expected_type=list)
     selected, source = get_selected_title(step02_payload)
     del step02_payload
@@ -1536,7 +1535,6 @@ def generate(force: bool = False):
             temperature=.1, max_tokens=2200,
         )
 
-    decision = quality_review["decision"]
     atomic_write_json(OUTPUT, subtitle_lines(final_script))
 
 def main():
