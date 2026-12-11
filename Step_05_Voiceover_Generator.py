@@ -83,7 +83,7 @@ def run_gemma(prompt: str) -> dict[str, Any]:
     result = subprocess.run(command, check=False, capture_output=True, text=True, timeout=2400)
     if result.returncode != 0:
         raise RuntimeError(
-            f"Gemma voice-direction planning failed (exit {result.returncode}).\\n"
+            f"Gemma voice-direction planning failed (exit {result.returncode}).\n"
             + (result.stdout or "")[-4000:] + (result.stderr or "")[-4000:]
         )
     output = result.stdout or ""
@@ -92,7 +92,7 @@ def run_gemma(prompt: str) -> dict[str, Any]:
             output = output.rsplit(marker, 1)[-1]
             break
     decoder = json.JSONDecoder()
-    for match in re.finditer(r"\\{", output):
+    for match in re.finditer(r"\{", output):
         try:
             candidate, _ = decoder.raw_decode(output[match.start():])
         except json.JSONDecodeError:
