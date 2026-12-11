@@ -107,36 +107,22 @@ def load_category_data(path: Path) -> list[dict[str, Any]]:
 def select_next_category(
     categories: list[dict[str, Any]],
     path: Path,
-    output_path: Path = DEFAULT_OUTPUT,
 ) -> dict[str, Any]:
-    """Select the category after the most recently collected ID in the oldest date group."""
+    """Select the first category ID in the oldest date group."""
     if not categories:
         raise ValueError("No category IDs are available in the Step 99 JSON.")
 
     payload = json.loads(path.read_text(encoding="utf-8"))
     date_keys = sorted(
         key for key, value in payload.items()
-        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(key)) and isinstance(value, list)
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(key)) and isinstance(value, list) and value
     ) if isinstance(payload, dict) else []
     if not date_keys:
-        raise ValueError("Step 99 JSON has no date-keyed category ID arrays.")
+        raise ValueError("Step 99 JSON has no non-empty date-keyed category ID arrays.")
 
-    ids = [str(value) for value in payload[date_keys[0]]]
-    previous_id = ""
-    if output_path.is_file():
-        try:
-            previous_output = json.loads(output_path.read_text(encoding="utf-8"))
-            previous_id = str(previous_output.get("videoCategoryId") or "") if isinstance(previous_output, dict) else ""
-        except (OSError, json.JSONDecodeError):
-            previous_id = ""
-
-    if previous_id in ids:
-        next_id = ids[(ids.index(previous_id) + 1) % len(ids)]
-    else:
-        next_id = ids[0]
-
+    target_id = str(payload[date_keys[0]][0])
     return next(
-        (item for item in categories if str(item["id"]) == next_id and item["complete"] == date_keys[0]),
+        (item for item in categories if str(item["id"]) == target_id and item["complete"] == date_keys[0]),
         categories[0],
     )
 
@@ -369,7 +355,7 @@ def main() -> None:
         if selected is None:
             raise SystemExit(f"Unknown category ID: {args.category_id}")
     else:
-        selected = select_next_category(categories, categories_file, args.output)
+        selected = select_next_category(categories, categories_file)
 
     video_category_id = str(selected["id"])
     if video_category_id_exists(args.output, video_category_id):
