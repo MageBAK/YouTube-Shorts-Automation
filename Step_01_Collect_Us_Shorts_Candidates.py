@@ -24,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 RUN_NAME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})_(\d{3,})$")
-STEP01_OUTPUT_NAME = "Step_01_YT_Most_Population.json"
+STEP01_OUTPUT_NAME = "Step_01_Collect_Us_Shorts_Candidates.json"
 DEFAULT_OUTPUT: Path | None = None
 def _load_run_settings(data_root):
     settings_path = data_root.parent / "config" / "Models.json"
@@ -58,19 +58,38 @@ def start_new_run(data_root):
     run_dir.mkdir(parents=True, exist_ok=False)
     return run_dir
 
-ROOT_DIR = Path(__file__).resolve().parents[1]
+_SCRIPT_DIR = Path(__file__).resolve().parent
+ROOT_DIR = _SCRIPT_DIR.parent if _SCRIPT_DIR.name == "source" else _SCRIPT_DIR
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
+DEFAULT_OUTPUT = ROOT_DIR / STEP01_OUTPUT_NAME
 
 
 def load_step01_settings(root_dir: Path = ROOT_DIR) -> tuple[dict[str, Any], Path]:
-    settings_path = root_dir / "config" / "Common.json"
-    step_settings = json.loads(settings_path.read_text(encoding="utf-8"))
-    step01 = step_settings.get("steps", {}).get("step_01", {})
-    categories_file = root_dir / step01.get(
-        "category_rotation_state", "config/Category_Rotation.json"
-    )
-    return step01, categories_file
+    """Load settings and category rotation state from the shared Step 01 JSON."""
+    state_path = root_dir / STEP01_OUTPUT_NAME
+    state: dict[str, Any] = {}
+    if state_path.is_file():
+        value = json.loads(state_path.read_text(encoding="utf-8"))
+        if isinstance(value, dict):
+            state = value
+
+    step01: dict[str, Any] = {}
+    common_path = root_dir / "config" / "Common.json"
+    if common_path.is_file():
+        common = json.loads(common_path.read_text(encoding="utf-8"))
+        configured = common.get("steps", {}).get("step_01", {}) if isinstance(common, dict) else {}
+        if isinstance(configured, dict):
+            step01.update(configured)
+    embedded = state.get("step01_settings", {})
+    if isinstance(embedded, dict):
+        step01.update(embedded)
+
+    step01.setdefault("region_code", state.get("region_code", "US"))
+    step01.setdefault("max_results", 50)
+    step01.setdefault("minimum_valid_results_before_expansion", 5)
+    # Category rotation and collection results intentionally share this one JSON.
+    return step01, state_path
 
 
 def atomic_write_json(path: Path, payload: Any) -> None:
@@ -375,7 +394,14 @@ def save_collection(
     minimum_results: int = 5,
 ) -> None:
     stats = search_stats or {}
-    payload = {
+    # Merge into the shared file so category rotation/settings survive collection refreshes.
+    payload: dict[str, Any] = {}
+    output_path = Path(output_path)
+    if output_path.is_file():
+        previous = json.loads(output_path.read_text(encoding="utf-8"))
+        if isinstance(previous, dict):
+            payload.update(previous)
+    payload.update({
         "collected_at": collected_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "region_code": region_code,
         "rank": selected["rank"],
@@ -391,7 +417,7 @@ def save_collection(
         "search_stats": stats,
         "video_count": len(videos),
         "videos": videos,
-    }
+    })
     atomic_write_json(output_path, payload)
 
 def main() -> None:
@@ -435,11 +461,8 @@ def main() -> None:
         minimum_results=minimum_results,
     )
 
-    run_dir = None
     if args.output is None:
-        run_dir = start_new_run(ROOT_DIR / "data")
-        args.output = run_dir / STEP01_OUTPUT_NAME
-        print(f"RUN: {run_dir.name}")
+        args.output = ROOT_DIR / STEP01_OUTPUT_NAME
 
     collected_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     save_collection(
