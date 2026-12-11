@@ -2,12 +2,6 @@ name: Step 03 | Script Generation
 
 on:
   workflow_dispatch:
-    inputs:
-      force:
-        description: Replace an existing Step_03_Script_Generation.json
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: write
@@ -139,17 +133,12 @@ jobs:
           PYTHONUNBUFFERED: "1"
           STEP03_INPUT_PATH: ${{ github.workspace }}/Step_02_Title_Generator.json
           STEP03_OUTPUT_PATH: ${{ github.workspace }}/Step_03_Script_Generation.json
-          STEP03_FORCE: ${{ inputs.force }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_HUB_DISABLE_PROGRESS_BARS: "1"
         shell: bash
         run: |
           set -euo pipefail
-          args=()
-          if [ "${STEP03_FORCE,,}" = "true" ]; then
-            args+=(--force)
-          fi
-          python Step_03_Script_Generation.py "${args[@]}"
+          python Step_03_Script_Generation.py --force
 
       - name: Validate Script-Only Output
         shell: bash
