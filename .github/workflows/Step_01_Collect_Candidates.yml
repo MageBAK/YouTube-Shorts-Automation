@@ -1,4 +1,4 @@
-name: Step 01 Collect Candidates
+name: Step 01 | YouTube Candidate Collection
 
 on:
   workflow_dispatch:
@@ -15,27 +15,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Check out repository
+      - name: Prepare Step 01 Repository Workspace
         uses: actions/checkout@v7
         with:
           ref: ${{ github.ref_name }}
 
-      - name: Set up Python
+      - name: Prepare Python Runtime
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
 
-      - name: Install YouTube API client
+      - name: Install YouTube Data API Client
         run: python -m pip install --quiet --disable-pip-version-check google-api-python-client
 
-      - name: Collect recent US Shorts candidates
+      - name: Execute Step 01 Candidate Collection
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           PYTHONUNBUFFERED: "1"
         run: python Step_01_Collect_Candidates.py
 
-      - name: Commit Step 01 query result
+      - name: Save Step 01 Candidate Collection JSON
         shell: bash
         run: |
           set -euo pipefail
