@@ -181,7 +181,7 @@ def fetch_recent_shorts(
     max_results: int = 50,
     youtube_client: Any | None = None,
     now: datetime | None = None,
-) -> tuple[list[dict[str, Any]], dict[str, int]]:
+) -> tuple[list[str], dict[str, int]]:
     """Fetch one mostPopular chart page and locally retain Shorts published within 60 hours."""
     if not 1 <= max_results <= 50:
         raise ValueError("max_results must be between 1 and 50")
@@ -235,7 +235,7 @@ def fetch_recent_shorts(
             return [], {"window_hours": 60, "search_result_count": 0}
         raise
 
-    videos = []
+    titles = []
     for item in response.get("items", []):
         if not isinstance(item, dict):
             continue
@@ -255,9 +255,9 @@ def fetch_recent_shorts(
 
         title = str(snippet.get("title") or "").strip()
         if title:
-            videos.append(title)
+            titles.append(title)
 
-    return videos, {
+    return titles, {
         "window_hours": 60,
         "search_result_count": len(response.get("items", [])),
     }
@@ -354,7 +354,7 @@ def main() -> None:
         f"videoCategoryId={video_category_id} rank={selected['rank']}"
     )
 
-    videos, search_stats = fetch_recent_shorts(
+    titles, search_stats = fetch_recent_shorts(
         video_category_id,
         region_code=args.region_code,
         max_results=args.max_results,
@@ -364,13 +364,13 @@ def main() -> None:
     save_collection(
         args.output,
         selected,
-        videos,
+        titles,
         collected_at=collected_at,
     )
 
     print(
         f"COLLECTED: category={selected['id']} window={search_stats.get('window_hours', 60)}h "
-        f"search={search_stats.get('search_result_count', 0)} valid_shorts={len(videos)} output={args.output}"
+        f"search={search_stats.get('search_result_count', 0)} valid_shorts={len(titles)} output={args.output}"
     )
 
 
