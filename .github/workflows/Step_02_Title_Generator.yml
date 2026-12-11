@@ -86,7 +86,6 @@ jobs:
               filename="google_gemma-4-E4B-it-Q4_K_M.gguf",
               local_dir=os.path.join(os.environ["RUNNER_TEMP"], "step02-model"),
           )
-          print(f"Downloaded model to {path}")
           PY
 
       - name: Configure LLM Runtime Resources
@@ -133,7 +132,6 @@ jobs:
         id: run_step02
         continue-on-error: true
         env:
-          PYTHONUNBUFFERED: "1"
         run: python Step_02_Title_Generator.py
 
       - name: Report Pipeline Failure Details
@@ -148,9 +146,25 @@ jobs:
           import json
           from pathlib import Path
           data = json.loads(Path("Step_02_Title_Generator.json").read_text(encoding="utf-8"))
-          print("STATUS:", data.get("status"))
-          print("ATTEMPTS:", json.dumps(data.get("attempts"), ensure_ascii=False, indent=2))
-          print("FAILED:", json.dumps(data.get("generation_failed"), ensure_ascii=False, indent=2))
+          attempts = data.get("attempts", []) if isinstance(data, dict) else []
+          status = data.get("status", "generation_failed") if isinstance(data, dict) else "generation_failed"
+          print(f"STATUS: {status}")
+          print(f"ATTEMPTS: {len(attempts)}")
+          for item in attempts:
+              if not isinstance(item, dict):
+                  continue
+              attempt_status = str(item.get("status", "unknown"))[:60]
+              errors = []
+              for key in ("error", "generator_errors", "candidate_rejections", "rule_rejections"):
+                  value = item.get(key)
+                  if isinstance(value, str) and value.strip():
+                      errors.append(value.strip().replace("\\n", " ")[:180])
+                  elif isinstance(value, list):
+                      for entry in value[:3]:
+                          if isinstance(entry, dict) and entry.get("error"):
+                              errors.append(str(entry["error"]).replace("\\n", " ")[:180])
+              detail = " | ".join(errors)[:360]
+              print(f"ATTEMPT {item.get('attempt', '?')}: {attempt_status}" + (f" | {detail}" if detail else ""))
           PY
 
       - name: Save Final Title and Thumbnail Copy
