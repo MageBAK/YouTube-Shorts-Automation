@@ -1069,12 +1069,7 @@
     }
   ],
   "final_selection": {
-    "candidate_id": "A1_CURIOSITY_10",
     "title": "Millionaire Living in Poverty",
-    "title_type": "curiosity",
-    "thumbnail_text": "Wealth in Slum",
-    "score": 97,
-    "pending_gates": [],
-    "selection_method": "highest_ai_evaluated_score"
+    "thumbnail_text": "Wealth in Slum"
   }
 }
