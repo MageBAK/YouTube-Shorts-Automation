@@ -23,14 +23,21 @@ MIN_DURATION_SECONDS = 35
 MAX_DURATION_SECONDS = 55
 MAX_LINE_CHARS = 22
 MAX_LINES = 2
-ABBREVIATIONS = {"mr.", "mrs.", "ms.", "dr.", "vs.", "u.s.", "u.k."}
-CLOSING_QUOTES = "\\\"'”’)]}"
+ABBREVIATIONS = {
+    "mr.", "mrs.", "ms.", "dr.", "prof.", "sr.", "jr.",
+    "vs.", "etc.", "u.s.", "u.k.", "e.g.", "i.e.", "a.m.", "p.m.",
+}
+MULTI_DOT_ABBR_RE = re.compile(r"^(?:[a-zA-Z]\\.){2,}$")
+CLOSING_QUOTES = "\"'”’)]}"
 
 
-def configure_paths() -> tuple[Path, Path]:
-    """Resolve optional paths without changing the repository-root defaults."""
-    input_value = os.getenv("STEP04_INPUT_PATH", "").strip()
-    output_value = os.getenv("STEP04_OUTPUT_PATH", "").strip()
+def configure_paths(
+    input_arg: str | None = None,
+    output_arg: str | None = None,
+) -> tuple[Path, Path]:
+    """Resolve CLI paths, then environment overrides, then repository defaults."""
+    input_value = (input_arg or "").strip() or os.getenv("STEP04_INPUT_PATH", "").strip()
+    output_value = (output_arg or "").strip() or os.getenv("STEP04_OUTPUT_PATH", "").strip()
     input_path = Path(input_value).expanduser().resolve() if input_value else INPUT_PATH
     output_path = Path(output_value).expanduser().resolve() if output_value else OUTPUT_PATH
     return input_path, output_path
@@ -60,7 +67,7 @@ def validate_script(payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("Step 04 accepts English scripts only (language='en').")
 
     duration = payload.get("target_duration_seconds")
-    if type(duration) is not int or not MIN_DURATION_SECONDS <= duration <= MAX_DURATION_SECONDS:
+    if isinstance(duration, bool) or not isinstance(duration, int) or not MIN_DURATION_SECONDS <= duration <= MAX_DURATION_SECONDS:
         raise ValueError(
             f"target_duration_seconds must be an integer from "
             f"{MIN_DURATION_SECONDS} to {MAX_DURATION_SECONDS}."
@@ -98,55 +105,58 @@ def validate_script(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def wrap_words(words: list[str]) -> list[str]:
-    """Balance display words into one or two lines without changing narration."""
+    """Balance words into at most two lines; fail here if they cannot fit."""
     if not words:
         return []
 
-    tokens: list[str] = []
+    # Keep ordinary hyphenated compounds intact. Split only an overlong token,
+    # preferring an existing hyphen boundary before forced visual hyphenation.
+    expanded: list[tuple[str, bool]] = []
     for word in words:
         remaining = word
         while len(remaining) > MAX_LINE_CHARS:
-            tokens.append(remaining[: MAX_LINE_CHARS - 1] + "-")
-            remaining = remaining[MAX_LINE_CHARS - 1 :]
-        tokens.append(remaining)
-
-    def join(items: list[str]) -> str:
-        return " ".join(items)
-
-    full_line = join(tokens)
-    if len(full_line) <= MAX_LINE_CHARS:
-        return [full_line]
-
-    best: tuple[int, int, list[str]] | None = None
-    for split_at in range(1, len(tokens)):
-        first = join(tokens[:split_at])
-        second = join(tokens[split_at:])
-        if len(first) <= MAX_LINE_CHARS and len(second) <= MAX_LINE_CHARS:
-            score = (abs(len(first) - len(second)), max(len(first), len(second)))
-            if best is None or score < best[:2]:
-                best = (score[0], score[1], [first, second])
-
-    if best is not None:
-        return best[2]
+            boundary = remaining.rfind("-", 1, MAX_LINE_CHARS + 1)
+            if boundary >= 0:
+                cut = boundary + 1
+                expanded.append((remaining[:cut], True))
+                remaining = remaining[cut:]
+            else:
+                cut = MAX_LINE_CHARS - 1
+                expanded.append((remaining[:cut] + "-", True))
+                remaining = remaining[cut:]
+        if remaining:
+            expanded.append((remaining, False))
 
     lines: list[str] = []
     current = ""
-    for token in tokens:
-        candidate = f"{current} {token}".strip()
+    previous_fragment = False
+    for token, is_fragment in expanded:
+        separator = "" if previous_fragment else (" " if current else "")
+        candidate = current + separator + token
         if current and len(candidate) > MAX_LINE_CHARS:
             lines.append(current)
             current = token
         else:
             current = candidate
+        previous_fragment = is_fragment
+
     if current:
         lines.append(current)
+    if len(lines) > MAX_LINES:
+        raise ValueError(
+            f"Subtitle text exceeds the {MAX_LINES}-line capacity "
+            f"({MAX_LINE_CHARS} characters per line)."
+        )
     return lines
 
 
 def is_sentence_end(word: str) -> bool:
     """Recognize sentence punctuation while excluding common abbreviations."""
     core = word.rstrip(CLOSING_QUOTES)
-    return core.lower() not in ABBREVIATIONS and core.endswith((".", "!", "?"))
+    lower = core.lower()
+    if lower in ABBREVIATIONS or MULTI_DOT_ABBR_RE.fullmatch(core):
+        return False
+    return core.endswith((".", "!", "?"))
 
 
 def is_soft_pause(word: str) -> bool:
@@ -168,11 +178,6 @@ def build_scene_blocks(
         if not current_words:
             return
         lines = wrap_words(current_words)
-        if not 1 <= len(lines) <= MAX_LINES:
-            raise ValueError(
-                f"Scene {scene_order} contains a word that cannot fit "
-                f"within {MAX_LINES} subtitle lines."
-            )
         block_order = first_block_order + len(blocks)
         blocks.append({
             "block_id": f"subtitle_{block_order:03d}",
@@ -192,25 +197,26 @@ def build_scene_blocks(
         })
 
     for word in words:
-        if len(wrap_words([word])) > MAX_LINES:
-            raise ValueError(
-                f"Scene {scene_order} contains a word longer than the "
-                f"{MAX_LINES}-line subtitle capacity."
-            )
-
+        wrap_words([word])
         candidate = current_words + [word]
-        if current_words and len(wrap_words(candidate)) > MAX_LINES:
-            emit()
-            current_words = [word]
+        if current_words:
+            try:
+                wrap_words(candidate)
+            except ValueError:
+                emit()
+                current_words = [word]
+            else:
+                current_words.append(word)
         else:
             current_words.append(word)
 
         if is_sentence_end(word):
             emit()
             current_words = []
-        elif is_soft_pause(word) and len(wrap_words(current_words)) == MAX_LINES:
-            emit()
-            current_words = []
+        elif is_soft_pause(word):
+            if len(" ".join(current_words)) >= round(MAX_LINE_CHARS * 0.75):
+                emit()
+                current_words = []
 
     emit()
     return blocks
@@ -240,6 +246,9 @@ def build_output(script: dict[str, Any], input_path: Path) -> dict[str, Any]:
             "script_title": script["title"],
             "script_language": script["language"],
             "target_duration_seconds": script["target_duration_seconds"],
+            # Keep separately supplied fields without duplicating them in captions.
+            "hook": script["hook"],
+            "ending": script["ending"],
         },
         "format": {
             "max_line_chars": MAX_LINE_CHARS,
@@ -288,9 +297,13 @@ def write_json(path: Path, payload: dict[str, Any]) -> None:
             temp_path.unlink(missing_ok=True)
 
 
-def run(force: bool = False) -> None:
+def run(
+    force: bool = False,
+    input_arg: str | None = None,
+    output_arg: str | None = None,
+) -> None:
     """Execute the ordered Step 04 subtitle-building procedure."""
-    input_path, output_path = configure_paths()
+    input_path, output_path = configure_paths(input_arg, output_arg)
     if output_path.exists() and not force:
         raise FileExistsError(
             f"Step 04 output already exists: {output_path}. Use --force to replace it."
@@ -312,13 +325,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Subtitle Builder: create reviewable subtitle blocks from Step 03."
     )
+    parser.add_argument("--input", help="Override the Step 03 input JSON path.")
+    parser.add_argument("--output", help="Override the Step 04 output JSON path.")
     parser.add_argument(
         "--force",
         action="store_true",
         help="Replace an existing Step_04_Subtitles.json output.",
     )
     args = parser.parse_args()
-    run(force=args.force)
+    run(force=args.force, input_arg=args.input, output_arg=args.output)
 
 
 if __name__ == "__main__":
