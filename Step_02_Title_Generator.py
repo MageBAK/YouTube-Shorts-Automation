@@ -1038,7 +1038,6 @@ def trend_data(source_payload: dict[str, Any]) -> dict[str, Any]:
     """Prepare Step 01 title/description pairs as compact trend evidence."""
     outer = source_payload
     source_data = outer.get("data") if isinstance(outer.get("data"), dict) else outer
-    collected_at = parse_datetime(source_data.get("collected_at")) or datetime.now(timezone.utc)
     raw_rows = source_data.get("data", [])
     if not isinstance(raw_rows, list):
         raw_rows = source_data.get("videos", [])
@@ -1126,7 +1125,6 @@ def call_role(
     validator,
     temperature: float = 0.2,
     max_tokens: int = 1600,
-    call_history: list[dict[str, Any]] | None = None,
     response_schema: dict[str, Any] | None = None,
 ):
     """Execute a logical Step 02 role with the single fixed Gemma-4-E4B-it model."""
@@ -1155,8 +1153,6 @@ def call_role(
                 "error": f"{type(exc).__name__}: {str(exc)[:1000]}",
             }
             failures.append(failure)
-            if call_history is not None:
-                call_history.append(failure)
             message = f"Gemma-4-E4B-it could not execute {role_label}: {failure['error']}"
             if role == "candidate_evaluator":
                 raise CandidateEvaluatorExecutionError(message) from exc
@@ -1175,8 +1171,6 @@ def call_role(
             }
             last_error = failure["error"]
             failures.append(failure)
-            if call_history is not None:
-                call_history.append(failure)
             continue
 
         metadata = {
@@ -1189,8 +1183,6 @@ def call_role(
             "provider": "llama.cpp-direct",
             "json_retry": retry_index,
         }
-        if call_history is not None:
-            call_history.append(metadata)
         return validated, metadata
 
     message = f"Gemma-4-E4B-it returned no valid structured response for {role_label}: " + " | ".join(
@@ -1251,7 +1243,7 @@ def _title_copy_generator_response_schema() -> dict[str, Any]:
     }
 
 
-def _run_title_copy_generator(role, source, archetypes, feedback, locked_title, attempt, order_start, history):
+def _run_title_copy_generator(role, source, archetypes, feedback, locked_title, attempt, order_start):
     prompt_builder = direct_title_copy_generator_prompt if role == "direct_title_copy_generator" else curiosity_title_copy_generator_prompt
     prompt_factory = lambda: prompt_builder(source, feedback, locked_title, source.get("archetypes", archetypes))
     temperature = 0.55 if role == "direct_title_copy_generator" else 0.80
@@ -1261,7 +1253,6 @@ def _run_title_copy_generator(role, source, archetypes, feedback, locked_title, 
         lambda payload: validate_six_title_copy_pairs(payload),
         temperature,
         900,
-        history,
         response_schema=_title_copy_generator_response_schema(),
     )
     title_type = "direct" if role == "direct_title_copy_generator" else "curiosity"
@@ -1279,7 +1270,7 @@ def _run_title_copy_generator(role, source, archetypes, feedback, locked_title, 
 
 
 def _run_title_copy_generators_sequential(
-    source, archetypes, feedback, locked_title, attempt, order_start, history
+    source, archetypes, feedback, locked_title, attempt, order_start
 ):
     """Run the Direct then Curiosity generator through the shared Gemma-4-E4B-it runtime."""
     generated = {}
@@ -1292,7 +1283,7 @@ def _run_title_copy_generators_sequential(
         try:
             generated[role] = _run_title_copy_generator(
                 role, source, archetypes, feedback, locked_title,
-                attempt, order_by_role[role], history,
+                attempt, order_by_role[role],
             )
         except Exception as exc:
             errors[role] = exc
@@ -1414,7 +1405,7 @@ def _title_copy_refiner_response_schema() -> dict[str, Any]:
     }
 
 
-def _run_title_copy_refiner(rows, feedback, history, current_year=None, tone_tag="category-appropriate conversational"):
+def _run_title_copy_refiner(rows, feedback, current_year=None, tone_tag="category-appropriate conversational"):
     if not rows:
         return rows
     if len(rows) > 12:
@@ -1433,7 +1424,6 @@ def _run_title_copy_refiner(rows, feedback, history, current_year=None, tone_tag
                 lambda payload, batch=batch: validate_title_copy_refiner_output(payload, batch),
                 0.15,
                 650,
-                history,
                 response_schema=response_schema,
             )
         except RoleExecutionError as exc:
@@ -1442,12 +1432,6 @@ def _run_title_copy_refiner(rows, feedback, history, current_year=None, tone_tag
             midpoint = len(batch) // 2
             left_batch = batch[:midpoint]
             right_batch = batch[midpoint:]
-            print(
-                f"[Step 02] Title & Copy Refiner: batch of {len(batch)} failed; "
-                f"retrying as {len(left_batch)} + {len(right_batch)} "
-                f"({type(exc).__name__}: {str(exc)[:240]})",
-                flush=True,
-            )
             return refine_batch(left_batch) + refine_batch(right_batch)
 
         by_id = {row["candidate_id"]: row for row in batch}
@@ -1546,7 +1530,7 @@ def is_selection_eligible(row: dict[str, Any]) -> bool:
     if not isinstance(thumbnail_gate_result, dict):
         return False
     total = scores.get("total")
-    if isinstance(total, bool) or not isinstance(total, int) or total < 75 or evaluation.get("semantic_duplicate") is True:
+    if isinstance(total, bool) or not isinstance(total, int) or total < 75:
         return False
     thumbnail_status = thumbnail_gate_result.get("status")
     return (
@@ -1614,7 +1598,7 @@ def _candidate_evaluator_response_schema() -> dict[str, Any]:
 
 
 def _evaluate_candidate_evaluator_batch(
-    batch_rows, source, locked_title, history, role_id, comparison_rows,
+    batch_rows, source, locked_title, role_id, comparison_rows,
 ):
     prompt = candidate_evaluator_prompt(
         batch_rows,
@@ -1628,18 +1612,18 @@ def _evaluate_candidate_evaluator_batch(
         payload, batch_rows, comparison_rows=comparison_rows,
     )
     return call_role(
-        role_id, prompt, validator, 0.1, 850, history,
+        role_id, prompt, validator, 0.1, 850,
         response_schema=_candidate_evaluator_response_schema(),
     )
 
 
-def _run_candidate_evaluator(rows, source, locked_title, history):
+def _run_candidate_evaluator(rows, source, locked_title):
     batch_size = 6
     candidate_evaluations = []
     def evaluate_with_fallback(batch):
         try:
             result, _ = _evaluate_candidate_evaluator_batch(
-                batch, source, locked_title, history, "candidate_evaluator", rows,
+                batch, source, locked_title, "candidate_evaluator", rows,
             )
             candidate_evaluations.extend(result["evaluations"])
         except CandidateEvaluatorExecutionError as exc:
@@ -1741,7 +1725,6 @@ def run_pipeline() -> dict[str, Any]:
     source = trend_data(source_payload)
     source["tone_tag"] = str(source_payload.get("tone_tag") or "category-appropriate conversational").strip()
     source["tone_tag_source"] = "upstream" if source_payload.get("tone_tag") else "category_fallback"
-    history: list[dict[str, Any]] = []
     run_id = str(uuid.uuid4())
 
     data = {
@@ -1783,18 +1766,11 @@ def run_pipeline() -> dict[str, Any]:
                 validate_template_synthesizer_output,
                 0.2,
                 800,
-                history,
             )
             # Store the refreshed archetypes before the sequential Generator calls begin.
             source["archetypes"][:] = refreshed
 
         rerun_template_synthesizer()
-
-    def checkpoint() -> None:
-        # Intermediate checkpoints are disabled; persist only the final result.
-        return None
-
-    checkpoint()
     state = PipelineState()
     locked: dict[str, dict[str, Any]] = {}
     all_evaluated: list[dict[str, Any]] = []
@@ -1823,7 +1799,7 @@ def run_pipeline() -> dict[str, Any]:
         if len(generator_roles) == 2:
             sequential_rows, sequential_errors = _run_title_copy_generators_sequential(
                 source, source["archetypes"], generation_feedback,
-                locked_title, attempt, next_order, history,
+                locked_title, attempt, next_order,
             )
             for role in generator_roles:
                 rows = sequential_rows.get(role, [])
@@ -1844,7 +1820,7 @@ def run_pipeline() -> dict[str, Any]:
             try:
                 rows = _run_title_copy_generator(
                     role, source, source["archetypes"], generation_feedback,
-                    locked_title, attempt, next_order, history,
+                    locked_title, attempt, next_order,
                 )
                 generated.extend(rows)
                 next_order += len(rows)
@@ -1876,7 +1852,7 @@ def run_pipeline() -> dict[str, Any]:
             try:
                 retry_rows = _run_title_copy_generator(
                     retry_role, source, source["archetypes"], retry_feedback,
-                    locked_title, attempt, next_order, history,
+                    locked_title, attempt, next_order,
                 )
                 next_order += 6
                 generated.extend(retry_rows)
@@ -1913,7 +1889,6 @@ def run_pipeline() -> dict[str, Any]:
             if attempt >= MAX_ATTEMPTS:
                 break
             state.consume_attempt()
-            checkpoint()
             feedback = "Both title generators failed. Retry the missing title types with six valid candidates each."
             continue
         # Partial Lock may evaluate only the missing title type. In a full round,
@@ -1956,7 +1931,6 @@ def run_pipeline() -> dict[str, Any]:
             if attempt >= MAX_ATTEMPTS:
                 break
             state.consume_attempt()
-            checkpoint()
             continue
 
         if not selected:
@@ -1977,7 +1951,6 @@ def run_pipeline() -> dict[str, Any]:
                 "candidate_rejections": candidate_rejections,
                 "consecutive_k_zero": state.consecutive_k_zero,
             })
-            checkpoint()
             if action == "retry_generator":
                 feedback = "No candidates passed Python rule checks. Change the angle and avoid prior rejected wording."
                 continue
@@ -1987,7 +1960,7 @@ def run_pipeline() -> dict[str, Any]:
         state.record_candidate_count(len(selected))
         try:
             edited = _run_title_copy_refiner(
-                selected, feedback, history, resolve_current_year(source),
+                selected, feedback, resolve_current_year(source),
                 tone_tag=source.get("tone_tag", "category-appropriate conversational"),
             )
             edited, post_refiner_rejections = validate_post_refiner_candidates(
@@ -2000,13 +1973,12 @@ def run_pipeline() -> dict[str, Any]:
                     "generated_count": len(generated),
                     "post_refiner_rejections": post_refiner_rejections,
                 })
-                checkpoint()
                 if attempt >= MAX_ATTEMPTS:
                     break
                 state.consume_attempt()
                 feedback = "Title & Copy Refiner output violated title constraints. Regenerate distinct candidates and preserve the locked title."
                 continue
-            candidate_evaluator_result = _run_candidate_evaluator(edited, source, locked_title, history)
+            candidate_evaluator_result = _run_candidate_evaluator(edited, source, locked_title)
             evaluations = candidate_evaluator_result["evaluations"]
         except RoleExecutionError:
             raise
@@ -2016,7 +1988,6 @@ def run_pipeline() -> dict[str, Any]:
                 "status": "refiner_or_evaluator_failed",
                 "error": f"{type(exc).__name__}: {str(exc)[:180]}",
             })
-            checkpoint()
             if attempt >= MAX_ATTEMPTS:
                 break
             state.consume_attempt()
@@ -2082,7 +2053,7 @@ def run_pipeline() -> dict[str, Any]:
                     for row in revision_targets
                 )
                 revised = _run_title_copy_refiner(
-                    revision_targets, revision_feedback, history, resolve_current_year(source),
+                    revision_targets, revision_feedback, resolve_current_year(source),
                     tone_tag=source.get("tone_tag", "category-appropriate conversational"),
                 )
                 revised, revision_rejections = validate_post_refiner_candidates(
@@ -2105,7 +2076,7 @@ def run_pipeline() -> dict[str, Any]:
                     evaluator_rows.append(evaluator_row)
 
                 revised_candidate_evaluator_result = _run_candidate_evaluator(
-                    evaluator_rows, source, locked_title, history
+                    evaluator_rows, source, locked_title
                 )
                 revised_evaluations = revised_candidate_evaluator_result["evaluations"]
 
@@ -2172,7 +2143,6 @@ def run_pipeline() -> dict[str, Any]:
             "locked_types": sorted(locked),
             "partial_lock": state.partial_lock,
         })
-        checkpoint()
         if state.complete:
             break
         feedback = "\n".join(
@@ -2215,7 +2185,6 @@ def run_pipeline() -> dict[str, Any]:
     )
     if ranked:
         winner = ranked[0]
-        evaluation = winner["evaluation"]
         data["final_selection"] = {
             "title": winner["title"],
             "thumbnail_text": winner.get("thumbnail_text", ""),
