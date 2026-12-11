@@ -73,7 +73,7 @@ jobs:
         with:
           operation: restore
           path: ${{ runner.temp }}/OnnxStream/src/build
-          key: onnxstream-bin-${{ runner.os }}-d60b6e1cc6323fe3ef4b2b00654f39705e96d721-maxspeed-v1
+          key: onnxstream-bin-${{ runner.os }}-${{ runner.arch }}-d60b6e1cc6323fe3ef4b2b00654f39705e96d721-maxspeed-v1
 
       - name: Build OnnxStream
         if: steps.onnx-bin-cache.outputs.cache-hit != 'true'
@@ -92,7 +92,7 @@ jobs:
         with:
           operation: save
           path: ${{ runner.temp }}/OnnxStream/src/build
-          key: onnxstream-bin-${{ runner.os }}-d60b6e1cc6323fe3ef4b2b00654f39705e96d721-maxspeed-v1
+          key: onnxstream-bin-${{ runner.os }}-${{ runner.arch }}-d60b6e1cc6323fe3ef4b2b00654f39705e96d721-maxspeed-v1
 
       - name: Restore Gemma 4 multimodal review cache quietly
         id: gemma-cache
@@ -108,7 +108,7 @@ jobs:
         with:
           operation: restore
           path: ${{ runner.temp }}/llama.cpp/build/bin
-          key: llama-cpp-bin-${{ runner.os }}-e43fe3ba5c48839c749b328a44ea35cd85ce93df-step06-cpu-v1
+          key: llama-cpp-bin-${{ runner.os }}-${{ runner.arch }}-e43fe3ba5c48839c749b328a44ea35cd85ce93df-step06-cpu-v1
 
       - name: Build llama.cpp multimodal runtime
         if: steps.llama-bin-cache.outputs.cache-hit != 'true'
@@ -127,7 +127,7 @@ jobs:
         with:
           operation: save
           path: ${{ runner.temp }}/llama.cpp/build/bin
-          key: llama-cpp-bin-${{ runner.os }}-e43fe3ba5c48839c749b328a44ea35cd85ce93df-step06-cpu-v1
+          key: llama-cpp-bin-${{ runner.os }}-${{ runner.arch }}-e43fe3ba5c48839c749b328a44ea35cd85ce93df-step06-cpu-v1
 
       - name: Download Gemma 4 and mmproj quietly
         if: steps.gemma-cache.outputs.cache-hit != 'true'
