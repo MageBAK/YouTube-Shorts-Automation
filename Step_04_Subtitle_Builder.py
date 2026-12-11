@@ -322,7 +322,8 @@ def build_scene_blocks(
             emit()
             current_words = []
         elif is_soft_pause(word):
-            if len(" ".join(current_words)) >= MAX_LINE_CHARS * 0.75:
+            punctuation = word.rstrip(CLOSING_QUOTES)
+            if punctuation.endswith((":", "—", "–")) or len(" ".join(current_words)) >= MAX_LINE_CHARS * 0.75:
                 emit()
                 current_words = []
 
