@@ -98,18 +98,21 @@ jobs:
           echo "STEP02_SERVER_START_TIMEOUT=600" >> "$GITHUB_ENV"
           echo "STEP02_INFERENCE_TIMEOUT=1800" >> "$GITHUB_ENV"
 
-      - name: Prepare Step 01 Source Evidence
+      - name: Validate Step 01 Collection Output
         shell: bash
         run: |
-          INPUT_PATH="Step_01_Collect_Candidates.json"
+          STEP01_INPUT_FILENAME="Step_01_Collect_Candidates.json"
+          INPUT_PATH="$STEP01_INPUT_FILENAME"
           if [ ! -f "$INPUT_PATH" ]; then
             echo "::error::Required Step 01 query result not found: $INPUT_PATH"
             exit 1
           fi
+          export STEP01_INPUT_FILENAME
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
-          result = json.loads(Path("Step_01_Collect_Candidates.json").read_text(encoding="utf-8"))
+          result = json.loads(Path(os.environ["STEP01_INPUT_FILENAME"]).read_text(encoding="utf-8"))
           if not isinstance(result, dict):
               raise SystemExit("Step 01 result must be a JSON object.")
           if not str(result.get("videoCategoryId", "")).strip():
