@@ -12,10 +12,16 @@ import re as _run_re
 from datetime import datetime as _RunDateTime
 from zoneinfo import ZoneInfo as _RunZoneInfo, ZoneInfoNotFoundError as _RunZoneInfoNotFoundError
 _RUN_NAME_RE = _run_re.compile(r"^(\d{4}-\d{2}-\d{2})_(\d{3,})$")
-_STEP01_OUTPUT_NAME = "Step_01_YT_Most_Population.json"
+_STEP01_OUTPUT_NAME = "Step_01_Collect_Candidates.json"
+_LEGACY_STEP01_OUTPUT_NAME = "Step_01_YT_Most_Population.json"
 def current_run_dir(data_root):
-    candidates = [path for path in data_root.iterdir() if path.is_dir() and _RUN_NAME_RE.fullmatch(path.name) and (path / _STEP01_OUTPUT_NAME).is_file()] if data_root.exists() else []
-    if not candidates: raise FileNotFoundError("No active data run was found. Run Step 01 first to create a YYYY-MM-DD_NNN run folder.")
+    candidates = [
+        path for path in data_root.iterdir()
+        if path.is_dir() and _RUN_NAME_RE.fullmatch(path.name)
+        and ((path / _STEP01_OUTPUT_NAME).is_file() or (path / _LEGACY_STEP01_OUTPUT_NAME).is_file())
+    ] if data_root.exists() else []
+    if not candidates:
+        raise FileNotFoundError("No Step 01 input was found in data/YYYY-MM-DD_NNN.")
     return max(candidates, key=lambda item: (item.name[:10], int(item.name.rsplit("_", 1)[1])))
 def step_output(data_root, filename):
     if Path(filename).name != filename or not filename.startswith("Step_"): raise ValueError("Run artifact filenames must be simple Step_-prefixed names.")
@@ -607,10 +613,31 @@ def clear_model_cache() -> None:
 
 ROOT=Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
-RUN_DIR=current_run_dir(ROOT/"data")
 PROJECT_SETTINGS=ROOT/"config/Common.json"
-ARENA=RUN_DIR/"Step_02_Shorts_Title_Pipeline.json"
-OUTPUT=RUN_DIR/"Step_03_Script.json"
+STEP02_OUTPUT_NAMES=("Step_02_Title_Generator.json","Step_02_Shorts_Title_Pipeline.json")
+RUN_DIR=ROOT
+ARENA=ROOT/STEP02_OUTPUT_NAMES[0]
+OUTPUT=ROOT/"Step_03_Script.json"
+
+def configure_run_paths():
+    global RUN_DIR, ARENA, OUTPUT
+    input_override=os.getenv("STEP03_INPUT_PATH","").strip()
+    if input_override:
+        ARENA=Path(input_override).expanduser().resolve()
+        RUN_DIR=ARENA.parent
+    else:
+        root_candidates=[ROOT/name for name in STEP02_OUTPUT_NAMES]
+        existing=next((path for path in root_candidates if path.is_file()),None)
+        if existing is not None:
+            ARENA=existing
+            RUN_DIR=ROOT
+        else:
+            RUN_DIR=current_run_dir(ROOT/"data")
+            ARENA=next((RUN_DIR/name for name in STEP02_OUTPUT_NAMES if (RUN_DIR/name).is_file()),RUN_DIR/STEP02_OUTPUT_NAMES[0])
+    output_override=os.getenv("STEP03_OUTPUT_PATH","").strip()
+    OUTPUT=Path(output_override).expanduser().resolve() if output_override else RUN_DIR/"Step_03_Script.json"
+    if not ARENA.is_file():
+        raise FileNotFoundError(f"Step 02 pipeline JSON was not found: {ARENA}")
 def timestamp():return datetime.now(timezone.utc).isoformat(timespec="seconds")
 def atomic_write_json(path,value):
     path.parent.mkdir(parents=True,exist_ok=True)
@@ -1150,6 +1177,7 @@ def get_selected_title(arena):
         "candidate_id": selected_id,
         "title_type": selected_type,
         "title": selected["title"].strip(),
+        "thumbnail_text": str(selected.get("thumbnail_text") or candidate.get("thumbnail_text") or "").strip(),
         "score": selected["score"],
         "approval_method": "manual",
         "winner_reason": "",
@@ -1160,15 +1188,20 @@ def get_selected_title(arena):
 
 def build_architect_prompt(arena,selected,source):
     category=source.get("category_name") or "General"
-    trend_titles=[x.get("title","") for x in source.get("titles",[]) if x.get("title")]
+    trend_evidence=source.get("trend_evidence",[])
+    trend_examples=[
+        {"title":str(item.get("title",""))[:180],"description":str(item.get("description",""))[:300]}
+        for item in trend_evidence if isinstance(item,dict) and item.get("title")
+    ][:8]
     return f"""You are the Script Architect. Design the story blueprint; do NOT write the finished narration.
 Approved title (preserve exactly): {selected['title']}
+Approved thumbnail text (support its promise; do not simply repeat it): {selected.get('thumbnail_text') or "(not supplied)"}
 Title type: {selected['title_type']}
 Category: {category}
 Step 02 run ID: {arena.get('run_id','unknown')}
 Unresolved evidence gates: {json.dumps(selected.get('pending_gates',[]),ensure_ascii=False)}
-Recent US trend titles are inspiration only, never factual evidence:
-{json.dumps(trend_titles[:15],ensure_ascii=False)}
+Step 01 trend title/description examples are inspiration only, never facts about the target video:
+{json.dumps(trend_examples,ensure_ascii=False)}
 Create a coherent 5–9 beat structure for a 35–55 second YouTube Short.
 Each beat must state its narrative purpose and the key information the Writer should communicate.
 Plan a strong opening, logical development, and satisfying payoff.
@@ -1209,8 +1242,14 @@ def validate_architecture(payload):
 
 def build_writer_prompt(arena,selected,source,architecture):
     category=source.get("category_name") or "General"
+    trend_evidence=source.get("trend_evidence",[])
+    trend_examples=[
+        {"title":str(item.get("title",""))[:180],"description":str(item.get("description",""))[:300]}
+        for item in trend_evidence if isinstance(item,dict) and item.get("title")
+    ][:8]
     return f"""You are the Script Writer. Write the spoken script using the approved Architect blueprint.
 Approved title (preserve exactly): {selected['title']}
+Approved thumbnail text (support its promise; do not simply repeat it): {selected.get('thumbnail_text') or "(not supplied)"}
 Title type: {selected['title_type']}
 Category: {category}
 Step 02 run ID: {arena.get('run_id','unknown')}
@@ -1219,7 +1258,10 @@ Architect blueprint:
 Requirements:
 - Write natural, engaging English for a general US audience.
 - Target 35–55 seconds, roughly 85–130 spoken words.
-- Fulfil the promise made by the approved title without changing the title.
+- Fulfil the approved title and thumbnail promise without changing either.
+- Step 01 trend title/description examples are inspiration only, never facts about this target video:
+{json.dumps(trend_examples,ensure_ascii=False)}
+- Do not invent facts to make a trend example appear to describe this video.
 - Follow the Architect beats in order; each beat should become one sequential scene.
 - Use a strong spoken hook, coherent development, and a satisfying payoff.
 - Do not invent statistics, quotations, sources, or specific factual claims.
@@ -1241,8 +1283,9 @@ def build_editor_prompt(selected,script,revision_feedback=None,revision_round=0,
     return f"""You are the AI Script Editor.
 Edit ONLY the spoken script. Do not add visual, image, subtitle, voice, music, sound-effect, or video-editing directions.
 Approved title (preserve exactly): {selected['title']}
+Approved thumbnail text (support its promise): {selected.get('thumbnail_text') or "(not supplied)"}
 {revision}
-Keep the Architect's story structure and title promise, factual restraint, and 35–55 second target. Keep 5–9 sequential scenes.
+Keep the Architect's story structure and both approved promises, factual restraint, and 35–55 second target. Keep 5–9 sequential scenes.
 Return the complete revised script in the same JSON schema:
 {json.dumps(script,ensure_ascii=False)}
 Return ONLY JSON with title, language, target_duration_seconds, hook, ending, and scenes containing only scene_id and narration."""
@@ -1257,11 +1300,12 @@ def build_judge_prompt(selected,script,source,revision_count=0,max_revisions=3):
     return f"""You are the independent AI Script Alignment Judge.
 Evaluate ONLY the script text. Do not evaluate images, visual prompts, subtitles, TTS, voice, music, SFX, or editing.
 Approved title: {selected['title']}
+Approved thumbnail text: {selected.get('thumbnail_text') or "(not supplied)"}
 Category: {category}
 Step 02 unresolved evidence gates: {json.dumps(selected.get('pending_gates',[]))}
 {mode}
 Judge these dimensions:
-1. Does the script fulfil the exact promise of the approved title?
+1. Does the script fulfil the promises of the approved title and thumbnail text?
 2. Is the story coherent, complete, and engaging when spoken?
 3. Is the narration natural and paced for a 35–55 second Short?
 4. Are factual claims appropriately restrained and supported by the supplied context? Trend titles are inspiration only, not evidence.
@@ -1338,11 +1382,13 @@ def validate_judge(payload,allow_revise=True):
 
 def script_job_identity(selected, source):
     title_identity = re.sub(r"\s+", " ", selected["title"]).strip().casefold()
+    thumbnail_identity = re.sub(r"\s+", " ", selected.get("thumbnail_text") or "").strip().casefold()
     return {
-        "category_id": str(source.get("category_id") or ""),
+        "category_id": str(source.get("category_id") or source.get("videoCategoryId") or ""),
         "source_checkpoint": str(source.get("collected_at") or ""),
         "selected_title_id": selected["candidate_id"],
         "selected_title_identity": title_identity,
+        "selected_thumbnail_identity": thumbnail_identity,
     }
 
 
@@ -1422,6 +1468,7 @@ def generate(force: bool = False):
             "source_checkpoint_collected_at":source.get("collected_at"),"region_code":source.get("region_code"),
             "job_identity":job_identity,"selected_title_id":selected["candidate_id"],
             "selected_title_type":selected["title_type"],"selected_title_score":selected.get("score"),
+            "selected_thumbnail_text":selected.get("thumbnail_text") or None,
             "approval_method":selected.get("approval_method"),"winner_reason":selected.get("winner_reason"),
             "creative_advantage":selected.get("creative_advantage"),"unresolved_gates":selected.get("pending_gates",[])},
         "architecture":architecture,"script":final_script,
@@ -1451,6 +1498,7 @@ def main():
         help="Replace an existing script artifact belonging to a different Step 02 job.")
     args=parser.parse_args()
     try:
+        configure_run_paths()
         generate(force=args.force)
     finally:
         cleanup_runtime_workspace()
