@@ -929,6 +929,11 @@ def load_json(path: Path) -> dict[str, Any]:
     value = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(value, dict):
         raise ValueError(f"Expected JSON object in {path.name}")
+    nested = value.get("data")
+    if isinstance(nested, dict):
+        nested = dict(nested)
+        nested["videoCategoryId"] = value.get("videoCategoryId")
+        return nested
     return value
 
 
@@ -1040,7 +1045,7 @@ def trend_data(videos: dict[str, Any]) -> dict[str, Any]:
     selected = selected[:50]
     return {
         "collected_at": videos.get("collected_at"),
-        "category_id": str(videos.get("category_id", "")),
+        "category_id": str(videos.get("videoCategoryId", videos.get("category_id", ""))),
         "category_name": str(videos.get("category_name") or "General"),
         "region_code": str(videos.get("region_code") or "US"),
         "window_hours": 48 if use_48h else 24,
