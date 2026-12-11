@@ -50,7 +50,7 @@ jobs:
       - name: Build Subtitle Blocks
         env:
           STEP04_INPUT_PATH: ${{ github.workspace }}/Step_03_Script_Generation.json
-          STEP04_OUTPUT_PATH: ${{ github.workspace }}/Step_04_Subtitles.json
+          STEP04_OUTPUT_PATH: ${{ github.workspace }}/Step_04_Subtitle_Builder.json
         run: python Step_04_Subtitle_Builder.py --force
 
       - name: Validate Step 04 Subtitle Output
@@ -61,7 +61,7 @@ jobs:
           import json
           from pathlib import Path
 
-          path = Path("Step_04_Subtitles.json")
+          path = Path("Step_04_Subtitle_Builder.json")
           output = json.loads(path.read_text(encoding="utf-8"))
           if not isinstance(output, dict):
               raise SystemExit("Step 04 output must be a JSON object.")
@@ -90,7 +90,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          OUTPUT_PATH="Step_04_Subtitles.json"
+          OUTPUT_PATH="Step_04_Subtitle_Builder.json"
           if [ -z "$(git status --porcelain -- "$OUTPUT_PATH")" ]; then
             echo "No new subtitle output was written."
             exit 0
