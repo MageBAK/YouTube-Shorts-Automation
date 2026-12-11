@@ -261,7 +261,7 @@ def fetch_recent_shorts(
         response = (
             youtube_client.videos()
             .list(
-                part="snippet,contentDetails,statistics,topicDetails",
+                part="snippet,contentDetails,statistics",
                 chart="mostPopular",
                 regionCode=region_code,
                 videoCategoryId=str(category_id),
@@ -323,20 +323,14 @@ def fetch_recent_shorts(
         like_count = int(statistics.get("likeCount", 0) or 0)
         comment_count = int(statistics.get("commentCount", 0) or 0)
         age_hours = max((now_utc - published_utc).total_seconds() / 3600, 1 / 60)
-        topic_details = item.get("topicDetails", {})
         videos.append({
             "rank": rank,
-            "video_id": str(item.get("id") or ""),
             "title": str(snippet.get("title") or "").strip(),
-            "published_at": snippet.get("publishedAt"),
-            "channel_title": str(snippet.get("channelTitle") or ""),
-            "tags": [str(tag) for tag in (snippet.get("tags") or [])[:10]],
             "view_count": view_count,
             "like_count": like_count,
             "comment_count": comment_count,
             "views_per_hour": round(view_count / age_hours, 2),
             "engagement_rate": round((like_count + comment_count) / view_count * 100, 4) if view_count else 0.0,
-            "topicCategories": topic_details.get("topicCategories", []) if isinstance(topic_details, dict) else [],
         })
 
     return videos, {
