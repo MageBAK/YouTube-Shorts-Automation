@@ -1056,10 +1056,10 @@ def trend_data(videos: dict[str, Any]) -> dict[str, Any]:
             if isinstance(title, str) and title.strip()
         ][:50]
     rows = rows[:50]
-    titles = [{"title": re.sub(r"\\s+", " ", row["title"]).strip()} for row in rows]
+    titles = [{"title": re.sub(r"\s+", " ", row["title"]).strip()} for row in rows]
     evidence = []
     for rank, row in enumerate(rows, 1):
-        item = {"rank": rank, "title": re.sub(r"\\s+", " ", row["title"]).strip()}
+        item = {"rank": rank, "title": re.sub(r"\s+", " ", row["title"]).strip()}
         if row["description"]:
             item["description"] = row["description"][:500]
         evidence.append(item)
