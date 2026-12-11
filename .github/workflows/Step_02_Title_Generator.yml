@@ -129,6 +129,8 @@ jobs:
       - name: Run title generator
         id: run_step02
         continue-on-error: true
+        env:
+          PYTHONUNBUFFERED: "1"
         run: python Step_02_Title_Generator.py
 
       - name: Print failure summary if failed
