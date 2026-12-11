@@ -1082,11 +1082,6 @@ def invoke_step_role(role_id, prompt, validator, temperature=.35, max_tokens=180
                 request_prompt, temperature=temperature, max_tokens=max_tokens
             )
             value = validator(parse_model_json(raw))
-            print(
-                f"[Step 03] <- {role_label}: completed "
-                f"(model {elapsed / 1000:.1f}s, total {time.monotonic() - role_started:.1f}s)",
-                flush=True,
-            )
             return value, {
                 "provider": "llama.cpp",
                 "model_id": _GEMMA_MODEL_ID,
