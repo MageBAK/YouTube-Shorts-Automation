@@ -1471,17 +1471,11 @@ def validate_quality_review(payload,allow_revise=True):
 
 def generate(force: bool = False):
     pipeline_started = time.monotonic()
-    print("[Step 03] === Script pipeline started ===", flush=True)
     step02_payload = load(ARENA, expected_type=list)
     selected, source = get_selected_title(step02_payload)
     del step02_payload
-    print(
-        f"[Step 03] Inputs ready: title + thumbnail_text; category={source.get('category_name', 'General')}",
-        flush=True,
-    )
     if not isinstance(source.get("trend_evidence"), list):
         source = {**source, "trend_evidence": load_step01_trend_evidence(source)}
-        print(f"[Step 03] Loaded {len(source['trend_evidence'])} Step 1 trend examples.", flush=True)
 
     if OUTPUT.exists():
         if not force:
@@ -1489,7 +1483,6 @@ def generate(force: bool = False):
                 "Step_03_Script_Generation.json already exists and now stores only the script. "
                 "Use --force to replace it."
             )
-        print("[Step 03] FORCE: replacing the existing script output.", flush=True)
 
     story_architecture, _, _ = invoke_step_role(
         "story_architect",
@@ -1545,13 +1538,6 @@ def generate(force: bool = False):
 
     decision = quality_review["decision"]
     atomic_write_json(OUTPUT, subtitle_lines(final_script))
-    print(
-        f"[Step 03] Pipeline complete: Quality Reviewer {decision} "
-        f"({quality_review['score']}/100); revisions={revision_round}/3; "
-        f"elapsed={time.monotonic() - pipeline_started:.1f}s; saved script only to "
-        f"{OUTPUT.relative_to(ROOT)}.",
-        flush=True,
-    )
 
 def main():
     import argparse
@@ -1561,7 +1547,6 @@ def main():
     args=parser.parse_args()
     try:
         configure_run_paths()
-        print(f"[Step 03] Input file: {ARENA}; output file: {OUTPUT}", flush=True)
         generate(force=args.force)
     except Exception as exc:
         print(f"[Step 03] Pipeline failed: {type(exc).__name__}: {exc}", flush=True)
