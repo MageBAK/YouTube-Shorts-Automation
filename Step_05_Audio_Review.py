@@ -211,7 +211,8 @@ def report(cfg,work):
     elif ar>cfg["review_asr_wer"]: warnings.append(f"ASR WER {ar:.1%}; listen to confirm the narration.")
     awarn,ad=audio_checks(cfg); warnings+=awarn
     twarn,td=timing_check(cues,alignment,cfg); warnings+=twarn
-    return {"status":"PASS" if not errors and gemma["verdict"]=="passed" else "FAIL", "score":round(max(0.0,min(100.0,float(gemma["overall_score"])*20.0-min(20.0,ar*20.0))),2),
+    quality_score=float(gemma["overall_score"])*20.0-min(20.0,ar*20.0)-min(60.0,len(errors)*15.0)-min(20.0,len(warnings)*3.0)
+    return {"status":"PASS" if not errors and gemma["verdict"]=="passed" else "FAIL", "score":round(max(0.0,min(100.0,quality_score)),2),
         "audio":{**audio,**ad},"gemma":gemma,"counts":{"script_words":len(sw),"subtitle_blocks":count,"srt_cues":len(cues)},
         "wer":{"step03_vs_step04":s4,"step03_vs_asr":ar,"step04_vs_srt":sr},
         "timing":td,"errors":errors,"warnings":warnings,"transcript":asr["text"]}
