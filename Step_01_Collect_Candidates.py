@@ -237,6 +237,7 @@ def fetch_recent_shorts(
         raise
 
     videos = []
+    seen_records: set[tuple[str, str]] = set()
     for item in response.get("items", []):
         if not isinstance(item, dict):
             continue
@@ -256,8 +257,11 @@ def fetch_recent_shorts(
 
         title = str(snippet.get("title") or "").strip()
         if title:
-            description = re.sub(r"\\s+", " ", str(snippet.get("description") or "")).strip()
-            videos.append([title, description])
+            description = re.sub(r"\s+", " ", str(snippet.get("description") or "")).strip()
+            record = (title, description)
+            if record not in seen_records:
+                seen_records.add(record)
+                videos.append([title, description])
 
     return videos, {
         "window_hours": 60,
