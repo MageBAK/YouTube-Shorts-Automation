@@ -63,27 +63,30 @@ jobs:
 
           path = Path("Step_04_Subtitle_Builder.json")
           output = json.loads(path.read_text(encoding="utf-8"))
-          if not isinstance(output, dict):
-              raise SystemExit("Step 04 output must be a JSON object.")
-          if output.get("status") != "awaiting_manual_review":
-              raise SystemExit("Step 04 output must await manual review.")
-          if output.get("approval", {}).get("status") != "pending":
-              raise SystemExit("Step 04 approval status must remain pending.")
-
-          blocks = output.get("blocks")
-          if not isinstance(blocks, list) or not blocks:
-              raise SystemExit("Step 04 output must contain subtitle blocks.")
-          for index, block in enumerate(blocks, 1):
-              layout = block.get("layout", {})
-              lines = layout.get("lines")
-              if not isinstance(lines, list) or not 1 <= len(lines) <= 2:
-                  raise SystemExit(f"Subtitle block {index} must contain one or two lines.")
-              if any(not isinstance(line, str) or len(line) > 22 for line in lines):
-                  raise SystemExit(f"Subtitle block {index} exceeds the 22-character line limit.")
-              timing = block.get("timing", {})
-              if timing.get("start_seconds") is not None or timing.get("end_seconds") is not None:
-                  raise SystemExit(f"Subtitle block {index} timing must remain unassigned for Step 05.")
-          print(f"Step 04 subtitle output is valid: {len(blocks)} blocks.")
+          if not isinstance(output, list) or not output:
+              raise SystemExit("Step 04 output must be a non-empty list of [scene_id, text] pairs.")
+          if any(
+              not isinstance(row, list) or len(row) != 2
+              or not isinstance(row[0], str) or not isinstance(row[1], str) or not row[1].strip()
+              for row in output
+          ):
+              raise SystemExit("Every Step 04 row must be [scene_id, non-empty text].")
+          scene_ids = [row[0] for row in output]
+          valid_ids = all(
+              scene_id in {"hook", "ending"}
+              or (
+                  scene_id.startswith("scene_")
+                  and scene_id[6:].isdigit()
+                  and 1 <= int(scene_id[6:]) <= 9
+              )
+              for scene_id in scene_ids
+          )
+          if not valid_ids or scene_ids[0] != "hook" or scene_ids[-1] != "ending":
+              raise SystemExit("Step 04 rows must use hook, scene_01–scene_09, and ending in order.")
+          order = [0 if value == "hook" else 99 if value == "ending" else int(value[6:]) for value in scene_ids]
+          if order != sorted(order):
+              raise SystemExit("Step 04 scene IDs must remain in narrative order.")
+          print(f"Step 04 subtitle data is valid: {len(output)} ordered pairs.")
           PY
 
       - name: Save Step 04 Subtitle JSON
