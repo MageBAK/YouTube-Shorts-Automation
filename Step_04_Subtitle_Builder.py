@@ -60,7 +60,7 @@ def load_script(path: Path) -> dict[str, Any]:
             )
         if any(not isinstance(item, str) or not item.strip() for item in payload):
             raise ValueError("Every Step 03 script list item must be a non-empty string.")
-        narration_items = [re.sub(r"\\s+", " ", item).strip() for item in payload]
+        narration_items = [re.sub(r"\s+", " ", item).strip() for item in payload]
         total_words = sum(len(item.split()) for item in narration_items)
         estimated_duration = round(total_words * 60 / 150)
         return {
