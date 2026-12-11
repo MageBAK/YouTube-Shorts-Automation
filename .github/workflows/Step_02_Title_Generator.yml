@@ -1,4 +1,4 @@
-name: Step 02 Title Generator
+name: Step 02 | Title & Thumbnail Pipeline
 
 on:
   workflow_dispatch:
@@ -15,22 +15,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
-      - name: Check out repository
+      - name: Prepare Repository Workspace
         uses: actions/checkout@v7
 
-      - name: Set up Python
+      - name: Prepare Python Runtime
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
-      - name: Cache llama-server
+      - name: Cache Gemma Inference Server
         id: llama-cache
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/llama-prebuilt
           key: llama-server-ubuntu-x64-${{ runner.os }}-b13093
 
-      - name: Install llama.cpp prebuilt
+      - name: Install Gemma Inference Server
         id: install-llama
         if: steps.llama-cache.outputs.cache-hit != 'true'
         shell: bash
@@ -48,7 +48,7 @@ jobs:
           chmod +x "$SERVER"
           echo "LLAMA_SERVER_PATH=$SERVER" >> "$GITHUB_ENV"
 
-      - name: Set cached llama-server path
+      - name: Restore Cached Gemma Inference Server
         if: steps.llama-cache.outputs.cache-hit == 'true'
         shell: bash
         run: |
@@ -60,14 +60,14 @@ jobs:
           chmod +x "$SERVER"
           echo "LLAMA_SERVER_PATH=$SERVER" >> "$GITHUB_ENV"
 
-      - name: Cache Gemma GGUF
+      - name: Cache Title Generation Model
         id: model-cache
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/step02-model/google_gemma-4-E4B-it-Q4_K_M.gguf
           key: gemma-4-e4b-it-q4km-bartowski-v1
 
-      - name: Download Gemma model
+      - name: Download Gemma Title Generation Model
         id: download-model
         if: steps.model-cache.outputs.cache-hit != 'true'
         env:
@@ -89,7 +89,7 @@ jobs:
           print(f"Downloaded model to {path}")
           PY
 
-      - name: Configure inference resources
+      - name: Configure LLM Runtime Resources
         shell: bash
         run: |
           echo "STEP02_MODEL_PATH=${RUNNER_TEMP}/step02-model/google_gemma-4-E4B-it-Q4_K_M.gguf" >> "$GITHUB_ENV"
@@ -98,7 +98,7 @@ jobs:
           echo "STEP02_SERVER_START_TIMEOUT=600" >> "$GITHUB_ENV"
           echo "STEP02_INFERENCE_TIMEOUT=1800" >> "$GITHUB_ENV"
 
-      - name: Configure Step 01 input
+      - name: Prepare Step 01 Source Evidence
         shell: bash
         run: |
           INPUT_PATH="Step_01_Collect_Candidates.json"
@@ -126,14 +126,14 @@ jobs:
           echo "STEP02_INPUT_PATH=$GITHUB_WORKSPACE/$INPUT_PATH" >> "$GITHUB_ENV"
           echo "STEP02_OUTPUT_PATH=$GITHUB_WORKSPACE/Step_02_Title_Generator.json" >> "$GITHUB_ENV"
 
-      - name: Run title generator
+      - name: Execute Five-Role Title Pipeline
         id: run_step02
         continue-on-error: true
         env:
           PYTHONUNBUFFERED: "1"
         run: python Step_02_Title_Generator.py
 
-      - name: Print failure summary if failed
+      - name: Report Pipeline Failure Details
         if: steps.run_step02.outcome != 'success'
         shell: bash
         run: |
@@ -150,7 +150,7 @@ jobs:
           print("FAILED:", json.dumps(data.get("generation_failed"), ensure_ascii=False, indent=2))
           PY
 
-      - name: Commit generated Step 02 Pipeline JSON
+      - name: Save Final Title and Thumbnail Copy
         if: always() && hashFiles('Step_02_Title_Generator.json') != ''
         shell: bash
         run: |
@@ -164,6 +164,6 @@ jobs:
             git push --quiet origin "HEAD:$GITHUB_REF_NAME"
           fi
 
-      - name: Preserve generator failure status
+      - name: Propagate Title Pipeline Failure
         if: always() && steps.run_step02.outcome != 'success'
         run: exit 1
