@@ -1,0 +1,775 @@
+{
+  "schema_version": 1,
+  "subtitle_id": "e553182a-95fb-4e8f-9741-bc07ea12ebdc",
+  "created_at": "2026-12-11T10:18:03+00:00",
+  "status": "awaiting_manual_review",
+  "source": {
+    "script_file": "/home/runner/work/YouTube-Shorts-Automation/YouTube-Shorts-Automation/Step_03_Script_Generation.json",
+    "script_title": "Real Steel Fights Happen Now",
+    "script_language": "en",
+    "target_duration_seconds": 45,
+    "hook": "These aren't just toys; these are serious fights.",
+    "ending": "The roar of the crowd proves one thing: these battles are never over."
+  },
+  "format": {
+    "max_line_chars": 22,
+    "max_lines": 2,
+    "position": "lower_center",
+    "alignment": "center"
+  },
+  "blocks": [
+    {
+      "block_id": "subtitle_001",
+      "scene_id": "scene_01",
+      "scene_order": 1,
+      "block_order": 1,
+      "text": "These aren't just toys;",
+      "words": [
+        "These",
+        "aren't",
+        "just",
+        "toys;"
+      ],
+      "layout": {
+        "lines": [
+          "These aren't just",
+          "toys;"
+        ],
+        "line_count": 2,
+        "max_line_chars": 17,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_002",
+      "scene_id": "scene_01",
+      "scene_order": 1,
+      "block_order": 2,
+      "text": "these are serious fights.",
+      "words": [
+        "these",
+        "are",
+        "serious",
+        "fights."
+      ],
+      "layout": {
+        "lines": [
+          "these are serious",
+          "fights."
+        ],
+        "line_count": 2,
+        "max_line_chars": 17,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_003",
+      "scene_id": "scene_01",
+      "scene_order": 1,
+      "block_order": 3,
+      "text": "Look at these machines.",
+      "words": [
+        "Look",
+        "at",
+        "these",
+        "machines."
+      ],
+      "layout": {
+        "lines": [
+          "Look at these",
+          "machines."
+        ],
+        "line_count": 2,
+        "max_line_chars": 13,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_004",
+      "scene_id": "scene_01",
+      "scene_order": 1,
+      "block_order": 4,
+      "text": "They aren't built for play;",
+      "words": [
+        "They",
+        "aren't",
+        "built",
+        "for",
+        "play;"
+      ],
+      "layout": {
+        "lines": [
+          "They aren't built for",
+          "play;"
+        ],
+        "line_count": 2,
+        "max_line_chars": 21,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_005",
+      "scene_id": "scene_01",
+      "scene_order": 1,
+      "block_order": 5,
+      "text": "they are built for raw power.",
+      "words": [
+        "they",
+        "are",
+        "built",
+        "for",
+        "raw",
+        "power."
+      ],
+      "layout": {
+        "lines": [
+          "they are built for raw",
+          "power."
+        ],
+        "line_count": 2,
+        "max_line_chars": 22,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_006",
+      "scene_id": "scene_02",
+      "scene_order": 2,
+      "block_order": 6,
+      "text": "Every robot is a metal giant.",
+      "words": [
+        "Every",
+        "robot",
+        "is",
+        "a",
+        "metal",
+        "giant."
+      ],
+      "layout": {
+        "lines": [
+          "Every robot is a metal",
+          "giant."
+        ],
+        "line_count": 2,
+        "max_line_chars": 22,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_007",
+      "scene_id": "scene_02",
+      "scene_order": 2,
+      "block_order": 7,
+      "text": "Big frames, heavy armor—they look like",
+      "words": [
+        "Big",
+        "frames,",
+        "heavy",
+        "armor—they",
+        "look",
+        "like"
+      ],
+      "layout": {
+        "lines": [
+          "Big frames, heavy",
+          "armor—they look like"
+        ],
+        "line_count": 2,
+        "max_line_chars": 20,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_008",
+      "scene_id": "scene_02",
+      "scene_order": 2,
+      "block_order": 8,
+      "text": "walking tanks, ready to clash.",
+      "words": [
+        "walking",
+        "tanks,",
+        "ready",
+        "to",
+        "clash."
+      ],
+      "layout": {
+        "lines": [
+          "walking tanks, ready",
+          "to clash."
+        ],
+        "line_count": 2,
+        "max_line_chars": 20,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_009",
+      "scene_id": "scene_03",
+      "scene_order": 3,
+      "block_order": 9,
+      "text": "The signal drops.",
+      "words": [
+        "The",
+        "signal",
+        "drops."
+      ],
+      "layout": {
+        "lines": [
+          "The signal drops."
+        ],
+        "line_count": 1,
+        "max_line_chars": 17,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_010",
+      "scene_id": "scene_03",
+      "scene_order": 3,
+      "block_order": 10,
+      "text": "The instant they lock up—that first,",
+      "words": [
+        "The",
+        "instant",
+        "they",
+        "lock",
+        "up—that",
+        "first,"
+      ],
+      "layout": {
+        "lines": [
+          "The instant they lock",
+          "up—that first,"
+        ],
+        "line_count": 2,
+        "max_line_chars": 21,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_011",
+      "scene_id": "scene_03",
+      "scene_order": 3,
+      "block_order": 11,
+      "text": "heavy impact.",
+      "words": [
+        "heavy",
+        "impact."
+      ],
+      "layout": {
+        "lines": [
+          "heavy impact."
+        ],
+        "line_count": 1,
+        "max_line_chars": 13,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_012",
+      "scene_id": "scene_03",
+      "scene_order": 3,
+      "block_order": 12,
+      "text": "The fight has begun.",
+      "words": [
+        "The",
+        "fight",
+        "has",
+        "begun."
+      ],
+      "layout": {
+        "lines": [
+          "The fight has begun."
+        ],
+        "line_count": 1,
+        "max_line_chars": 20,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_013",
+      "scene_id": "scene_04",
+      "scene_order": 4,
+      "block_order": 13,
+      "text": "It's a fast blur.",
+      "words": [
+        "It's",
+        "a",
+        "fast",
+        "blur."
+      ],
+      "layout": {
+        "lines": [
+          "It's a fast blur."
+        ],
+        "line_count": 1,
+        "max_line_chars": 17,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_014",
+      "scene_id": "scene_04",
+      "scene_order": 4,
+      "block_order": 14,
+      "text": "Steel hits steel in a quick exchange of",
+      "words": [
+        "Steel",
+        "hits",
+        "steel",
+        "in",
+        "a",
+        "quick",
+        "exchange",
+        "of"
+      ],
+      "layout": {
+        "lines": [
+          "Steel hits steel in a",
+          "quick exchange of"
+        ],
+        "line_count": 2,
+        "max_line_chars": 21,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_015",
+      "scene_id": "scene_04",
+      "scene_order": 4,
+      "block_order": 15,
+      "text": "powerful hits and dodging moves.",
+      "words": [
+        "powerful",
+        "hits",
+        "and",
+        "dodging",
+        "moves."
+      ],
+      "layout": {
+        "lines": [
+          "powerful hits and",
+          "dodging moves."
+        ],
+        "line_count": 2,
+        "max_line_chars": 17,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_016",
+      "scene_id": "scene_05",
+      "scene_order": 5,
+      "block_order": 16,
+      "text": "One machine starts to take the lead.",
+      "words": [
+        "One",
+        "machine",
+        "starts",
+        "to",
+        "take",
+        "the",
+        "lead."
+      ],
+      "layout": {
+        "lines": [
+          "One machine starts to",
+          "take the lead."
+        ],
+        "line_count": 2,
+        "max_line_chars": 21,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_017",
+      "scene_id": "scene_05",
+      "scene_order": 5,
+      "block_order": 17,
+      "text": "It finds a gap, pushing its opponent",
+      "words": [
+        "It",
+        "finds",
+        "a",
+        "gap,",
+        "pushing",
+        "its",
+        "opponent"
+      ],
+      "layout": {
+        "lines": [
+          "It finds a gap,",
+          "pushing its opponent"
+        ],
+        "line_count": 2,
+        "max_line_chars": 20,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_018",
+      "scene_id": "scene_05",
+      "scene_order": 5,
+      "block_order": 18,
+      "text": "right to the edge.",
+      "words": [
+        "right",
+        "to",
+        "the",
+        "edge."
+      ],
+      "layout": {
+        "lines": [
+          "right to the edge."
+        ],
+        "line_count": 1,
+        "max_line_chars": 18,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_019",
+      "scene_id": "scene_06",
+      "scene_order": 6,
+      "block_order": 19,
+      "text": "Then comes the knockout blow.",
+      "words": [
+        "Then",
+        "comes",
+        "the",
+        "knockout",
+        "blow."
+      ],
+      "layout": {
+        "lines": [
+          "Then comes the",
+          "knockout blow."
+        ],
+        "line_count": 2,
+        "max_line_chars": 14,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_020",
+      "scene_id": "scene_06",
+      "scene_order": 6,
+      "block_order": 20,
+      "text": "A huge, perfectly timed strike that",
+      "words": [
+        "A",
+        "huge,",
+        "perfectly",
+        "timed",
+        "strike",
+        "that"
+      ],
+      "layout": {
+        "lines": [
+          "A huge, perfectly",
+          "timed strike that"
+        ],
+        "line_count": 2,
+        "max_line_chars": 17,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_021",
+      "scene_id": "scene_06",
+      "scene_order": 6,
+      "block_order": 21,
+      "text": "shakes the whole arena.",
+      "words": [
+        "shakes",
+        "the",
+        "whole",
+        "arena."
+      ],
+      "layout": {
+        "lines": [
+          "shakes the whole",
+          "arena."
+        ],
+        "line_count": 2,
+        "max_line_chars": 16,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_022",
+      "scene_id": "scene_07",
+      "scene_order": 7,
+      "block_order": 22,
+      "text": "The dust settles.",
+      "words": [
+        "The",
+        "dust",
+        "settles."
+      ],
+      "layout": {
+        "lines": [
+          "The dust settles."
+        ],
+        "line_count": 1,
+        "max_line_chars": 17,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_023",
+      "scene_id": "scene_07",
+      "scene_order": 7,
+      "block_order": 23,
+      "text": "One giant stands victorious,",
+      "words": [
+        "One",
+        "giant",
+        "stands",
+        "victorious,"
+      ],
+      "layout": {
+        "lines": [
+          "One giant stands",
+          "victorious,"
+        ],
+        "line_count": 2,
+        "max_line_chars": 16,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_024",
+      "scene_id": "scene_07",
+      "scene_order": 7,
+      "block_order": 24,
+      "text": "the other momentarily beaten in the tough",
+      "words": [
+        "the",
+        "other",
+        "momentarily",
+        "beaten",
+        "in",
+        "the",
+        "tough"
+      ],
+      "layout": {
+        "lines": [
+          "the other momentarily",
+          "beaten in the tough"
+        ],
+        "line_count": 2,
+        "max_line_chars": 21,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_025",
+      "scene_id": "scene_07",
+      "scene_order": 7,
+      "block_order": 25,
+      "text": "fight.",
+      "words": [
+        "fight."
+      ],
+      "layout": {
+        "lines": [
+          "fight."
+        ],
+        "line_count": 1,
+        "max_line_chars": 6,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_026",
+      "scene_id": "scene_08",
+      "scene_order": 8,
+      "block_order": 26,
+      "text": "The roar of the crowd proves one thing:",
+      "words": [
+        "The",
+        "roar",
+        "of",
+        "the",
+        "crowd",
+        "proves",
+        "one",
+        "thing:"
+      ],
+      "layout": {
+        "lines": [
+          "The roar of the crowd",
+          "proves one thing:"
+        ],
+        "line_count": 2,
+        "max_line_chars": 21,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    },
+    {
+      "block_id": "subtitle_027",
+      "scene_id": "scene_08",
+      "scene_order": 8,
+      "block_order": 27,
+      "text": "these battles are never over.",
+      "words": [
+        "these",
+        "battles",
+        "are",
+        "never",
+        "over."
+      ],
+      "layout": {
+        "lines": [
+          "these battles are",
+          "never over."
+        ],
+        "line_count": 2,
+        "max_line_chars": 17,
+        "position": "lower_center",
+        "alignment": "center"
+      },
+      "timing": {
+        "start_seconds": null,
+        "end_seconds": null
+      }
+    }
+  ],
+  "approval": {
+    "status": "pending",
+    "reviewed_at": null,
+    "reviewer_note": ""
+  },
+  "instructions": "Review the wording, block boundaries, and displayed line layout. Block text preserves the original scene narration. Display lines may use a visual hyphen only when an unusually long word must wrap. Timing remains null until Step 05 TTS assigns measured block timings. Set both status and approval.status to approved after manual review."
+}
