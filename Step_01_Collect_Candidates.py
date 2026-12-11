@@ -298,6 +298,7 @@ def save_collection(
     collected_at: str | None = None,
 ) -> None:
     payload = {
+        "step_name": "Candidate Collection",
         "videoCategoryId": int(selected["id"]),
         "category_name": str(selected["name"]),
         "collected_at": collected_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
