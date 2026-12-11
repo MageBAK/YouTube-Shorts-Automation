@@ -22,6 +22,10 @@ _SCRIPT_DIR = Path(__file__).resolve().parent
 ROOT_DIR = _SCRIPT_DIR.parent if _SCRIPT_DIR.name == "source" else _SCRIPT_DIR
 DEFAULT_OUTPUT = ROOT_DIR / STEP01_OUTPUT_NAME
 
+_DATE_KEY_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_DURATION_RE = re.compile(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?")
+_WHITESPACE_RE = re.compile(r"\s+")
+
 CATEGORY_NAMES = {
     1: "Film & Animation",
     2: "Autos & Vehicles",
@@ -71,7 +75,7 @@ def load_category_data(path: Path) -> list[dict[str, Any]]:
     if isinstance(payload, dict):
         date_keys = sorted(
             key for key, value in payload.items()
-            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(key)) and isinstance(value, list)
+            if _DATE_KEY_RE.fullmatch(str(key)) and isinstance(value, list)
         )
         if date_keys:
             categories = []
@@ -104,27 +108,11 @@ def load_category_data(path: Path) -> list[dict[str, Any]]:
     return categories
 
 
-def select_next_category(
-    categories: list[dict[str, Any]],
-    path: Path,
-) -> dict[str, Any]:
-    """Select the first category ID in the oldest date group."""
+def select_next_category(categories: list[dict[str, Any]]) -> dict[str, Any]:
+    """Select the first category from the already date-sorted category list."""
     if not categories:
         raise ValueError("No category IDs are available in the Step 99 JSON.")
-
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    date_keys = sorted(
-        key for key, value in payload.items()
-        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(key)) and isinstance(value, list) and value
-    ) if isinstance(payload, dict) else []
-    if not date_keys:
-        raise ValueError("Step 99 JSON has no non-empty date-keyed category ID arrays.")
-
-    target_id = str(payload[date_keys[0]][0])
-    return next(
-        (item for item in categories if str(item["id"]) == target_id and item["complete"] == date_keys[0]),
-        categories[0],
-    )
+    return categories[0]
 
 
 def video_category_id_exists(path: Path, video_category_id: str | int) -> bool:
@@ -166,7 +154,7 @@ def parse_timestamp(value: Any) -> datetime | None:
 
 
 def parse_iso8601_duration_seconds(value: str) -> int:
-    match = re.fullmatch(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?", str(value or ""))
+    match = _DURATION_RE.fullmatch(str(value or ""))
     if not match:
         return 0
     hours = int(match.group(1) or 0)
@@ -203,6 +191,7 @@ def fetch_recent_shorts(
             youtube_client.videos()
             .list(
                 part="snippet,contentDetails",
+                fields="items(snippet(title,description,publishedAt),contentDetails(duration))",
                 chart="mostPopular",
                 regionCode=region_code,
                 videoCategoryId=str(category_id),
@@ -244,6 +233,10 @@ def fetch_recent_shorts(
         snippet = item.get("snippet", {})
         details = item.get("contentDetails", {})
 
+        duration_seconds = parse_iso8601_duration_seconds(str(details.get("duration") or ""))
+        if duration_seconds <= 0 or duration_seconds > 180:
+            continue
+
         published_at = parse_timestamp(snippet.get("publishedAt"))
         if published_at is None:
             continue
@@ -251,13 +244,9 @@ def fetch_recent_shorts(
         if not cutoff <= published_utc <= now_utc:
             continue
 
-        duration_seconds = parse_iso8601_duration_seconds(str(details.get("duration") or ""))
-        if duration_seconds <= 0 or duration_seconds > 180:
-            continue
-
         title = str(snippet.get("title") or "").strip()
         if title:
-            description = re.sub(r"\s+", " ", str(snippet.get("description") or "")).strip()
+            description = _WHITESPACE_RE.sub(" ", str(snippet.get("description") or "")).strip()
             record = (title, description)
             if record not in seen_records:
                 seen_records.add(record)
@@ -349,7 +338,7 @@ def main() -> None:
         if selected is None:
             raise SystemExit(f"Unknown category ID: {args.category_id}")
     else:
-        selected = select_next_category(categories, categories_file)
+        selected = select_next_category(categories)
 
     video_category_id = str(selected["id"])
     if video_category_id_exists(args.output, video_category_id):
