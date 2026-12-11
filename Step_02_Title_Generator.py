@@ -356,6 +356,7 @@ def _title_copy_generator_prompt(data, feedback="", locked="", archetypes=None, 
             "c": str(item.get("context", ""))[:640],
             "v": item.get("views"),
             "l": item.get("likes"),
+            "lr": item.get("like_rate"),
         }
         for item in data.get("trend_evidence", [])[:10]
         if isinstance(item, dict) and item.get("title")
@@ -390,14 +391,14 @@ def _title_copy_generator_prompt(data, feedback="", locked="", archetypes=None, 
     return f"""Step 02 shared generation context
 Category: {data.get('category_name', 'General')}
 Current year: {year}
-Step 1 evidence (top 10; r=rank, t=title, c=clean context with uploader text and tags, v=views, l=likes): {evidence_text}
+Step 1 evidence (top 10 sorted by views, then like rate; r=rank, t=title, c=clean context with uploader text and tags, v=views, l=likes, lr=like/view ratio): {evidence_text}
 Category archetypes: {pattern_text}
 Shared rules:
 - Use natural US English. Never invent events, relationships, motives, dates, or people. Each context belongs only to its paired title; it combines cleaned uploader text and tags, which are unverified hints.
 - Keep titles clear, natural, and within visual width 48–58.
 - Thumbnail: 2–4 words preferred, 5 maximum; 12–22 characters preferred, 26 maximum; 1–2 lines, 14 characters maximum per line. It must read as a complete, natural English phrase, not a clipped fragment.
 - Make thumbnail copy complement the title; avoid repeating key wording or two consecutive content words.
-- Use archetypes as reusable structures, not factual claims. Views and likes indicate popularity only, never video content. Tags are weak topic hints, not proof.
+- Use archetypes as reusable structures, not factual claims. The evidence is sorted with views as the primary signal and like/view ratio as a secondary engagement signal. Use both only to weigh which title structures drew stronger response; they never establish video content. Tags are weak topic hints, not proof.
 - No hashtags, numeric prefixes, unsupported claims, or excessive clickbait.
 - Forbidden terms: {forbidden_text}.
 {mix}
@@ -440,6 +441,7 @@ def candidate_evaluator_prompt(
             "c": str(item.get("context", ""))[:640],
             "v": item.get("views"),
             "l": item.get("likes"),
+            "lr": item.get("like_rate"),
         }
         for item in (source_evidence or [])[:10]
         if isinstance(item, dict) and item.get("title")
@@ -456,8 +458,8 @@ def candidate_evaluator_prompt(
     return f"""Role: Candidate Evaluator
 Evaluate every English title and thumbnail-text pair for category: {category_name}.
 Step 1 titles and paired contexts are source evidence. Context combines cleaned uploader text and tags; both are unverified metadata and must not be blended across videos.
-Available Step 1 evidence (top 10; r=rank, t=title, c=context, v=views, l=likes): {json.dumps(evidence_brief, ensure_ascii=False, separators=(",", ":"))}
-Use only paired Step 1 text and category context; popularity counts are not content evidence, and this metadata does not verify the actual video.
+Available Step 1 evidence (top 10 sorted by views, then like rate; r=rank, t=title, c=context, v=views, l=likes, lr=like/view ratio): {json.dumps(evidence_brief, ensure_ascii=False, separators=(",", ":"))}
+Use paired Step 1 text and category context for content alignment. Views are the primary popularity signal and like/view ratio is a secondary engagement signal; use both to calibrate click_potential against observed title patterns, never as evidence of video content. This metadata does not verify the actual video.
 Each candidate includes its own thumbnail_text. Evaluate the pair together.
 Locked title to avoid: {locked_title or "None"}
 
@@ -1094,10 +1096,20 @@ def trend_data(source_payload: dict[str, Any]) -> dict[str, Any]:
         ][:50]
 
     rows = rows[:50]
+    for row in rows:
+        row["like_rate"] = (
+            row["likes"] / row["views"]
+            if row["views"] is not None and row["views"] > 0 and row["likes"] is not None
+            else None
+        )
+
     if any(row["views"] is not None or row["likes"] is not None for row in rows):
+        # Views are the primary popularity signal. Like rate breaks view-count ties;
+        # missing counts remain last and low engagement alone never removes a source.
         rows.sort(
             key=lambda row: (
                 row["views"] if row["views"] is not None else -1,
+                row["like_rate"] if row["like_rate"] is not None else -1,
                 row["likes"] if row["likes"] is not None else -1,
             ),
             reverse=True,
@@ -1112,6 +1124,7 @@ def trend_data(source_payload: dict[str, Any]) -> dict[str, Any]:
             "context": row["context"],
             "views": row["views"],
             "likes": row["likes"],
+            "like_rate": row["like_rate"],
         }
         evidence.append(item)
     return {
