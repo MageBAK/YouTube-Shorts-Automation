@@ -36,8 +36,8 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install --yes --no-install-recommends build-essential cmake git libcurl4-openssl-dev
-          python -m pip install --quiet --disable-pip-version-check Pillow
+          sudo apt-get install --yes --no-install-recommends build-essential cmake git libcurl4-openssl-dev ffmpeg
+          python -m pip install --quiet --disable-pip-version-check Pillow "huggingface_hub[hf_xet]"
 
       - name: Validate Step 03–05 inputs
         shell: bash
@@ -91,10 +91,73 @@ jobs:
           echo "ONNXSTREAM_BIN=${RUNNER_TEMP}/OnnxStream/src/build/sd" >> "$GITHUB_ENV"
           echo "ONNXSTREAM_MODEL_DIR=${RUNNER_TEMP}/onnxstream-models" >> "$GITHUB_ENV"
 
-      - name: Generate and process scene images
+      - name: Restore Gemma 4 multimodal review cache quietly
+        id: gemma-cache
+        uses: ./.github/actions/quiet-cache
+        with:
+          operation: restore
+          path: ${{ runner.temp }}/step06-gemma
+          key: gemma-4-e4b-it-q4-0-mmproj-q8-v1
+
+      - name: Build llama.cpp multimodal runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --quiet https://github.com/ggml-org/llama.cpp.git "${RUNNER_TEMP}/llama.cpp"
+          git -C "${RUNNER_TEMP}/llama.cpp" checkout --quiet e43fe3ba5c48839c749b328a44ea35cd85ce93df
+          cmake -S "${RUNNER_TEMP}/llama.cpp" -B "${RUNNER_TEMP}/llama.cpp/build" -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DGGML_OPENMP=ON
+          cmake --build "${RUNNER_TEMP}/llama.cpp/build" --config Release --target llama-mtmd-cli -j2
+          test -x "${RUNNER_TEMP}/llama.cpp/build/bin/llama-mtmd-cli"
+          echo "LLAMA_MTMD_CLI=${RUNNER_TEMP}/llama.cpp/build/bin/llama-mtmd-cli" >> "$GITHUB_ENV"
+
+      - name: Download Gemma 4 and mmproj quietly
+        if: steps.gemma-cache.outputs.cache-hit != 'true'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_HUB_DISABLE_PROGRESS_BARS: "1"
+          HF_XET_HIGH_PERFORMANCE: "1"
+          STEP06_GEMMA_DIR: ${{ runner.temp }}/step06-gemma
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$STEP06_GEMMA_DIR"
+          DOWNLOAD_LOG="${RUNNER_TEMP}/step06-gemma-download.log"
+          if ! python - <<'PY' >"$DOWNLOAD_LOG" 2>&1
+          import os
+          from huggingface_hub import hf_hub_download
+          repo = "ggml-org/gemma-4-E4B-it-GGUF"
+          destination = os.environ["STEP06_GEMMA_DIR"]
+          token = os.environ.get("HF_TOKEN") or None
+          hf_hub_download(repo_id=repo, filename="gemma-4-E4B-it-Q4_0.gguf", local_dir=destination, token=token)
+          hf_hub_download(repo_id=repo, filename="mmproj-gemma-4-E4B-it-Q8_0.gguf", local_dir=destination, token=token)
+          PY
+          then
+            cat "$DOWNLOAD_LOG"
+            exit 1
+          fi
+          rm -f "$DOWNLOAD_LOG"
+
+      - name: Save Gemma 4 multimodal review cache quietly
+        if: steps.gemma-cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/quiet-cache
+        with:
+          operation: save
+          path: ${{ runner.temp }}/step06-gemma
+          key: gemma-4-e4b-it-q4-0-mmproj-q8-v1
+
+      - name: Configure Step 06 model paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "STEP06_GEMMA_MODEL=${RUNNER_TEMP}/step06-gemma/gemma-4-E4B-it-Q4_0.gguf" >> "$GITHUB_ENV"
+          echo "STEP06_GEMMA_MMPROJ=${RUNNER_TEMP}/step06-gemma/mmproj-gemma-4-E4B-it-Q8_0.gguf" >> "$GITHUB_ENV"
+          echo "FFMPEG_PATH=$(command -v ffmpeg)" >> "$GITHUB_ENV"
+
+      - name: Generate and verify scene backgrounds
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_PROGRESS_BARS: "1"
+          HF_HOME: ${{ runner.temp }}/step06-gemma
           PYTHONUNBUFFERED: "1"
         shell: bash
         run: |
