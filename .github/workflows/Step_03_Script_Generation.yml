@@ -1,0 +1,200 @@
+name: Step 03 | Script Generation
+
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Replace an existing Step_03_Script.json
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: step-03-script-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  generate-script:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Step 03 Python dependencies
+        run: python -m pip install --quiet --disable-pip-version-check "huggingface_hub>=1.2,<2"
+
+      - name: Prepare Step 03 configuration and API credentials
+        env:
+          STEP03_COMMON_JSON_B64: ${{ secrets.STEP03_COMMON_JSON_B64 }}
+          STEP03_MODELS_JSON_B64: ${{ secrets.STEP03_MODELS_JSON_B64 }}
+          STEP03_API_CREDENTIALS_JSON: ${{ secrets.STEP03_API_CREDENTIALS_JSON }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import base64
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          workspace = Path(os.environ["GITHUB_WORKSPACE"])
+          repo_config = workspace / "config"
+          runtime_config = workspace.parent / "config"
+          runtime_config.mkdir(parents=True, exist_ok=True)
+
+          def config_bytes(filename, secret_name):
+              checked_in = repo_config / filename
+              if checked_in.is_file():
+                  return checked_in.read_bytes()
+              encoded = os.environ.get(secret_name, "").strip()
+              if not encoded:
+                  raise SystemExit(
+                      f"Missing config/{filename}. Add it to the repository or set {secret_name}."
+                  )
+              try:
+                  return base64.b64decode(encoded, validate=True)
+              except Exception as exc:
+                  raise SystemExit(f"{secret_name} must contain valid base64 JSON: {exc}")
+
+          common_bytes = config_bytes("Common.json", "STEP03_COMMON_JSON_B64")
+          models_bytes = config_bytes("Models.json", "STEP03_MODELS_JSON_B64")
+          try:
+              common = json.loads(common_bytes)
+              json.loads(models_bytes)
+          except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+              raise SystemExit(f"Step 03 configuration is not valid UTF-8 JSON: {exc}")
+
+          (runtime_config / "Common.json").write_bytes(common_bytes)
+          (runtime_config / "Models.json").write_bytes(models_bytes)
+
+          steps = common.get("steps") if isinstance(common, dict) else None
+          step = steps.get("step_03") if isinstance(steps, dict) else None
+          selection = step.get("role_selection") if isinstance(step, dict) else None
+          roles = selection.get("roles") if isinstance(selection, dict) else None
+          if not isinstance(roles, dict):
+              raise SystemExit("Common.json must define steps.step_03.role_selection.roles.")
+
+          required_keys = set()
+          for role_id, role in roles.items():
+              for model in (role.get("api_candidates") or []) if isinstance(role, dict) else []:
+                  key_name = model.get("api_key_env") if isinstance(model, dict) else None
+                  if key_name:
+                      required_keys.add(str(key_name))
+
+          credentials_text = os.environ.get("STEP03_API_CREDENTIALS_JSON", "").strip()
+          try:
+              credentials = json.loads(credentials_text) if credentials_text else {}
+          except json.JSONDecodeError as exc:
+              raise SystemExit(f"STEP03_API_CREDENTIALS_JSON must be a JSON object: {exc}")
+          if not isinstance(credentials, dict):
+              raise SystemExit("STEP03_API_CREDENTIALS_JSON must be a JSON object of env-name to API-key.")
+
+          missing = sorted(key for key in required_keys if not str(credentials.get(key, "")).strip())
+          if missing:
+              raise SystemExit(
+                  "Missing API credentials in STEP03_API_CREDENTIALS_JSON for: " + ", ".join(missing)
+              )
+
+          env_path = Path(os.environ["GITHUB_ENV"])
+          with env_path.open("a", encoding="utf-8") as env_file:
+              for key in sorted(required_keys):
+                  value = str(credentials[key]).strip()
+                  if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
+                      raise SystemExit(f"Invalid API credential environment variable name: {key}")
+                  if "\n" in value or "\r" in value:
+                      raise SystemExit(f"API credential for {key} must be a single line.")
+                  print(f"::add-mask::{value}")
+                  env_file.write(f"{key}={value}\n")
+
+          print("Step 03 configuration and required API credentials are ready.")
+          PY
+
+      - name: Validate Step 01 and Step 02 inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          step01 = json.loads(Path("Step_01_Collect_Candidates.json").read_text(encoding="utf-8"))
+          step02 = json.loads(Path("Step_02_Title_Generator.json").read_text(encoding="utf-8"))
+
+          if not isinstance(step01, dict):
+              raise SystemExit("Step 01 input must be a JSON object.")
+          if not str(step01.get("videoCategoryId", "")).strip():
+              raise SystemExit("Step 01 input is missing videoCategoryId.")
+          if not str(step01.get("collected_at", "")).strip():
+              raise SystemExit("Step 01 input is missing collected_at.")
+          if not isinstance(step01.get("data"), list):
+              raise SystemExit("Step 01 input data must be an array.")
+          if not isinstance(step02, list) or len(step02) != 2:
+              raise SystemExit("Step 02 input must be [title, thumbnail_text].")
+          if any(not isinstance(value, str) or not value.strip() for value in step02):
+              raise SystemExit("Step 02 title and thumbnail_text must be non-empty strings.")
+          print("Step 01 and Step 02 inputs are valid.")
+          PY
+
+      - name: Generate script
+        env:
+          PYTHONUNBUFFERED: "1"
+          STEP03_INPUT_PATH: ${{ github.workspace }}/Step_02_Title_Generator.json
+          STEP03_OUTPUT_PATH: ${{ github.workspace }}/Step_03_Script.json
+          STEP03_FORCE: ${{ inputs.force }}
+          STEP02_MODEL_CACHE: ${{ runner.temp }}/step03-model-cache
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_PROGRESS_BARS: "1"
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=()
+          if [ "${STEP03_FORCE,,}" = "true" ]; then
+            args+=(--force)
+          fi
+          python Step_03_Script_Generation.py "${args[@]}"
+
+      - name: Validate script-only output
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          output = json.loads(Path("Step_03_Script.json").read_text(encoding="utf-8"))
+          required = {"title", "language", "target_duration_seconds", "hook", "ending", "scenes"}
+          if not isinstance(output, dict) or not required.issubset(output):
+              raise SystemExit("Step 03 output is not the expected script object.")
+          if not isinstance(output["scenes"], list) or not output["scenes"]:
+              raise SystemExit("Step 03 output must contain script scenes.")
+          print("Step 03 script-only output is valid.")
+          PY
+
+      - name: Save Step 03 script
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUTPUT_PATH="Step_03_Script.json"
+          if [ -z "$(git status --porcelain -- "$OUTPUT_PATH")" ]; then
+            echo "No new script was written."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$OUTPUT_PATH"
+          git commit --quiet -m "Save Step 03 generated script"
+          git pull --quiet --rebase origin "$GITHUB_REF_NAME"
+          git push --quiet origin "HEAD:$GITHUB_REF_NAME"
