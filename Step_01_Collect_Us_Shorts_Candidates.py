@@ -114,17 +114,60 @@ def atomic_write_json(path: Path, payload: Any) -> None:
 
 def load_category_data(path: Path) -> list[dict[str, Any]]:
     if not path.is_file():
-        raise FileNotFoundError(f"Category rotation state not found: {path}")
+        raise FileNotFoundError(f"Category data not found: {path}")
 
     payload = json.loads(path.read_text(encoding="utf-8"))
-    categories = payload if isinstance(payload, list) else payload.get("categories", []) if isinstance(payload, dict) else None
-    if not isinstance(categories, list) or not categories:
-        raise ValueError("Category rotation state must contain a non-empty categories array")
+    if isinstance(payload, dict):
+        date_keys = sorted(
+            key for key, value in payload.items()
+            if re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", str(key)) and isinstance(value, list)
+        )
+        if date_keys:
+            names = {
+                1: "Film & Animation",
+                2: "Autos & Vehicles",
+                10: "Music",
+                15: "Pets & Animals",
+                17: "Sports",
+                19: "Travel & Events",
+                20: "Gaming",
+                22: "People & Blogs",
+                23: "Comedy",
+                24: "Entertainment",
+                25: "News & Politics",
+                26: "Howto & Style",
+                27: "Education",
+                28: "Science & Technology",
+                29: "Nonprofits & Activism",
+            }
+            categories = []
+            for date in date_keys:
+                for index, raw_id in enumerate(payload[date], start=1):
+                    try:
+                        category_id = int(raw_id)
+                    except (TypeError, ValueError) as exc:
+                        raise ValueError(f"Invalid YouTube category ID under {date}: {raw_id!r}") from exc
+                    categories.append({
+                        "complete": date,
+                        "rank": index,
+                        "id": str(category_id),
+                        "name": names.get(category_id, f"Category {category_id}"),
+                    })
+            if categories:
+                return categories
+        categories = payload.get("categories", [])
+    elif isinstance(payload, list):
+        categories = payload
+    else:
+        categories = None
 
-    for item in categories:
-        if not isinstance(item, dict) or "id" not in item or "rank" not in item:
-            raise ValueError("Each category must contain id and rank")
-    return sorted(categories, key=lambda item: int(item["rank"]))
+    if not isinstance(categories, list) or not categories:
+        raise ValueError("Step 01 JSON must contain date-keyed category ID arrays")
+    for index, item in enumerate(categories, start=1):
+        if not isinstance(item, dict) or "id" not in item or "name" not in item:
+            raise ValueError("Each category must contain id and name")
+        item.setdefault("rank", index)
+    return categories
 
 # ============================================================
 # ③ 다음 수집 카테고리 선택
@@ -320,21 +363,10 @@ def select_next_category(
     categories: list[dict[str, Any]],
     path: Path,
 ) -> dict[str, Any]:
-    """Select the next category after the most recently completed category."""
-    ordered = sorted(categories, key=lambda item: int(item["rank"]), reverse=True)
-    latest = max(
-        ordered,
-        key=lambda item: (
-            parse_timestamp(item.get("complete")) or datetime.min.replace(tzinfo=timezone.utc),
-            int(item["rank"]),
-        ),
-    )
-    last_id = str(latest.get("id") or "")
-    last_index = next(
-        (index for index, item in enumerate(ordered) if str(item["id"]) == last_id),
-        -1,
-    )
-    return ordered[(last_index + 1) % len(ordered)]
+    """Select the first category ID under the oldest date key in the JSON."""
+    if not categories:
+        raise ValueError("No category IDs are available in the Step 01 JSON.")
+    return categories[0]
 
 
 def record_successful_category(
@@ -449,12 +481,6 @@ def main() -> None:
         collected_at=collected_at,
         minimum_results=minimum_results,
     )
-
-    rotation_state = None
-    if not args.category_id:
-        rotation_state = record_successful_category(
-            categories_file, selected, collected_at, len(videos)
-        )
 
     print(
         f"COLLECTED: category={selected['id']} window={search_stats.get('window_hours', 24)}h "
