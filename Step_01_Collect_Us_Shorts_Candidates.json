@@ -1,19 +1,17 @@
-{
-  "categories": [
-    {"rank": 1, "id": "24", "name": "Entertainment", "completed_at": "2026-12-02T00:00:00+09:00"},
-    {"rank": 2, "id": "10", "name": "Music", "completed_at": "2026-12-02T00:00:00+09:00"},
-    {"rank": 3, "id": "22", "name": "People & Blogs", "completed_at": "2026-12-02T00:00:00+09:00"},
-    {"rank": 4, "id": "20", "name": "Gaming", "completed_at": "2026-12-02T00:00:00+09:00"},
-    {"rank": 5, "id": "23", "name": "Comedy", "completed_at": "2026-12-02T00:00:00+09:00"},
-    {"rank": 6, "id": "27", "name": "Education", "completed_at": "2026-12-02T00:00:00+09:00"},
-    {"rank": 7, "id": "26", "name": "Howto & Style", "completed_at": "2026-12-02T00:00:00+09:00"},
-    {"rank": 8, "id": "17", "name": "Sports", "completed_at": "2026-12-02T00:00:00+09:00"},
-    {"rank": 9, "id": "25", "name": "News & Politics", "completed_at": "2026-12-02T00:00:00+09:00"},
-    {"rank": 10, "id": "1", "name": "Film & Animation", "completed_at": "2026-12-02T00:00:00+09:00"},
-    {"rank": 11, "id": "28", "name": "Science & Technology", "completed_at": "2026-12-02T00:00:00+09:00"},
-    {"rank": 12, "id": "19", "name": "Travel & Events", "completed_at": "2026-12-02T00:00:00+09:00"},
-    {"rank": 13, "id": "15", "name": "Pets & Animals", "completed_at": "2026-12-02T00:00:00+09:00"},
-    {"rank": 14, "id": "2", "name": "Autos & Vehicles", "completed_at": "2026-12-02T00:00:00+09:00"},
-    {"rank": 15, "id": "29", "name": "Nonprofits & Activism", "completed_at": "2026-12-03T03:14:14+00:00"}
-  ]
-}
+[
+    ["rank": 1, "id": "24", "name": "Entertainment", "complete": "2026-12-02T00:00:00+09:00"],
+    ["rank": 2, "id": "10", "name": "Music", "complete": "2026-12-02T00:00:00+09:00"],
+    ["rank": 3, "id": "22", "name": "People & Blogs", "complete": "2026-12-02T00:00:00+09:00"],
+    ["rank": 4, "id": "20", "name": "Gaming", "complete": "2026-12-02T00:00:00+09:00"],
+    ["rank": 5, "id": "23", "name": "Comedy", "complete": "2026-12-02T00:00:00+09:00"],
+    ["rank": 6, "id": "27", "name": "Education", "complete": "2026-12-02T00:00:00+09:00"],
+    ["rank": 7, "id": "26", "name": "Howto & Style", "complete": "2026-12-02T00:00:00+09:00"],
+    ["rank": 8, "id": "17", "name": "Sports", "complete": "2026-12-02T00:00:00+09:00"],
+    ["rank": 9, "id": "25", "name": "News & Politics", "complete": "2026-12-02T00:00:00+09:00"],
+    ["rank": 10, "id": "1", "name": "Film & Animation", "complete": "2026-12-02T00:00:00+09:00"],
+    ["rank": 11, "id": "28", "name": "Science & Technology", "complete": "2026-12-02T00:00:00+09:00"],
+    ["rank": 12, "id": "19", "name": "Travel & Events", "complete": "2026-12-02T00:00:00+09:00"],
+    ["rank": 13, "id": "15", "name": "Pets & Animals", "complete": "2026-12-02T00:00:00+09:00"],
+    ["rank": 14, "id": "2", "name": "Autos & Vehicles", "complete": "2026-12-02T00:00:00+09:00"],
+    ["rank": 15, "id": "29", "name": "Nonprofits & Activism", "complete": "2026-12-03T03:14:14+00:00"]
+]
