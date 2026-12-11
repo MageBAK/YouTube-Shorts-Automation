@@ -1,4 +1,4 @@
-name: Step 02 Title Generator
+name: Step 02｜Title Generator
 
 on:
   workflow_dispatch:
