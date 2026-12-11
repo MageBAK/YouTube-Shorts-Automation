@@ -337,11 +337,6 @@ def fetch_recent_shorts(
             "views_per_hour": round(view_count / age_hours, 2),
             "engagement_rate": round((like_count + comment_count) / view_count * 100, 4) if view_count else 0.0,
             "topicCategories": topic_details.get("topicCategories", []) if isinstance(topic_details, dict) else [],
-            "duration_iso": duration_iso,
-            "duration_seconds": duration_seconds,
-            "shorts_shape_status": "not_exposed_by_youtube_data_api",
-            "videoCategoryId": str(category_id),
-            "region_code": region_code,
         })
 
     return videos, {
