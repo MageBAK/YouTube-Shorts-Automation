@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: step-06-final-review-\${{ github.ref }}
+  group: step-06-final-review-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -18,7 +18,7 @@ jobs:
       - name: Prepare Repository Workspace
         uses: actions/checkout@v7
         with:
-          ref: \${{ github.ref_name }}
+          ref: ${{ github.ref_name }}
 
       - name: Prepare Python Runtime
         uses: actions/setup-python@v7
@@ -30,8 +30,8 @@ jobs:
         uses: ./.github/actions/quiet-cache
         with:
           operation: restore
-          path: \${{ runner.temp }}/step06-hf-cache
-          key: qwen3-asr-1.7b-forced-aligner-0.6b-\${{ runner.os }}-v1
+          path: ${{ runner.temp }}/step06-hf-cache
+          key: qwen3-asr-1.7b-forced-aligner-0.6b-${{ runner.os }}-v1
 
       - name: Install Audio and ASR Runtime
         shell: bash
@@ -44,14 +44,14 @@ jobs:
       - name: Download Qwen3 Review Models Quietly
         if: steps.review-cache.outputs.cache-hit != 'true'
         env:
-          HF_TOKEN: \${{ secrets.HF_TOKEN }}
-          HF_HOME: \${{ runner.temp }}/step06-hf-cache
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_HOME: ${{ runner.temp }}/step06-hf-cache
           HF_HUB_DISABLE_PROGRESS_BARS: "1"
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$HF_HOME"
-          LOG="\${RUNNER_TEMP}/step06-model-download.log"
+          LOG="${RUNNER_TEMP}/step06-model-download.log"
           if ! python - <<'PY' >"$LOG" 2>&1
           import os
           from huggingface_hub import snapshot_download
@@ -70,13 +70,13 @@ jobs:
         uses: ./.github/actions/quiet-cache
         with:
           operation: save
-          path: \${{ runner.temp }}/step06-hf-cache
-          key: qwen3-asr-1.7b-forced-aligner-0.6b-\${{ runner.os }}-v1
+          path: ${{ runner.temp }}/step06-hf-cache
+          key: qwen3-asr-1.7b-forced-aligner-0.6b-${{ runner.os }}-v1
 
       - name: Configure Quiet Model Runtime
         shell: bash
         run: |
-          echo "HF_HOME=\${RUNNER_TEMP}/step06-hf-cache" >> "$GITHUB_ENV"
+          echo "HF_HOME=${RUNNER_TEMP}/step06-hf-cache" >> "$GITHUB_ENV"
           echo "HF_HUB_DISABLE_PROGRESS_BARS=1" >> "$GITHUB_ENV"
           echo "TOKENIZERS_PARALLELISM=false" >> "$GITHUB_ENV"
           echo "TRANSFORMERS_VERBOSITY=error" >> "$GITHUB_ENV"
