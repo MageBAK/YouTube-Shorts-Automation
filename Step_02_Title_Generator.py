@@ -1514,7 +1514,7 @@ def _ai_judge_response_schema() -> dict[str, Any]:
             "evaluations": {
                 "type": "array",
                 "minItems": 1,
-                "maxItems": 4,
+                "maxItems": 6,
                 "items": {
                     "type": "object",
                     "additionalProperties": False,
@@ -1580,18 +1580,37 @@ def _evaluate_judge_batch(
 
 
 def _run_ai_judge(rows, source, thumbnail_text, locked_title, content_context, history):
-    batch_size = 4
+    batch_size = 6
     judge_a_evals = []
     judge_a_meta = {}
 
+    def evaluate_with_fallback(batch):
+        nonlocal judge_a_meta
+        try:
+            result, judge_a_meta = _evaluate_judge_batch(
+                batch, source, thumbnail_text, locked_title, content_context,
+                history, "ai_judge", rows,
+            )
+            judge_a_evals.extend(result["evaluations"])
+        except JudgeExecutionError as exc:
+            message = str(exc).casefold()
+            split_markers = (
+                "returned no valid structured response",
+                "context length",
+                "maximum context",
+                "prompt too long",
+                "too many tokens",
+                "response_format",
+                "json_schema",
+            )
+            if len(batch) <= 1 or not any(marker in message for marker in split_markers):
+                raise
+            midpoint = len(batch) // 2
+            evaluate_with_fallback(batch[:midpoint])
+            evaluate_with_fallback(batch[midpoint:])
+
     for start in range(0, len(rows), batch_size):
-        batch = rows[start:start + batch_size]
-        res_a, judge_a_meta = _evaluate_judge_batch(
-            batch, source, thumbnail_text, locked_title, content_context,
-            history, "ai_judge", rows,
-        )
-        judge_a_evals.extend(res_a["evaluations"])
-        # The single-model pipeline uses one evaluation per candidate.
+        evaluate_with_fallback(rows[start:start + batch_size])
 
     judge_b_meta = judge_a_meta
     judge_a_by_id = {item["candidate_id"]: item for item in judge_a_evals}
