@@ -194,7 +194,7 @@ def is_soft_pause(word: str) -> bool:
 
 def is_weak_boundary_word(word: str) -> bool:
     """Return whether a word is an awkward function-word block ending."""
-    core = re.sub(r"^[^\\w']+|[^\\w']+$", "", word).lower()
+    core = word.strip(".,;:!?—–()[]{}\"'“”‘’").lower()
     return core in WEAK_END_WORDS
 
 
@@ -277,7 +277,7 @@ def build_scene_blocks(
     """Split one scene into readable subtitle blocks."""
     # Separate em/en dashes embedded between words so they can form readable
     # clause boundaries instead of becoming oversized compound tokens.
-    narration = re.sub(r"(?<=\\w)[—–](?=\\w)", " — ", scene["narration"])
+    narration = re.sub(r"(?<=\w)[—–](?=\w)", r"\g<0> ", scene["narration"])
     words = narration.split()
     blocks: list[dict[str, Any]] = []
     current_words: list[str] = []
