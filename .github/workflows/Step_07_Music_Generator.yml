@@ -95,6 +95,13 @@ jobs:
               raise SystemExit("Music duration does not match the manifest.")
           if not manifest["music"].get("scene_arrangement"):
               raise SystemExit("Scene-specific arrangement is missing.")
+          profile = manifest["music"].get("dynamic_profile", {})
+          if profile.get("profile_type") != "dynamic_story_derived":
+              raise SystemExit("Dynamic story-derived music profile is missing.")
+          if not profile.get("voice", {}).get("scene_directions"):
+              raise SystemExit("Step 05 voice directions were not included in the music profile.")
+          if not profile.get("mood_progression") or not profile.get("visual_profile"):
+              raise SystemExit("Script mood progression or Step 06 visual profile is missing.")
           print(f"Music output valid: {duration:.2f}s, {len(manifest['music']['scene_arrangement'])} scenes.")
           PY
 
