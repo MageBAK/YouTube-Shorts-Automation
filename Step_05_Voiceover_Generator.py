@@ -774,10 +774,36 @@ def gemma_phase(work):
         )
 
     prompt = "<__media__>\n" + prompt
+    review_schema = json.dumps(
+        {
+            "type": "object",
+            "properties": {
+                "intelligibility": {"type": "number", "minimum": 1, "maximum": 5},
+                "pronunciation": {"type": "number", "minimum": 1, "maximum": 5},
+                "naturalness": {"type": "number", "minimum": 1, "maximum": 5},
+                "pacing": {"type": "number", "minimum": 1, "maximum": 5},
+                "emotional_fit": {"type": "number", "minimum": 1, "maximum": 5},
+                "cutoff_and_artifacts": {"type": "number", "minimum": 1, "maximum": 5},
+                "overall_score": {"type": "number", "minimum": 1, "maximum": 5},
+                "critical_issues": {"type": "array", "items": {"type": "string"}},
+                "observations": {"type": "array", "items": {"type": "string"}},
+            },
+            "required": [
+                "intelligibility", "pronunciation", "naturalness", "pacing",
+                "emotional_fit", "cutoff_and_artifacts", "overall_score",
+                "critical_issues", "observations",
+            ],
+            "additionalProperties": False,
+        },
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
     command = [
-        binary, "-m", model_path, "--mmproj", mmproj_path, "--jinja", "--ctx-size", "4096",
+        binary, "-m", model_path, "--mmproj", mmproj_path, "--jinja",
+        "--reasoning", "off", "--reasoning-budget", "0",
+        "--json-schema", review_schema, "--ctx-size", "8192",
         "--threads", str(max(2, min(os.cpu_count() or 2, 8))), "-ngl", "0",
-        "--no-mmproj-offload", "--reasoning-budget", "0",
+        "--no-mmproj-offload",
         "--temp", "0.1", "--top-p", "0.8", "--top-k", "40",
         "-n", "2048", "--audio", str(wav_path), "--prompt", prompt,
     ]
@@ -789,6 +815,10 @@ def gemma_phase(work):
             f"STDOUT: {(result.stdout or '')[-1500:]}"
         )
     output = result.stdout or ""
+    for marker in ("<channel|>", "<|channel>final", "<|channel>"):
+        if marker in output:
+            output = output.rsplit(marker, 1)[-1]
+            break
     parsed = None
     decoder = json.JSONDecoder()
     for match in re.finditer(r"\{", output):
