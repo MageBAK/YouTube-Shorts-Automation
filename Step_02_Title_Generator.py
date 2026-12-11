@@ -2,17 +2,22 @@
 """Step 02: Shorts title pipeline using one Gemma-4-E4B-it model and one Candidate Evaluator evaluation."""
 from __future__ import annotations
 
+import atexit
 import json
 import os
 import re
+import subprocess
 import sys
 import threading
+import time
 import unicodedata
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 
 
@@ -30,6 +35,7 @@ _JSON_FENCE_OPEN_RE = re.compile(r"^\x60{3}(?:json)?\s*", re.IGNORECASE)
 _JSON_FENCE_CLOSE_RE = re.compile(r"\s*\x60{3}$")
 _TRAILING_COMMA_RE = re.compile(r",\s*([}\]])")
 _GITHUB_OUTPUT_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_THUMBNAIL_TEXT_SCHEMA = {"type": "string", "minLength": 1, "pattern": r"^([^\n]{1,14}|[^\n]{1,11}\n[^\n]{1,14}|[^\n]{12}\n[^\n]{1,13}|[^\n]{13}\n[^\n]{1,12}|[^\n]{14}\n[^\n]{1,11})$"}
 def current_run_dir(data_root):
     candidates = [
         path for path in data_root.iterdir()
@@ -44,11 +50,6 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import atexit
-import subprocess
-import time
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
 
 
 
@@ -1068,7 +1069,7 @@ def trend_data(source_payload: dict[str, Any]) -> dict[str, Any]:
         "region_code": str(outer.get("region_code") or source_data.get("region_code") or "US"),
         "window_hours": 60,
         "count_60h": len(rows),
-        "raw_titles": titles,
+        "titles": titles,
         "trend_evidence": evidence,
     }
 
@@ -1089,13 +1090,6 @@ def resolve_current_year(data: dict[str, Any] | None = None) -> int:
         if parsed is not None:
             return parsed.year
     return datetime.now(timezone.utc).year
-
-
-def safe_int(value: Any) -> int:
-    try:
-        return max(0, int(value or 0))
-    except (TypeError, ValueError):
-        return 0
 
 
 def source_mix(count: int) -> tuple[int, int, str]:
@@ -1225,12 +1219,7 @@ def thumbnail_gate(
 
 
 def _title_copy_generator_response_schema() -> dict[str, Any]:
-    # This pattern enforces both the 14-character line limit and 26-character total.
-    thumbnail_text_schema = {
-        "type": "string",
-        "minLength": 1,
-        "pattern": r"^([^\n]{1,14}|[^\n]{1,11}\n[^\n]{1,14}|[^\n]{12}\n[^\n]{1,13}|[^\n]{13}\n[^\n]{1,12}|[^\n]{14}\n[^\n]{1,11})$",
-    }
+    # Shared schema enforces the 14-character line limit and 26-character total.
     return {
         "type": "object",
         "additionalProperties": False,
@@ -1246,7 +1235,7 @@ def _title_copy_generator_response_schema() -> dict[str, Any]:
                     "required": ["title", "thumbnail_text"],
                     "properties": {
                         "title": {"type": "string", "minLength": 1},
-                        "thumbnail_text": thumbnail_text_schema,
+                        "thumbnail_text": dict(_THUMBNAIL_TEXT_SCHEMA),
                     },
                 },
             },
@@ -1409,11 +1398,7 @@ def _title_copy_refiner_response_schema() -> dict[str, Any]:
                     "properties": {
                         "candidate_id": {"type": "string"},
                         "title": {"type": "string", "minLength": 1},
-                        "thumbnail_text": {
-                            "type": "string",
-                            "minLength": 1,
-                            "pattern": r"^([^\n]{1,14}|[^\n]{1,11}\n[^\n]{1,14}|[^\n]{12}\n[^\n]{1,13}|[^\n]{13}\n[^\n]{1,12}|[^\n]{14}\n[^\n]{1,11})$",
-                        },
+                        "thumbnail_text": dict(_THUMBNAIL_TEXT_SCHEMA),
                     },
                 },
             },
@@ -1736,14 +1721,12 @@ def run_pipeline() -> dict[str, Any]:
         "run_id": run_id,
         "created_at": stamp(),
         "status": "running",
-        "source": {key: value for key, value in source.items() if key not in {"raw_titles", "titles", "trend_evidence"}},
+        "source": {key: value for key, value in source.items() if key not in {"titles", "trend_evidence"}},
         "attempts": [],
         "candidates": [],
         "final_selection": None,
     }
 
-    source["titles"] = source.get("raw_titles", [])
-    source.pop("raw_titles", None)
     count = len(source["titles"])
     trend_percent, pattern_percent, band = source_mix(count)
     source.update({
