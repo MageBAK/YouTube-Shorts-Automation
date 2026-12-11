@@ -1,0 +1,2341 @@
+{
+  "schema_version": 2,
+  "pipeline_version": "3.4",
+  "run_id": "55da7439-3151-46b1-a804-166f590b1d71",
+  "created_at": "2026-12-11T02:04:41+00:00",
+  "status": "generation_failed",
+  "model_execution": "single_model_gemma_4_e4b_it",
+  "source": {
+    "collected_at": null,
+    "category_id": "",
+    "category_name": "General",
+    "region_code": "US",
+    "window_hours": 24,
+    "count_24h": 0,
+    "count_24_to_48h": 0,
+    "tone_tag": "category-appropriate conversational",
+    "tone_tag_source": "category_fallback",
+    "noise_cleaner_selection": {
+      "cleaned_count": 0,
+      "retained_count": 0,
+      "target_maximum": 12,
+      "discarded_after_popularity_sort": 0
+    },
+    "titles": [],
+    "usable_count": 0,
+    "band": "category_only",
+    "trend_percent": 0,
+    "general_pattern_percent": 100,
+    "rejected_titles": [],
+    "archetypes": [
+      {
+        "archetype_id": "P1",
+        "pattern": "STOP Doing This! 🤯 Quick Life Hack You Need To Know",
+        "purpose": "Direct/Urgency. Immediately tells the viewer what the video is about (a fix or improvement) and uses high-energy language to demand attention.",
+        "template": "STOP Doing This! 🤯 Quick [Benefit/Topic] Hack You Need To Know"
+      },
+      {
+        "archetype_id": "P2",
+        "pattern": "The Secret To [Desired Outcome] That Nobody Tells You",
+        "purpose": "Curiosity/Exclusivity. Implies hidden knowledge or insider information, making the viewer feel they are about to gain an advantage.",
+        "template": "The Secret To [Desired Outcome] That Nobody Tells You"
+      },
+      {
+        "archetype_id": "P3",
+        "pattern": "Wait For It... This [Object/Action] Changes Everything",
+        "purpose": "Curiosity/Suspense. Focuses on the payoff or reveal, encouraging the viewer to watch the entire short to see the transformation or result.",
+        "template": "Wait For It... This [Object/Action] Changes Everything"
+      },
+      {
+        "archetype_id": "P4",
+        "pattern": "3 Things You Should Know About [Broad Topic] Right Now",
+        "purpose": "Direct/Listicle. Provides clear, digestible value upfront. The number makes the content feel structured and easy to consume quickly.",
+        "template": "3 Things You Should Know About [Broad Topic] Right Now"
+      },
+      {
+        "archetype_id": "P5",
+        "pattern": "Can You Believe This?! [Short, Intriguing Statement]",
+        "purpose": "Curiosity/Shock Value. Uses an exclamation to create immediate cognitive dissonance, forcing the viewer to click to resolve the surprise.",
+        "template": "Can You Believe This?! [Short, Intriguing Statement]"
+      }
+    ]
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "status": "evaluated",
+      "generated_count": 12,
+      "generator_errors": [],
+      "rule_rejections": [],
+      "candidate_rejections": [],
+      "selected_ids": [
+        "A1_DIRECT_2",
+        "A1_DIRECT_3",
+        "A1_DIRECT_4",
+        "A1_DIRECT_5",
+        "A1_CURIOSITY_8",
+        "A1_CURIOSITY_9",
+        "A1_CURIOSITY_10",
+        "A1_CURIOSITY_11"
+      ],
+      "locked_types": [],
+      "partial_lock": false
+    },
+    {
+      "attempt": 2,
+      "status": "evaluated",
+      "generated_count": 12,
+      "generator_errors": [],
+      "rule_rejections": [],
+      "candidate_rejections": [],
+      "selected_ids": [
+        "A2_DIRECT_14",
+        "A2_DIRECT_15",
+        "A2_DIRECT_16",
+        "A2_DIRECT_17",
+        "A2_CURIOSITY_19",
+        "A2_CURIOSITY_20",
+        "A2_CURIOSITY_21",
+        "A2_CURIOSITY_22"
+      ],
+      "locked_types": [],
+      "partial_lock": false
+    },
+    {
+      "attempt": 3,
+      "status": "evaluated",
+      "generated_count": 12,
+      "generator_errors": [],
+      "rule_rejections": [],
+      "candidate_rejections": [],
+      "selected_ids": [
+        "A3_DIRECT_26",
+        "A3_DIRECT_27",
+        "A3_DIRECT_28",
+        "A3_DIRECT_29",
+        "A3_CURIOSITY_32",
+        "A3_CURIOSITY_33",
+        "A3_CURIOSITY_35",
+        "A3_CURIOSITY_36"
+      ],
+      "locked_types": [],
+      "partial_lock": false
+    }
+  ],
+  "candidates": [
+    {
+      "candidate_id": "A1_DIRECT_1",
+      "attempt": 1,
+      "type": "direct",
+      "title": "STOP Wasting Time! 🤯 Quick Productivity Hack You Need To Know",
+      "order_idx": 0,
+      "visual_width": 66,
+      "length_score": 3
+    },
+    {
+      "candidate_id": "A1_DIRECT_2",
+      "attempt": 1,
+      "type": "direct",
+      "title": "Better Cooking Secrets Nobody Tells You",
+      "order_idx": 1,
+      "visual_width": 39,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pending",
+        "reason": "thumbnail_text_missing",
+        "cosine_similarity": null,
+        "jaccard_similarity": null
+      },
+      "evaluation": {
+        "candidate_id": "A1_DIRECT_2",
+        "scores": {
+          "content_alignment": 0,
+          "click_potential": 25,
+          "clarity": 15,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 0,
+          "length_score": 2,
+          "excluded_dimensions": [
+            "content_alignment",
+            "thumbnail_synergy"
+          ],
+          "available_max": 65,
+          "raw_total": 62,
+          "normalization": "single_judge_single_model",
+          "total": 95
+        },
+        "hard_gates": {
+          "content_alignment": "pending",
+          "thumbnail_non_overlap": "pending",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Pending context. Generic cooking hook.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": true,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 0,
+              "click_potential": 25,
+              "clarity": 15,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 0,
+              "length_score": 2,
+              "raw_total": 62,
+              "available_max": 65,
+              "excluded_dimensions": [
+                "content_alignment",
+                "thumbnail_synergy"
+              ],
+              "normalization": "available_dimensions_to_100",
+              "total": 95
+            },
+            "hard_gates": {
+              "content_alignment": "pending",
+              "thumbnail_non_overlap": "pending",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A1_DIRECT_3",
+      "attempt": 1,
+      "type": "direct",
+      "title": "Wait For It: This Kitchen Gadget Changes Everything",
+      "order_idx": 2,
+      "visual_width": 51,
+      "length_score": 5,
+      "thumbnail_gate": {
+        "status": "pending",
+        "reason": "thumbnail_text_missing",
+        "cosine_similarity": null,
+        "jaccard_similarity": null
+      },
+      "evaluation": {
+        "candidate_id": "A1_DIRECT_3",
+        "scores": {
+          "content_alignment": 0,
+          "click_potential": 25,
+          "clarity": 15,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 0,
+          "length_score": 5,
+          "excluded_dimensions": [
+            "content_alignment",
+            "thumbnail_synergy"
+          ],
+          "available_max": 65,
+          "raw_total": 65,
+          "normalization": "single_judge_single_model",
+          "total": 100
+        },
+        "hard_gates": {
+          "content_alignment": "pending",
+          "thumbnail_non_overlap": "pending",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Pending context. Strong curiosity hook.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": true,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 0,
+              "click_potential": 25,
+              "clarity": 15,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 0,
+              "length_score": 5,
+              "raw_total": 65,
+              "available_max": 65,
+              "excluded_dimensions": [
+                "content_alignment",
+                "thumbnail_synergy"
+              ],
+              "normalization": "available_dimensions_to_100",
+              "total": 100
+            },
+            "hard_gates": {
+              "content_alignment": "pending",
+              "thumbnail_non_overlap": "pending",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": true
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A1_DIRECT_4",
+      "attempt": 1,
+      "type": "direct",
+      "title": "3 Smart Home Tech Tips for 2026",
+      "order_idx": 3,
+      "visual_width": 31,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pending",
+        "reason": "thumbnail_text_missing",
+        "cosine_similarity": null,
+        "jaccard_similarity": null
+      },
+      "evaluation": {
+        "candidate_id": "A1_DIRECT_4",
+        "scores": {
+          "content_alignment": 0,
+          "click_potential": 25,
+          "clarity": 15,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 0,
+          "length_score": 2,
+          "excluded_dimensions": [
+            "content_alignment",
+            "thumbnail_synergy"
+          ],
+          "available_max": 65,
+          "raw_total": 62,
+          "normalization": "single_judge_single_model",
+          "total": 95
+        },
+        "hard_gates": {
+          "content_alignment": "pending",
+          "thumbnail_non_overlap": "pending",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Pending context. Specific tech focus.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": true,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 0,
+              "click_potential": 25,
+              "clarity": 15,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 0,
+              "length_score": 2,
+              "raw_total": 62,
+              "available_max": 65,
+              "excluded_dimensions": [
+                "content_alignment",
+                "thumbnail_synergy"
+              ],
+              "normalization": "available_dimensions_to_100",
+              "total": 95
+            },
+            "hard_gates": {
+              "content_alignment": "pending",
+              "thumbnail_non_overlap": "pending",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A1_DIRECT_5",
+      "attempt": 1,
+      "type": "direct",
+      "title": "Amazing DIY Home Repair Trick You Need",
+      "order_idx": 4,
+      "visual_width": 41,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pending",
+        "reason": "thumbnail_text_missing",
+        "cosine_similarity": null,
+        "jaccard_similarity": null
+      },
+      "evaluation": {
+        "candidate_id": "A1_DIRECT_5",
+        "scores": {
+          "content_alignment": 0,
+          "click_potential": 25,
+          "clarity": 15,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 0,
+          "length_score": 2,
+          "excluded_dimensions": [
+            "content_alignment",
+            "thumbnail_synergy"
+          ],
+          "available_max": 65,
+          "raw_total": 62,
+          "normalization": "single_judge_single_model",
+          "total": 95
+        },
+        "hard_gates": {
+          "content_alignment": "pending",
+          "thumbnail_non_overlap": "pending",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Pending context. Practical DIY appeal.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": true,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 0,
+              "click_potential": 25,
+              "clarity": 15,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 0,
+              "length_score": 2,
+              "raw_total": 62,
+              "available_max": 65,
+              "excluded_dimensions": [
+                "content_alignment",
+                "thumbnail_synergy"
+              ],
+              "normalization": "available_dimensions_to_100",
+              "total": 95
+            },
+            "hard_gates": {
+              "content_alignment": "pending",
+              "thumbnail_non_overlap": "pending",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A1_DIRECT_6",
+      "attempt": 1,
+      "type": "direct",
+      "title": "STOP Using This! 🤯 Essential Phone Battery Hack You Need To Know",
+      "order_idx": 5,
+      "visual_width": 69,
+      "length_score": 1
+    },
+    {
+      "candidate_id": "A1_CURIOSITY_7",
+      "attempt": 1,
+      "type": "curiosity",
+      "title": "STOP Overthinking Decisions! 🤯 Simple Clarity Hack You Need",
+      "order_idx": 6,
+      "visual_width": 64,
+      "length_score": 3
+    },
+    {
+      "candidate_id": "A1_CURIOSITY_8",
+      "attempt": 1,
+      "type": "curiosity",
+      "title": "The Secret to Mastering Any Skill",
+      "order_idx": 7,
+      "visual_width": 33,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pending",
+        "reason": "thumbnail_text_missing",
+        "cosine_similarity": null,
+        "jaccard_similarity": null
+      },
+      "evaluation": {
+        "candidate_id": "A1_CURIOSITY_8",
+        "scores": {
+          "content_alignment": 0,
+          "click_potential": 20,
+          "clarity": 12,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 0,
+          "length_score": 2,
+          "excluded_dimensions": [
+            "content_alignment",
+            "thumbnail_synergy"
+          ],
+          "available_max": 65,
+          "raw_total": 54,
+          "normalization": "single_judge_single_model",
+          "total": 83
+        },
+        "hard_gates": {
+          "content_alignment": "pending",
+          "thumbnail_non_overlap": "pending",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Pending context. Generic promise of skill mastery.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": false,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 0,
+              "click_potential": 20,
+              "clarity": 12,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 0,
+              "length_score": 2,
+              "raw_total": 54,
+              "available_max": 65,
+              "excluded_dimensions": [
+                "content_alignment",
+                "thumbnail_synergy"
+              ],
+              "normalization": "available_dimensions_to_100",
+              "total": 83
+            },
+            "hard_gates": {
+              "content_alignment": "pending",
+              "thumbnail_non_overlap": "pending",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A1_CURIOSITY_9",
+      "attempt": 1,
+      "type": "curiosity",
+      "title": "Wait For It: This Small Change Alters Everything",
+      "order_idx": 8,
+      "visual_width": 48,
+      "length_score": 5,
+      "thumbnail_gate": {
+        "status": "pending",
+        "reason": "thumbnail_text_missing",
+        "cosine_similarity": null,
+        "jaccard_similarity": null
+      },
+      "evaluation": {
+        "candidate_id": "A1_CURIOSITY_9",
+        "scores": {
+          "content_alignment": 0,
+          "click_potential": 25,
+          "clarity": 15,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 0,
+          "length_score": 5,
+          "excluded_dimensions": [
+            "content_alignment",
+            "thumbnail_synergy"
+          ],
+          "available_max": 65,
+          "raw_total": 65,
+          "normalization": "single_judge_single_model",
+          "total": 100
+        },
+        "hard_gates": {
+          "content_alignment": "pending",
+          "thumbnail_non_overlap": "pending",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Pending context. High curiosity hook.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": true,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 0,
+              "click_potential": 25,
+              "clarity": 15,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 0,
+              "length_score": 5,
+              "raw_total": 65,
+              "available_max": 65,
+              "excluded_dimensions": [
+                "content_alignment",
+                "thumbnail_synergy"
+              ],
+              "normalization": "available_dimensions_to_100",
+              "total": 100
+            },
+            "hard_gates": {
+              "content_alignment": "pending",
+              "thumbnail_non_overlap": "pending",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A1_CURIOSITY_10",
+      "attempt": 1,
+      "type": "curiosity",
+      "title": "3 Digital Wellness Tips for Today",
+      "order_idx": 9,
+      "visual_width": 33,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pending",
+        "reason": "thumbnail_text_missing",
+        "cosine_similarity": null,
+        "jaccard_similarity": null
+      },
+      "evaluation": {
+        "candidate_id": "A1_CURIOSITY_10",
+        "scores": {
+          "content_alignment": 0,
+          "click_potential": 20,
+          "clarity": 15,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 0,
+          "length_score": 2,
+          "excluded_dimensions": [
+            "content_alignment",
+            "thumbnail_synergy"
+          ],
+          "available_max": 65,
+          "raw_total": 57,
+          "normalization": "single_judge_single_model",
+          "total": 88
+        },
+        "hard_gates": {
+          "content_alignment": "pending",
+          "thumbnail_non_overlap": "pending",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Clear topic, good for wellness niche.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": true,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 0,
+              "click_potential": 20,
+              "clarity": 15,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 0,
+              "length_score": 2,
+              "raw_total": 57,
+              "available_max": 65,
+              "excluded_dimensions": [
+                "content_alignment",
+                "thumbnail_synergy"
+              ],
+              "normalization": "available_dimensions_to_100",
+              "total": 88
+            },
+            "hard_gates": {
+              "content_alignment": "pending",
+              "thumbnail_non_overlap": "pending",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A1_CURIOSITY_11",
+      "attempt": 1,
+      "type": "curiosity",
+      "title": "Ancient Methods That Still Work Today",
+      "order_idx": 10,
+      "visual_width": 37,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pending",
+        "reason": "thumbnail_text_missing",
+        "cosine_similarity": null,
+        "jaccard_similarity": null
+      },
+      "evaluation": {
+        "candidate_id": "A1_CURIOSITY_11",
+        "scores": {
+          "content_alignment": 0,
+          "click_potential": 15,
+          "clarity": 12,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 0,
+          "length_score": 2,
+          "excluded_dimensions": [
+            "content_alignment",
+            "thumbnail_synergy"
+          ],
+          "available_max": 65,
+          "raw_total": 49,
+          "normalization": "single_judge_single_model",
+          "total": 75
+        },
+        "hard_gates": {
+          "content_alignment": "pending",
+          "thumbnail_non_overlap": "pending",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Niche topic, less broad appeal than others.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": false,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 0,
+              "click_potential": 15,
+              "clarity": 12,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 0,
+              "length_score": 2,
+              "raw_total": 49,
+              "available_max": 65,
+              "excluded_dimensions": [
+                "content_alignment",
+                "thumbnail_synergy"
+              ],
+              "normalization": "available_dimensions_to_100",
+              "total": 75
+            },
+            "hard_gates": {
+              "content_alignment": "pending",
+              "thumbnail_non_overlap": "pending",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A1_CURIOSITY_12",
+      "attempt": 1,
+      "type": "curiosity",
+      "title": "The Real Secret To Effortless Productivity Revealed",
+      "order_idx": 11,
+      "visual_width": 51,
+      "length_score": 5
+    },
+    {
+      "candidate_id": "A2_DIRECT_13",
+      "attempt": 2,
+      "type": "direct",
+      "title": "STOP Wasting Money! 🤯 Quick Budgeting Hack You Need To Know",
+      "order_idx": 12,
+      "visual_width": 64,
+      "length_score": 3
+    },
+    {
+      "candidate_id": "A2_DIRECT_14",
+      "attempt": 2,
+      "type": "direct",
+      "title": "Secret to Perfect Coffee Nobody Tells You",
+      "order_idx": 13,
+      "visual_width": 41,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pending",
+        "reason": "thumbnail_text_missing",
+        "cosine_similarity": null,
+        "jaccard_similarity": null
+      },
+      "evaluation": {
+        "candidate_id": "A2_DIRECT_14",
+        "scores": {
+          "content_alignment": 0,
+          "click_potential": 25,
+          "clarity": 15,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 0,
+          "length_score": 2,
+          "excluded_dimensions": [
+            "content_alignment",
+            "thumbnail_synergy"
+          ],
+          "available_max": 65,
+          "raw_total": 62,
+          "normalization": "single_judge_single_model",
+          "total": 95
+        },
+        "hard_gates": {
+          "content_alignment": "pending",
+          "thumbnail_non_overlap": "pending",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Pending context. Generic hook, but overlaps with focus on secrets.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": true,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 0,
+              "click_potential": 25,
+              "clarity": 15,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 0,
+              "length_score": 2,
+              "raw_total": 62,
+              "available_max": 65,
+              "excluded_dimensions": [
+                "content_alignment",
+                "thumbnail_synergy"
+              ],
+              "normalization": "available_dimensions_to_100",
+              "total": 95
+            },
+            "hard_gates": {
+              "content_alignment": "pending",
+              "thumbnail_non_overlap": "pending",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": true
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A2_DIRECT_15",
+      "attempt": 2,
+      "type": "direct",
+      "title": "Wait For It: Kitchen Gadget Changes Everything",
+      "order_idx": 14,
+      "visual_width": 46,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pending",
+        "reason": "thumbnail_text_missing",
+        "cosine_similarity": null,
+        "jaccard_similarity": null
+      },
+      "evaluation": {
+        "candidate_id": "A2_DIRECT_15",
+        "scores": {
+          "content_alignment": 0,
+          "click_potential": 25,
+          "clarity": 15,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 0,
+          "length_score": 2,
+          "excluded_dimensions": [
+            "content_alignment",
+            "thumbnail_synergy"
+          ],
+          "available_max": 65,
+          "raw_total": 62,
+          "normalization": "single_judge_single_model",
+          "total": 95
+        },
+        "hard_gates": {
+          "content_alignment": "pending",
+          "thumbnail_non_overlap": "pending",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Pending context. Strong curiosity hook, but specific to gadgets.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": true,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 0,
+              "click_potential": 25,
+              "clarity": 15,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 0,
+              "length_score": 2,
+              "raw_total": 62,
+              "available_max": 65,
+              "excluded_dimensions": [
+                "content_alignment",
+                "thumbnail_synergy"
+              ],
+              "normalization": "available_dimensions_to_100",
+              "total": 95
+            },
+            "hard_gates": {
+              "content_alignment": "pending",
+              "thumbnail_non_overlap": "pending",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A2_DIRECT_16",
+      "attempt": 2,
+      "type": "direct",
+      "title": "3 Personal Finance Tips You Need to Know",
+      "order_idx": 15,
+      "visual_width": 40,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pending",
+        "reason": "thumbnail_text_missing",
+        "cosine_similarity": null,
+        "jaccard_similarity": null
+      },
+      "evaluation": {
+        "candidate_id": "A2_DIRECT_16",
+        "scores": {
+          "content_alignment": 0,
+          "click_potential": 25,
+          "clarity": 15,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 0,
+          "length_score": 2,
+          "excluded_dimensions": [
+            "content_alignment",
+            "thumbnail_synergy"
+          ],
+          "available_max": 65,
+          "raw_total": 62,
+          "normalization": "single_judge_single_model",
+          "total": 95
+        },
+        "hard_gates": {
+          "content_alignment": "pending",
+          "thumbnail_non_overlap": "pending",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Pending context. Clear value proposition, but lacks strong hook.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": true,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 0,
+              "click_potential": 25,
+              "clarity": 15,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 0,
+              "length_score": 2,
+              "raw_total": 62,
+              "available_max": 65,
+              "excluded_dimensions": [
+                "content_alignment",
+                "thumbnail_synergy"
+              ],
+              "normalization": "available_dimensions_to_100",
+              "total": 95
+            },
+            "hard_gates": {
+              "content_alignment": "pending",
+              "thumbnail_non_overlap": "pending",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A2_DIRECT_17",
+      "attempt": 2,
+      "type": "direct",
+      "title": "Amazing Productivity Trick Revealed",
+      "order_idx": 16,
+      "visual_width": 35,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pending",
+        "reason": "thumbnail_text_missing",
+        "cosine_similarity": null,
+        "jaccard_similarity": null
+      },
+      "evaluation": {
+        "candidate_id": "A2_DIRECT_17",
+        "scores": {
+          "content_alignment": 0,
+          "click_potential": 25,
+          "clarity": 15,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 0,
+          "length_score": 2,
+          "excluded_dimensions": [
+            "content_alignment",
+            "thumbnail_synergy"
+          ],
+          "available_max": 65,
+          "raw_total": 62,
+          "normalization": "single_judge_single_model",
+          "total": 95
+        },
+        "hard_gates": {
+          "content_alignment": "pending",
+          "thumbnail_non_overlap": "pending",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Pending context. Strong promise, but 'trick' is vague.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": true,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 0,
+              "click_potential": 25,
+              "clarity": 15,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 0,
+              "length_score": 2,
+              "raw_total": 62,
+              "available_max": 65,
+              "excluded_dimensions": [
+                "content_alignment",
+                "thumbnail_synergy"
+              ],
+              "normalization": "available_dimensions_to_100",
+              "total": 95
+            },
+            "hard_gates": {
+              "content_alignment": "pending",
+              "thumbnail_non_overlap": "pending",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A2_DIRECT_18",
+      "attempt": 2,
+      "type": "direct",
+      "title": "STOP Cleaning Wrong! 🤯 Quick Home Organization Hack You Need To Know",
+      "order_idx": 17,
+      "visual_width": 73,
+      "length_score": 1
+    },
+    {
+      "candidate_id": "A2_CURIOSITY_19",
+      "attempt": 2,
+      "type": "curiosity",
+      "title": "Secret to Better Focus Nobody Tells You",
+      "order_idx": 18,
+      "visual_width": 39,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pending",
+        "reason": "thumbnail_text_missing",
+        "cosine_similarity": null,
+        "jaccard_similarity": null
+      },
+      "evaluation": {
+        "candidate_id": "A2_CURIOSITY_19",
+        "scores": {
+          "content_alignment": 0,
+          "click_potential": 20,
+          "clarity": 12,
+          "novelty": 10,
+          "retention_potential": 8,
+          "thumbnail_synergy": 0,
+          "length_score": 2,
+          "excluded_dimensions": [
+            "content_alignment",
+            "thumbnail_synergy"
+          ],
+          "available_max": 65,
+          "raw_total": 52,
+          "normalization": "single_judge_single_model",
+          "total": 80
+        },
+        "hard_gates": {
+          "content_alignment": "pending",
+          "thumbnail_non_overlap": "pending",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": true,
+        "duplicate_of": "A2_CURIOSITY_22",
+        "redundancy_reason": "Both promise secrets for self-improvement/better living. | Both promise secrets for self-improvement/better living.",
+        "feedback": "Single Judge: Pending context. Similar to A2_CURIOSITY_22.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": false,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 0,
+              "click_potential": 20,
+              "clarity": 12,
+              "novelty": 10,
+              "retention_potential": 8,
+              "thumbnail_synergy": 0,
+              "length_score": 2,
+              "raw_total": 52,
+              "available_max": 65,
+              "excluded_dimensions": [
+                "content_alignment",
+                "thumbnail_synergy"
+              ],
+              "normalization": "available_dimensions_to_100",
+              "total": 80
+            },
+            "hard_gates": {
+              "content_alignment": "pending",
+              "thumbnail_non_overlap": "pending",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": true
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A2_CURIOSITY_20",
+      "attempt": 2,
+      "type": "curiosity",
+      "title": "Wait For It: Simple Habit Changes Everything",
+      "order_idx": 19,
+      "visual_width": 44,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pending",
+        "reason": "thumbnail_text_missing",
+        "cosine_similarity": null,
+        "jaccard_similarity": null
+      },
+      "evaluation": {
+        "candidate_id": "A2_CURIOSITY_20",
+        "scores": {
+          "content_alignment": 0,
+          "click_potential": 22,
+          "clarity": 14,
+          "novelty": 10,
+          "retention_potential": 9,
+          "thumbnail_synergy": 0,
+          "length_score": 2,
+          "excluded_dimensions": [
+            "content_alignment",
+            "thumbnail_synergy"
+          ],
+          "available_max": 65,
+          "raw_total": 57,
+          "normalization": "single_judge_single_model",
+          "total": 88
+        },
+        "hard_gates": {
+          "content_alignment": "pending",
+          "thumbnail_non_overlap": "pending",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": true,
+        "duplicate_of": "A2_CURIOSITY_22",
+        "redundancy_reason": "Both focus on simple changes leading to big results. | Both focus on simple changes leading to big results.",
+        "feedback": "Single Judge: Pending context. Similar to A2_CURIOSITY_22.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": false,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 0,
+              "click_potential": 22,
+              "clarity": 14,
+              "novelty": 10,
+              "retention_potential": 9,
+              "thumbnail_synergy": 0,
+              "length_score": 2,
+              "raw_total": 57,
+              "available_max": 65,
+              "excluded_dimensions": [
+                "content_alignment",
+                "thumbnail_synergy"
+              ],
+              "normalization": "available_dimensions_to_100",
+              "total": 88
+            },
+            "hard_gates": {
+              "content_alignment": "pending",
+              "thumbnail_non_overlap": "pending",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": true
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A2_CURIOSITY_21",
+      "attempt": 2,
+      "type": "curiosity",
+      "title": "3 Ways Your Daily Routine Impacts Life",
+      "order_idx": 20,
+      "visual_width": 38,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pending",
+        "reason": "thumbnail_text_missing",
+        "cosine_similarity": null,
+        "jaccard_similarity": null
+      },
+      "evaluation": {
+        "candidate_id": "A2_CURIOSITY_21",
+        "scores": {
+          "content_alignment": 0,
+          "click_potential": 18,
+          "clarity": 15,
+          "novelty": 8,
+          "retention_potential": 7,
+          "thumbnail_synergy": 0,
+          "length_score": 2,
+          "excluded_dimensions": [
+            "content_alignment",
+            "thumbnail_synergy"
+          ],
+          "available_max": 65,
+          "raw_total": 50,
+          "normalization": "single_judge_single_model",
+          "total": 77
+        },
+        "hard_gates": {
+          "content_alignment": "pending",
+          "thumbnail_non_overlap": "pending",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Pending context. Focuses on routine impact.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": false,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 0,
+              "click_potential": 18,
+              "clarity": 15,
+              "novelty": 8,
+              "retention_potential": 7,
+              "thumbnail_synergy": 0,
+              "length_score": 2,
+              "raw_total": 50,
+              "available_max": 65,
+              "excluded_dimensions": [
+                "content_alignment",
+                "thumbnail_synergy"
+              ],
+              "normalization": "available_dimensions_to_100",
+              "total": 77
+            },
+            "hard_gates": {
+              "content_alignment": "pending",
+              "thumbnail_non_overlap": "pending",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A2_CURIOSITY_22",
+      "attempt": 2,
+      "type": "curiosity",
+      "title": "Don't Ignore This Small Change For Better Living",
+      "order_idx": 21,
+      "visual_width": 48,
+      "length_score": 5,
+      "thumbnail_gate": {
+        "status": "pending",
+        "reason": "thumbnail_text_missing",
+        "cosine_similarity": null,
+        "jaccard_similarity": null
+      },
+      "evaluation": {
+        "candidate_id": "A2_CURIOSITY_22",
+        "scores": {
+          "content_alignment": 0,
+          "click_potential": 25,
+          "clarity": 14,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 0,
+          "length_score": 5,
+          "excluded_dimensions": [
+            "content_alignment",
+            "thumbnail_synergy"
+          ],
+          "available_max": 65,
+          "raw_total": 64,
+          "normalization": "single_judge_single_model",
+          "total": 98
+        },
+        "hard_gates": {
+          "content_alignment": "pending",
+          "thumbnail_non_overlap": "pending",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Strong curiosity hook. High potential.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": true,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 0,
+              "click_potential": 25,
+              "clarity": 14,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 0,
+              "length_score": 5,
+              "raw_total": 64,
+              "available_max": 65,
+              "excluded_dimensions": [
+                "content_alignment",
+                "thumbnail_synergy"
+              ],
+              "normalization": "available_dimensions_to_100",
+              "total": 98
+            },
+            "hard_gates": {
+              "content_alignment": "pending",
+              "thumbnail_non_overlap": "pending",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A2_CURIOSITY_23",
+      "attempt": 2,
+      "type": "curiosity",
+      "title": "Can You Believe This?! Modern Life's Hidden Weakness",
+      "order_idx": 22,
+      "visual_width": 52,
+      "length_score": 5
+    },
+    {
+      "candidate_id": "A2_CURIOSITY_24",
+      "attempt": 2,
+      "type": "curiosity",
+      "title": "The Secret To Unlocking Peak Potential That Nobody Knows",
+      "order_idx": 23,
+      "visual_width": 56,
+      "length_score": 5
+    },
+    {
+      "candidate_id": "A3_DIRECT_25",
+      "attempt": 3,
+      "type": "direct",
+      "title": "STOP Wasting Time! 🤯 Quick Organization Hack You Need To Know",
+      "order_idx": 24,
+      "visual_width": 66,
+      "length_score": 3
+    },
+    {
+      "candidate_id": "A3_DIRECT_26",
+      "attempt": 3,
+      "type": "direct",
+      "title": "Secret to Better Sleep Nobody Tells You",
+      "order_idx": 25,
+      "visual_width": 39,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pending",
+        "reason": "thumbnail_text_missing",
+        "cosine_similarity": null,
+        "jaccard_similarity": null
+      },
+      "evaluation": {
+        "candidate_id": "A3_DIRECT_26",
+        "scores": {
+          "content_alignment": 0,
+          "click_potential": 25,
+          "clarity": 15,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 0,
+          "length_score": 2,
+          "excluded_dimensions": [
+            "content_alignment",
+            "thumbnail_synergy"
+          ],
+          "available_max": 65,
+          "raw_total": 62,
+          "normalization": "single_judge_single_model",
+          "total": 95
+        },
+        "hard_gates": {
+          "content_alignment": "pending",
+          "thumbnail_non_overlap": "pending",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Pending context. High curiosity hook, but needs script validation.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": true,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 0,
+              "click_potential": 25,
+              "clarity": 15,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 0,
+              "length_score": 2,
+              "raw_total": 62,
+              "available_max": 65,
+              "excluded_dimensions": [
+                "content_alignment",
+                "thumbnail_synergy"
+              ],
+              "normalization": "available_dimensions_to_100",
+              "total": 95
+            },
+            "hard_gates": {
+              "content_alignment": "pending",
+              "thumbnail_non_overlap": "pending",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": true
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A3_DIRECT_27",
+      "attempt": 3,
+      "type": "direct",
+      "title": "Wait For It: Simple Routine Changes Everything",
+      "order_idx": 26,
+      "visual_width": 46,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pending",
+        "reason": "thumbnail_text_missing",
+        "cosine_similarity": null,
+        "jaccard_similarity": null
+      },
+      "evaluation": {
+        "candidate_id": "A3_DIRECT_27",
+        "scores": {
+          "content_alignment": 0,
+          "click_potential": 25,
+          "clarity": 15,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 0,
+          "length_score": 2,
+          "excluded_dimensions": [
+            "content_alignment",
+            "thumbnail_synergy"
+          ],
+          "available_max": 65,
+          "raw_total": 62,
+          "normalization": "single_judge_single_model",
+          "total": 95
+        },
+        "hard_gates": {
+          "content_alignment": "pending",
+          "thumbnail_non_overlap": "pending",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Pending context. Strong hook, but context is required for full score.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": true,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 0,
+              "click_potential": 25,
+              "clarity": 15,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 0,
+              "length_score": 2,
+              "raw_total": 62,
+              "available_max": 65,
+              "excluded_dimensions": [
+                "content_alignment",
+                "thumbnail_synergy"
+              ],
+              "normalization": "available_dimensions_to_100",
+              "total": 95
+            },
+            "hard_gates": {
+              "content_alignment": "pending",
+              "thumbnail_non_overlap": "pending",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": true
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A3_DIRECT_28",
+      "attempt": 3,
+      "type": "direct",
+      "title": "3 Things to Know About Digital Wellness Now",
+      "order_idx": 27,
+      "visual_width": 43,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pending",
+        "reason": "thumbnail_text_missing",
+        "cosine_similarity": null,
+        "jaccard_similarity": null
+      },
+      "evaluation": {
+        "candidate_id": "A3_DIRECT_28",
+        "scores": {
+          "content_alignment": 0,
+          "click_potential": 25,
+          "clarity": 15,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 0,
+          "length_score": 2,
+          "excluded_dimensions": [
+            "content_alignment",
+            "thumbnail_synergy"
+          ],
+          "available_max": 65,
+          "raw_total": 62,
+          "normalization": "single_judge_single_model",
+          "total": 95
+        },
+        "hard_gates": {
+          "content_alignment": "pending",
+          "thumbnail_non_overlap": "pending",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Clear topic, but lacks strong curiosity or urgency for high click potential.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": true,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 0,
+              "click_potential": 25,
+              "clarity": 15,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 0,
+              "length_score": 2,
+              "raw_total": 62,
+              "available_max": 65,
+              "excluded_dimensions": [
+                "content_alignment",
+                "thumbnail_synergy"
+              ],
+              "normalization": "available_dimensions_to_100",
+              "total": 95
+            },
+            "hard_gates": {
+              "content_alignment": "pending",
+              "thumbnail_non_overlap": "pending",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A3_DIRECT_29",
+      "attempt": 3,
+      "type": "direct",
+      "title": "Smart Tech Simplifies Daily Tasks, See How",
+      "order_idx": 28,
+      "visual_width": 42,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pending",
+        "reason": "thumbnail_text_missing",
+        "cosine_similarity": null,
+        "jaccard_similarity": null
+      },
+      "evaluation": {
+        "candidate_id": "A3_DIRECT_29",
+        "scores": {
+          "content_alignment": 0,
+          "click_potential": 25,
+          "clarity": 15,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 0,
+          "length_score": 2,
+          "excluded_dimensions": [
+            "content_alignment",
+            "thumbnail_synergy"
+          ],
+          "available_max": 65,
+          "raw_total": 62,
+          "normalization": "single_judge_single_model",
+          "total": 95
+        },
+        "hard_gates": {
+          "content_alignment": "pending",
+          "thumbnail_non_overlap": "pending",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Direct and informative, but less engaging than curiosity-driven titles.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": true,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 0,
+              "click_potential": 25,
+              "clarity": 15,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 0,
+              "length_score": 2,
+              "raw_total": 62,
+              "available_max": 65,
+              "excluded_dimensions": [
+                "content_alignment",
+                "thumbnail_synergy"
+              ],
+              "normalization": "available_dimensions_to_100",
+              "total": 95
+            },
+            "hard_gates": {
+              "content_alignment": "pending",
+              "thumbnail_non_overlap": "pending",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A3_DIRECT_30",
+      "attempt": 3,
+      "type": "direct",
+      "title": "STOP Scrolling! 🤯 Quick Focus Hack For Deep Work",
+      "order_idx": 29,
+      "visual_width": 53,
+      "length_score": 5
+    },
+    {
+      "candidate_id": "A3_CURIOSITY_31",
+      "attempt": 3,
+      "type": "curiosity",
+      "title": "STOP Wasting Time! 🤯 Quick Habit Change For Real Progress",
+      "order_idx": 30,
+      "visual_width": 62,
+      "length_score": 3
+    },
+    {
+      "candidate_id": "A3_CURIOSITY_32",
+      "attempt": 3,
+      "type": "curiosity",
+      "title": "Secret to Effortless Energy Nobody Tells You",
+      "order_idx": 31,
+      "visual_width": 44,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pending",
+        "reason": "thumbnail_text_missing",
+        "cosine_similarity": null,
+        "jaccard_similarity": null
+      },
+      "evaluation": {
+        "candidate_id": "A3_CURIOSITY_32",
+        "scores": {
+          "content_alignment": 0,
+          "click_potential": 0,
+          "clarity": 0,
+          "novelty": 0,
+          "retention_potential": 0,
+          "thumbnail_synergy": 0,
+          "length_score": 2,
+          "excluded_dimensions": [
+            "content_alignment",
+            "thumbnail_synergy"
+          ],
+          "available_max": 65,
+          "raw_total": 2,
+          "normalization": "single_judge_single_model",
+          "total": 3
+        },
+        "hard_gates": {
+          "content_alignment": "pending",
+          "thumbnail_non_overlap": "pending",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Pending context. Duplicate of A3_CURIOSITY_32.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": false,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 0,
+              "click_potential": 0,
+              "clarity": 0,
+              "novelty": 0,
+              "retention_potential": 0,
+              "thumbnail_synergy": 0,
+              "length_score": 2,
+              "raw_total": 2,
+              "available_max": 65,
+              "excluded_dimensions": [
+                "content_alignment",
+                "thumbnail_synergy"
+              ],
+              "normalization": "available_dimensions_to_100",
+              "total": 3
+            },
+            "hard_gates": {
+              "content_alignment": "pending",
+              "thumbnail_non_overlap": "pending",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A3_CURIOSITY_33",
+      "attempt": 3,
+      "type": "curiosity",
+      "title": "Wait For It: Simple Tool Changes Everything",
+      "order_idx": 32,
+      "visual_width": 43,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pending",
+        "reason": "thumbnail_text_missing",
+        "cosine_similarity": null,
+        "jaccard_similarity": null
+      },
+      "evaluation": {
+        "candidate_id": "A3_CURIOSITY_33",
+        "scores": {
+          "content_alignment": 0,
+          "click_potential": 0,
+          "clarity": 0,
+          "novelty": 0,
+          "retention_potential": 0,
+          "thumbnail_synergy": 0,
+          "length_score": 2,
+          "excluded_dimensions": [
+            "content_alignment",
+            "thumbnail_synergy"
+          ],
+          "available_max": 65,
+          "raw_total": 2,
+          "normalization": "single_judge_single_model",
+          "total": 3
+        },
+        "hard_gates": {
+          "content_alignment": "pending",
+          "thumbnail_non_overlap": "pending",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Pending context. Focuses on a tool.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": false,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 0,
+              "click_potential": 0,
+              "clarity": 0,
+              "novelty": 0,
+              "retention_potential": 0,
+              "thumbnail_synergy": 0,
+              "length_score": 2,
+              "raw_total": 2,
+              "available_max": 65,
+              "excluded_dimensions": [
+                "content_alignment",
+                "thumbnail_synergy"
+              ],
+              "normalization": "available_dimensions_to_100",
+              "total": 3
+            },
+            "hard_gates": {
+              "content_alignment": "pending",
+              "thumbnail_non_overlap": "pending",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A3_CURIOSITY_34",
+      "attempt": 3,
+      "type": "curiosity",
+      "title": "3 Things Changing How We Live Right Now",
+      "order_idx": 33,
+      "visual_width": 39,
+      "length_score": 2
+    },
+    {
+      "candidate_id": "A3_CURIOSITY_35",
+      "attempt": 3,
+      "type": "curiosity",
+      "title": "Modern Life's Hidden Trap: Are You Falling For It?",
+      "order_idx": 34,
+      "visual_width": 50,
+      "length_score": 5,
+      "thumbnail_gate": {
+        "status": "pending",
+        "reason": "thumbnail_text_missing",
+        "cosine_similarity": null,
+        "jaccard_similarity": null
+      },
+      "evaluation": {
+        "candidate_id": "A3_CURIOSITY_35",
+        "scores": {
+          "content_alignment": 0,
+          "click_potential": 0,
+          "clarity": 0,
+          "novelty": 0,
+          "retention_potential": 0,
+          "thumbnail_synergy": 0,
+          "length_score": 5,
+          "excluded_dimensions": [
+            "content_alignment",
+            "thumbnail_synergy"
+          ],
+          "available_max": 65,
+          "raw_total": 5,
+          "normalization": "single_judge_single_model",
+          "total": 8
+        },
+        "hard_gates": {
+          "content_alignment": "pending",
+          "thumbnail_non_overlap": "pending",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Pending context. Strong curiosity hook.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": false,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 0,
+              "click_potential": 0,
+              "clarity": 0,
+              "novelty": 0,
+              "retention_potential": 0,
+              "thumbnail_synergy": 0,
+              "length_score": 5,
+              "raw_total": 5,
+              "available_max": 65,
+              "excluded_dimensions": [
+                "content_alignment",
+                "thumbnail_synergy"
+              ],
+              "normalization": "available_dimensions_to_100",
+              "total": 8
+            },
+            "hard_gates": {
+              "content_alignment": "pending",
+              "thumbnail_non_overlap": "pending",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A3_CURIOSITY_36",
+      "attempt": 3,
+      "type": "curiosity",
+      "title": "Stop Overcomplicating It! Simple Life Hack",
+      "order_idx": 35,
+      "visual_width": 42,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pending",
+        "reason": "thumbnail_text_missing",
+        "cosine_similarity": null,
+        "jaccard_similarity": null
+      },
+      "evaluation": {
+        "candidate_id": "A3_CURIOSITY_36",
+        "scores": {
+          "content_alignment": 0,
+          "click_potential": 0,
+          "clarity": 0,
+          "novelty": 0,
+          "retention_potential": 0,
+          "thumbnail_synergy": 0,
+          "length_score": 2,
+          "excluded_dimensions": [
+            "content_alignment",
+            "thumbnail_synergy"
+          ],
+          "available_max": 65,
+          "raw_total": 2,
+          "normalization": "single_judge_single_model",
+          "total": 3
+        },
+        "hard_gates": {
+          "content_alignment": "pending",
+          "thumbnail_non_overlap": "pending",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Pending context. General life hack appeal.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": false,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 0,
+              "click_potential": 0,
+              "clarity": 0,
+              "novelty": 0,
+              "retention_potential": 0,
+              "thumbnail_synergy": 0,
+              "length_score": 2,
+              "raw_total": 2,
+              "available_max": 65,
+              "excluded_dimensions": [
+                "content_alignment",
+                "thumbnail_synergy"
+              ],
+              "normalization": "available_dimensions_to_100",
+              "total": 3
+            },
+            "hard_gates": {
+              "content_alignment": "pending",
+              "thumbnail_non_overlap": "pending",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    }
+  ],
+  "final_selection": {
+    "direct": null,
+    "curiosity": null
+  },
+  "final_candidates": [],
+  "judge_assignments": {
+    "single_judge": {
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf"
+    },
+    "legacy_judge_b_mirror": true
+  },
+  "human_review_queue": [],
+  "generation_failed": [
+    {
+      "type": "direct",
+      "reason": "path_b_no_automatic_output"
+    },
+    {
+      "type": "curiosity",
+      "reason": "path_b_no_automatic_output"
+    }
+  ],
+  "model_call_history": [
+    {
+      "role": "category_synthesizer",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "generator_a",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "generator_b",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "ai_editor",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "ai_judge",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "ai_judge",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "generator_a",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "generator_b",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "ai_editor",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "ai_judge",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "ai_judge",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "generator_a",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "generator_b",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "ai_editor",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "ai_judge",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "ai_judge",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    }
+  ],
+  "approval": {
+    "status": "pending",
+    "approval_method": null,
+    "approved_at": null,
+    "reviewed_at": null,
+    "reviewer_note": "",
+    "selected_title_id": null,
+    "selected_title_type": null,
+    "pending_gates": []
+  },
+  "instructions": "Review final_candidates (up to five) and human_review_queue. Select exactly one by candidate ID, record pending_gates in the exact listed order and a reviewer_note. If Content Alignment is pending, include content, source, evidence, script, 대본, 내용, or 근거; if thumbnail_non_overlap is pending, include thumbnail or 썸네일. Set approval_method=manual. Step 03 requires approval.status=approved.",
+  "review_warnings": [
+    "Content Alignment cannot be fully verified: Step 01 input contains no script/content_context. AI Judge marks this Hard Gate pending.",
+    "Thumbnail Non-overlap cannot be automatically verified: Step 01 input contains no thumbnail_text."
+  ],
+  "last_checkpoint_at": "2026-12-11T02:25:57+00:00",
+  "semantic_review": "AI Judge integrated; no separate Filter or embedding service",
+  "manufacturer_separation": {
+    "mode": "single_model",
+    "single_model_mode": true,
+    "shared_model": {
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf"
+    },
+    "generator": [
+      "bartowski"
+    ],
+    "generator_independent": false,
+    "editor": "bartowski",
+    "judge_a": {
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf"
+    },
+    "judge_b": {
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf"
+    },
+    "judges_independent": false,
+    "valid": true,
+    "independence_note": "All Step 02 roles use the same Gemma-4-E4B-it model. A single Judge evaluation is used; the former duplicate Judge B call was removed for runtime efficiency."
+  }
+}
