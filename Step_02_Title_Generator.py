@@ -213,7 +213,16 @@ def _call_gemma(
     try:
         with urlopen(request, timeout=timeout) as response:
             result = json.loads(response.read().decode("utf-8"))
-    except (HTTPError, URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+    except HTTPError as exc:
+        try:
+            detail = exc.read().decode("utf-8", errors="replace").strip()
+        except Exception:
+            detail = ""
+        detail = detail[:1200] or "no response body"
+        raise RuntimeError(
+            f"Gemma-4-E4B-it inference request failed: HTTP {exc.code}: {detail}"
+        ) from exc
+    except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
         raise RuntimeError(f"Gemma-4-E4B-it inference request failed: {type(exc).__name__}: {exc}") from exc
     choices = result.get("choices") if isinstance(result, dict) else None
     if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
@@ -1143,7 +1152,7 @@ def call_role(
                 "status": "failed",
                 "phase": "gemma_execution",
                 "model": _gemma_model_entry()[0],
-                "error": f"{type(exc).__name__}: {str(exc)[:180]}",
+                "error": f"{type(exc).__name__}: {str(exc)[:1000]}",
             }
             failures.append(failure)
             if call_history is not None:
@@ -1410,32 +1419,53 @@ def _run_title_copy_refiner(rows, feedback, history, current_year=None, tone_tag
         return rows
     if len(rows) > 12:
         raise ValueError("Title & Copy Refiner may receive at most twelve candidates")
-    updated = []
-    batch_size = 8
+
     response_schema = _title_copy_refiner_response_schema()
-    for start in range(0, len(rows), batch_size):
-        batch = rows[start:start + batch_size]
-        prompt = title_copy_refiner_prompt(batch, feedback, current_year=current_year, tone_tag=tone_tag)
-        edits, _ = call_role(
-            "title_copy_refiner",
-            prompt,
-            lambda payload, batch=batch: validate_title_copy_refiner_output(payload, batch),
-            0.15,
-            650,
-            history,
-            response_schema=response_schema,
+
+    def refine_batch(batch):
+        prompt = title_copy_refiner_prompt(
+            batch, feedback, current_year=current_year, tone_tag=tone_tag
         )
+        try:
+            edits, _ = call_role(
+                "title_copy_refiner",
+                prompt,
+                lambda payload, batch=batch: validate_title_copy_refiner_output(payload, batch),
+                0.15,
+                650,
+                history,
+                response_schema=response_schema,
+            )
+        except RoleExecutionError as exc:
+            if len(batch) <= 1:
+                raise
+            midpoint = len(batch) // 2
+            left_batch = batch[:midpoint]
+            right_batch = batch[midpoint:]
+            print(
+                f"[Step 02] Title & Copy Refiner: batch of {len(batch)} failed; "
+                f"retrying as {len(left_batch)} + {len(right_batch)} "
+                f"({type(exc).__name__}: {str(exc)[:240]})",
+                flush=True,
+            )
+            return refine_batch(left_batch) + refine_batch(right_batch)
+
         by_id = {row["candidate_id"]: row for row in batch}
+        refined = []
         for candidate_id, pair in edits.items():
             item = dict(by_id[candidate_id])
             item["title"] = pair["title"]
             item["thumbnail_text"] = pair["thumbnail_text"]
             item["visual_width"] = visual_width(item["title"])
             item["length_score"] = length_score(item["visual_width"])
-            updated.append(item)
+            refined.append(item)
+        return refined
+
+    updated = []
+    batch_size = 4
+    for start in range(0, len(rows), batch_size):
+        updated.extend(refine_batch(rows[start:start + batch_size]))
     return updated
-
-
 def validate_post_refiner_candidates(rows, locked_title):
     """Reapply deterministic Python rules after every Title & Copy Refiner pass."""
     accepted, rule_rejections = apply_python_rules(
