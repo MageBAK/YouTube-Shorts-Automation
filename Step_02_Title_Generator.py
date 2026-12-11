@@ -23,8 +23,8 @@ from urllib.request import Request, urlopen
 
 # Input discovery supports the Step 01 sample at repository root and legacy dated data runs.
 _RUN_NAME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})_(\d{3,})$")
-STEP01_CANDIDATES_FILENAME = "Step_01_Collect_Candidates.json"
-LEGACY_STEP01_INPUT_FILENAME = "Step_01_YT_Most_Population.json"  # Read-only compatibility for existing run artifacts.
+STEP01_INPUT_FILENAME = "Step_01_Collect_Candidates.json"
+LEGACY_STEP01_INPUT_FILENAME = "Step_01_YT_Most_Population.json"  # Read-only compatibility for legacy Step 01 artifacts.
 _THINK_TAG_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
 _WHITESPACE_RE = re.compile(r"\s+")
 _PUNCTUATION_RE = re.compile(r"[^\w\s]", re.UNICODE)
@@ -40,7 +40,7 @@ def current_run_dir(data_root):
     candidates = [
         path for path in data_root.iterdir()
         if path.is_dir() and _RUN_NAME_RE.fullmatch(path.name)
-        and ((path / STEP01_CANDIDATES_FILENAME).is_file() or (path / LEGACY_STEP01_INPUT_FILENAME).is_file())
+        and ((path / STEP01_INPUT_FILENAME).is_file() or (path / LEGACY_STEP01_INPUT_FILENAME).is_file())
     ] if data_root.exists() else []
     if not candidates:
         raise FileNotFoundError("No Step 01 input JSON was found. Place Step_01_Collect_Candidates.json beside this script, or in a dated data/YYYY-MM-DD_NNN run folder.")
@@ -899,13 +899,13 @@ def configure_run_paths() -> None:
             raise FileNotFoundError(f"STEP02_INPUT_PATH does not exist: {STEP01_CANDIDATES_PATH}")
         RUN_DIR = STEP01_CANDIDATES_PATH.parent
     else:
-        root_input = ROOT / STEP01_CANDIDATES_FILENAME
+        root_input = ROOT / STEP01_INPUT_FILENAME
         if root_input.is_file():
             STEP01_CANDIDATES_PATH = root_input
             RUN_DIR = ROOT
         else:
             RUN_DIR = current_run_dir(ROOT / "data")
-            preferred = RUN_DIR / STEP01_CANDIDATES_FILENAME
+            preferred = RUN_DIR / STEP01_INPUT_FILENAME
             STEP01_CANDIDATES_PATH = preferred if preferred.is_file() else RUN_DIR / LEGACY_STEP01_INPUT_FILENAME
     explicit_output = os.getenv("STEP02_OUTPUT_PATH", "").strip()
     default_output_name = f"{Path(__file__).stem}.json"
