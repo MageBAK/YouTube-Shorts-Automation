@@ -20,6 +20,22 @@ jobs:
         with:
           ref: ${{ github.ref_name }}
 
+      - name: Select Latest Run Folder
+        id: run_date
+        shell: bash
+        run: |
+          set -euo pipefail
+          RUN_DATE="$(find "$GITHUB_WORKSPACE" -mindepth 2 -maxdepth 2 -type f -name Step_01_Collect_Candidates.json -print | awk -F/ '{print $(NF-1)}' | grep -E '^[0-9]{8}[[:space:]]*$' | sort | tail -n 1)"
+          if [ -z "$RUN_DATE" ]; then
+            echo "::error::No YYYYMMDD run folder with Step_01_Collect_Candidates.json was found."
+            exit 1
+          fi
+          RUN_DATA_DIR="$GITHUB_WORKSPACE/$RUN_DATE"
+          echo "run_date=$RUN_DATE" >> "$GITHUB_OUTPUT"
+          echo "run_data_dir=$RUN_DATA_DIR" >> "$GITHUB_OUTPUT"
+          echo "RUN_DATE=$RUN_DATE" >> "$GITHUB_ENV"
+          echo "RUN_DATA_DIR=$RUN_DATA_DIR" >> "$GITHUB_ENV"
+
       - name: Prepare Python Runtime
         uses: actions/setup-python@v7
         with:
@@ -132,10 +148,12 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
 
-          step01 = json.loads(Path("Step_01_Collect_Candidates.json").read_text(encoding="utf-8"))
-          step02 = json.loads(Path("Step_02_Title_Generator.json").read_text(encoding="utf-8"))
+          run_dir = Path(os.environ["RUN_DATA_DIR"])
+          step01 = json.loads((run_dir / "Step_01_Collect_Candidates.json").read_text(encoding="utf-8"))
+          step02 = json.loads((run_dir / "Step_02_Title_Generator.json").read_text(encoding="utf-8"))
 
           if not isinstance(step01, dict):
               raise SystemExit("Step 01 input must be a JSON object.")
@@ -154,14 +172,14 @@ jobs:
       - name: Generate Script with Gemma
         env:
           PYTHONUNBUFFERED: "1"
-          STEP03_INPUT_PATH: ${{ github.workspace }}/Step_02_Title_Generator.json
-          STEP03_OUTPUT_PATH: ${{ github.workspace }}/Step_03_Script_Generation.json
+          STEP03_INPUT_PATH: ${{ steps.run_date.outputs.run_data_dir }}/Step_02_Title_Generator.json
+          STEP03_OUTPUT_PATH: ${{ steps.run_date.outputs.run_data_dir }}/Step_03_Script_Generation.json
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_HUB_DISABLE_PROGRESS_BARS: "1"
         shell: bash
         run: |
           set -euo pipefail
-          python Step_03_Script_Generation.py --force
+          python source/Step_03_Script_Generation.py --force
 
       - name: Validate Script-Only Output
         shell: bash
@@ -169,9 +187,10 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
 
-          output = json.loads(Path("Step_03_Script_Generation.json").read_text(encoding="utf-8"))
+          output = json.loads((Path(os.environ["RUN_DATA_DIR"]) / "Step_03_Script_Generation.json").read_text(encoding="utf-8"))
           if not isinstance(output, list) or len(output) < 3:
               raise SystemExit("Step 03 output must be an ordered subtitle string array.")
           if not all(isinstance(line, str) and line.strip() for line in output):
@@ -182,7 +201,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          OUTPUT_PATH="Step_03_Script_Generation.json"
+          OUTPUT_PATH="$RUN_DATE/Step_03_Script_Generation.json"
           if [ -z "$(git status --porcelain -- "$OUTPUT_PATH")" ]; then
             echo "No new script was written."
             exit 0
