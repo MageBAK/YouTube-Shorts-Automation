@@ -346,7 +346,7 @@ Use the archetypes as structures, not as factual claims. Any factual implication
 Forbidden terms (strictly never use any of these words/phrases, case-insensitive): {forbidden_text}.
 Avoid numeric prefixes, explanations, hooks, hashtags, unsupported claims, vague fandom references, and excessive clickbait.
 Source titles: {trend_text}
-Ranked source evidence (lifetime average views/hour and engagement are signals, not interval growth): {evidence_text}
+Step 1 title/description evidence: {evidence_text}
 Category archetypes: {pattern_text}
 {lock_rule}
 Previous feedback: {feedback or "None"}
@@ -416,14 +416,14 @@ def ai_judge_prompt(
         for row in (comparison_rows if comparison_rows is not None else rows)
     ]
     return f"""Evaluate every English YouTube Shorts title candidate for category: {category_name}.
-Source titles are trend context only, not the actual script.
-Ranked source trend evidence (lifetime average views/hour and engagement are signals, not interval growth): {json.dumps(source_evidence or [], ensure_ascii=False)}
-Actual script/content context: {content_context or "NOT PROVIDED"}
+Step 1 titles and uploader descriptions are source evidence. Each description applies only to its paired title; do not combine facts across sources.
+Available Step 1 title/description evidence: {json.dumps(source_evidence or [], ensure_ascii=False)}
+Use only the available Step 1 evidence and category context; do not claim this verifies the actual video.
 Thumbnail text: {thumbnail_text or "NOT PROVIDED"}
 Locked title to avoid: {locked_title or "None"}
 
 Hard Gates:
-1. Content Alignment: title must be supported by actual script/content. If NOT PROVIDED, mark "pending", score 0, and exclude 30 points from the denominator.
+1. Content Alignment: assess consistency with the available Step 1 title/description evidence. Do not mark pending; reject concrete claims unsupported by that evidence.
 2. Thumbnail Non-overlap: assess semantic overlap with thumbnail wording. If NOT PROVIDED, mark "pending", score 0, and exclude 5 points from the denominator.
 3. Expectation Matching: return expectation_score as a JSON integer from 1 to 5 only (never 0, null, a float, or a string); it passes only at >= 3. If uncertain, choose 1 (fail), never 0. The expectation_matching gate must agree with the score.
 
@@ -491,8 +491,6 @@ def validate_ai_judge_output(
         content, thumbnail, expectation = gates.get("content_alignment"), gates.get("thumbnail_non_overlap"), gates.get("expectation_matching")
         if content not in {"pass", "fail", "pending"} or thumbnail not in {"pass", "fail", "pending"}:
             raise ValueError(f"Invalid content/thumbnail gate for {candidate_id}")
-        if not str(content_context or "").strip():
-            content = "pending"
         if not str(thumbnail_text or "").strip():
             thumbnail = "pending"
         if expectation not in {"pass", "fail"}:
@@ -2078,9 +2076,6 @@ def run_pipeline() -> dict[str, Any]:
         evaluated = []
         for row in edited:
             evaluation = evaluations[row["candidate_id"]]
-            # No actual script/content is supplied by Step 01 in the current repository input.
-            if not content_context.strip():
-                evaluation["hard_gates"]["content_alignment"] = "pending"
             if evaluation.get("semantic_duplicate") is True:
                 evaluation["passed_hard_gates"] = False
                 evaluation["hard_gate_pass"] = False
@@ -2182,8 +2177,6 @@ def run_pipeline() -> dict[str, Any]:
                 for row in judge_rows:
                     candidate_id = row["candidate_id"]
                     new_eval = revised_evaluations[candidate_id]
-                    if not content_context.strip():
-                        new_eval["hard_gates"]["content_alignment"] = "pending"
                     new_gate = thumbnail_gate(
                         row["title"],
                         thumbnail_text,
