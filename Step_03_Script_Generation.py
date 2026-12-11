@@ -797,10 +797,21 @@ def atomic_write_json(path,value):
             try:temp_path.unlink(missing_ok=True)
             except OSError:pass
         raise
-def load(path):
-    if not path.is_file():raise FileNotFoundError(f"Required file not found: {path.relative_to(ROOT)}")
-    value=json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(value,dict):raise ValueError(f"Expected JSON object in {path.name}")
+def load(path, expected_type=dict):
+    if not path.is_file():
+        try:
+            label = str(path.relative_to(ROOT))
+        except ValueError:
+            label = str(path)
+        raise FileNotFoundError(f"Required file not found: {label}")
+    value = json.loads(path.read_text(encoding="utf-8"))
+    if expected_type is not None and not isinstance(value, expected_type):
+        expected_name = (
+            " or ".join(item.__name__ for item in expected_type)
+            if isinstance(expected_type, tuple)
+            else expected_type.__name__
+        )
+        raise ValueError(f"Expected JSON {expected_name} in {path.name}")
     return value
 def post(url,payload,headers):
     request_data=json.dumps(payload,ensure_ascii=False).encode()
@@ -1194,7 +1205,7 @@ def load_step01_trend_evidence(source):
             title, description = row
             if not isinstance(title, str) or not title.strip():
                 continue
-            item = {"rank": rank, "title": re.sub(r"\\s+", " ", title).strip()}
+            item = {"rank": rank, "title": re.sub(r"\s+", " ", title).strip()}
             if isinstance(description, str) and description.strip():
                 item["description"] = description.strip()[:500]
             evidence.append(item)
@@ -1300,6 +1311,51 @@ Return the complete revised script in the same JSON schema:
 {json.dumps(script,ensure_ascii=False)}
 Return ONLY JSON with title, language, target_duration_seconds, hook, ending, and scenes containing only scene_id and narration."""
 
+def normalize(payload, selected_title):
+    if not isinstance(payload, dict):
+        raise ValueError("Script response must be a JSON object.")
+
+    language = str(payload.get("language") or "en").strip().lower()
+    if language != "en":
+        raise ValueError("Script language must be English (en).")
+
+    duration = payload.get("target_duration_seconds", 45)
+    if type(duration) is not int or not 35 <= duration <= 55:
+        raise ValueError("target_duration_seconds must be an integer from 35 to 55.")
+
+    hook = payload.get("hook")
+    ending = payload.get("ending")
+    if not isinstance(hook, str) or not hook.strip():
+        raise ValueError("Script hook must be a non-empty string.")
+    if not isinstance(ending, str) or not ending.strip():
+        raise ValueError("Script ending must be a non-empty string.")
+
+    scenes = payload.get("scenes")
+    if not isinstance(scenes, list) or not 5 <= len(scenes) <= 9:
+        raise ValueError("Script must contain 5–9 sequential scenes.")
+
+    normalized_scenes = []
+    for index, scene in enumerate(scenes, 1):
+        if not isinstance(scene, dict):
+            raise ValueError(f"Scene {index} must be an object.")
+        narration = scene.get("narration")
+        if not isinstance(narration, str) or not narration.strip():
+            raise ValueError(f"Scene {index} narration must be a non-empty string.")
+        normalized_scenes.append({
+            "scene_id": f"scene_{index:02d}",
+            "narration": re.sub(r"\s+", " ", narration).strip(),
+        })
+
+    return {
+        "title": selected_title,
+        "language": "en",
+        "target_duration_seconds": duration,
+        "hook": re.sub(r"\s+", " ", hook).strip(),
+        "ending": re.sub(r"\s+", " ", ending).strip(),
+        "scenes": normalized_scenes,
+    }
+
+
 def validate_script_against_architecture(payload,selected_title,story_architecture):
     script=normalize(payload,selected_title)
     expected_scenes=len(story_architecture.get("beats",[]))
@@ -1364,7 +1420,7 @@ def validate_quality_review(payload,allow_revise=True):
 def generate(force: bool = False):
     pipeline_started = time.monotonic()
     print("[Step 03] === Script pipeline started ===", flush=True)
-    step02_payload = load(ARENA)
+    step02_payload = load(ARENA, expected_type=list)
     selected, source = get_selected_title(step02_payload)
     del step02_payload
     print(
