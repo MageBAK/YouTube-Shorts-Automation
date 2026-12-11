@@ -1,64 +1,64 @@
 {
   "schema_version": 1,
   "speaker": "ryan",
-  "speaker_reason": "Ryan's dynamic voice and strong rhythmic drive are ideal for building the dramatic tension and mysterious, high-stakes tone required for a documentary titled 'Wealth's Dark.'",
-  "voice_profile": "Intense, authoritative, and dramatically paced documentary voice.",
+  "speaker_reason": "His dynamic, rhythmic drive is ideal for the dramatic, investigative, and high-impact tone required for a documentary about hidden wealth.",
+  "voice_profile": "Maintain a serious, authoritative, and slightly dramatic documentary tone throughout.",
   "scenes": {
     "hook": {
       "label": "The Premise",
       "emotion": "Intriguing",
       "delivery": "Measured and deliberate",
       "pace": "Slow",
-      "emphasis": "Immense wealth",
-      "instruction": "Deliver this line with a sense of profound contrast, drawing the listener into the mystery."
+      "emphasis": "The contrast between wealth and poverty",
+      "instruction": "Deliver this line with a sense of dramatic contemplation, drawing the listener into the mystery."
     },
     "scene_01": {
       "label": "The Setting",
       "emotion": "Gritty",
       "delivery": "Descriptive and heavy",
       "pace": "Steady",
-      "emphasis": "Rough and tough",
-      "instruction": "Maintain a grounded, slightly darker tone to establish the harsh reality of the environment."
+      "emphasis": "Struggle and cramped living",
+      "instruction": "Speak with a grounded, rough texture, emphasizing the harsh reality of the environment."
     },
     "scene_02": {
       "label": "The Introduction",
       "emotion": "Observational",
-      "delivery": "Steady and neutral",
-      "pace": "Natural",
-      "emphasis": "Not standing out",
-      "instruction": "Keep the tone low-key and observational, focusing on the anonymity of the figure."
+      "delivery": "Neutral but watchful",
+      "pace": "Moderate",
+      "emphasis": "Not standing out at first",
+      "instruction": "Maintain a subtle, investigative tone, as if the narrator is watching the scene unfold."
     },
     "scene_03": {
-      "label": "The Contrast",
+      "label": "The Discovery",
       "emotion": "Sharp realization",
       "delivery": "Sudden, focused",
-      "pace": "Moderate",
+      "pace": "Slightly quickened",
       "emphasis": "Expensive watch",
-      "instruction": "Deliver this line with a sudden, sharp emphasis on the watch, highlighting the visual contrast."
+      "instruction": "Deliver this line with a sudden, decisive emphasis on the watch, highlighting the contrast."
     },
     "scene_04": {
       "label": "The Calm",
       "emotion": "Pensive",
-      "delivery": "Reflective and controlled",
+      "delivery": "Controlled and reflective",
       "pace": "Slow",
-      "emphasis": "Strange calm",
-      "instruction": "Slow the pace down here; the tone should be introspective, emphasizing the quiet distance he maintains."
+      "emphasis": "Quiet distance",
+      "instruction": "Speak with a sense of quiet mystery, emphasizing the internal separation of the man from his surroundings."
     },
     "scene_05": {
       "label": "The Reveal",
-      "emotion": "Dramatic",
+      "emotion": "Declarative",
       "delivery": "Building intensity",
-      "pace": "Deliberate",
-      "emphasis": "Fortune far beyond",
-      "instruction": "Build the intensity here, making the reveal feel significant and impactful."
+      "pace": "Moderate to quick",
+      "emphasis": "Fortune far beyond this area",
+      "instruction": "Build the intensity here, delivering the reveal with strong, undeniable conviction."
     },
     "ending": {
       "label": "The Secret",
-      "emotion": "Conclusive",
-      "delivery": "Hushed and final",
+      "emotion": "Somber",
+      "delivery": "Whispered/Low register",
       "pace": "Very slow",
       "emphasis": "Silent, hidden world",
-      "instruction": "End with a hushed, lingering tone, allowing the final words to sink in with dramatic weight."
+      "instruction": "End the narration with a lingering, low-key tone, emphasizing the secrecy and finality of the statement."
     }
   }
 }
