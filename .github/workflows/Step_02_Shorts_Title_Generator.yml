@@ -111,8 +111,14 @@ jobs:
           from pathlib import Path
           result = json.loads(Path("Step_01_Collect_Us_Shorts_Candidates.json").read_text(encoding="utf-8"))
           data = result.get("data") if isinstance(result, dict) else None
-          if not isinstance(data, dict) or not isinstance(data.get("videos"), list) or not data["videos"]:
-              raise SystemExit("Step 01 has no collected videos yet or data is empty.")
+          if not isinstance(result, dict):
+              raise SystemExit("Step 01 result must be a JSON object.")
+          if not str(result.get("videoCategoryId", "")).strip():
+              raise SystemExit("Step 01 result is missing videoCategoryId.")
+          if not str(result.get("category_name", "")).strip():
+              raise SystemExit("Step 01 result is missing category_name.")
+          if not isinstance(data, dict):
+              raise SystemExit("Step 01 result data must be an object; an empty object is allowed.")
           PY
           echo "STEP02_INPUT_PATH=$GITHUB_WORKSPACE/$INPUT_PATH" >> "$GITHUB_ENV"
           echo "STEP02_OUTPUT_PATH=$GITHUB_WORKSPACE/Step_02_Shorts_Title_Generator.json" >> "$GITHUB_ENV"
