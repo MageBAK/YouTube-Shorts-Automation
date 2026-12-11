@@ -177,11 +177,33 @@ def build_expression_instruction(
     return {"label": label, "instruction": instruction}
 
 
-def build_scene_expressions(context: dict[str, Any], settings: dict[str, Any]) -> dict[str, dict[str, str]]:
-    return {
-        scene_id: build_expression_instruction(scene_id, narration, context, settings)
-        for scene_id, narration in context["segments"].items()
-    }
+def build_scene_expressions(
+    context: dict[str, Any],
+    settings: dict[str, Any],
+    expression_plan: dict[str, Any] | None = None,
+) -> dict[str, dict[str, str]]:
+    if expression_plan is None:
+        return {
+            scene_id: build_expression_instruction(scene_id, narration, context, settings)
+            for scene_id, narration in context["segments"].items()
+        }
+
+    voice_profile = str(expression_plan["voice_profile"]).strip()
+    expressions: dict[str, dict[str, str]] = {}
+    for scene_id in context["segments"]:
+        item = expression_plan["scenes"][scene_id]
+        instruction = (
+            "Keep the selected speaker identity consistent across the entire video. "
+            f"Voice profile: {voice_profile}. Emotion: {item['emotion']}. "
+            f"Delivery: {item['delivery']}. Pace: {item['pace']}. "
+            f"Emphasis: {item['emphasis']}. Acting direction: {item['instruction']} "
+            "Speak only the supplied narration. Do not add, omit, or paraphrase words."
+        )
+        expressions[scene_id] = {
+            "label": str(item["label"]),
+            "instruction": instruction,
+        }
+    return expressions
 
 
 def validate_model_settings(settings: dict[str, Any], model: Any) -> None:
@@ -384,6 +406,7 @@ async def generate(
     audio_path: Path | None = None,
     srt_path: Path | None = None,
     approve_subtitles: bool = False,
+    expression_plan_path: Path | None = None,
 ) -> None:
     settings = load_settings()
     payload = load_json(subtitle_path)
@@ -393,10 +416,24 @@ async def generate(
         )
     blocks = validate_approved_subtitles(payload)
     context = load_story_context(blocks)
-    expressions = build_scene_expressions(context, settings)
     if preview_only:
         preview_expressions(blocks, context, settings)
         return
+
+    from Step_05_Expression_Director import create_plan
+
+    if expression_plan_path is not None:
+        expression_plan = load_json(expression_plan_path)
+    else:
+        expression_plan = create_plan()
+    if not isinstance(expression_plan, dict) or not isinstance(expression_plan.get("scenes"), dict):
+        raise ValueError("Step 05 Gemma expression plan is invalid.")
+    if expression_plan.get("schema_version") != 1:
+        raise ValueError("Step 05 Gemma expression plan schema_version must be 1.")
+    settings["speaker"] = str(expression_plan.get("speaker") or "").strip()
+    if not settings["speaker"] or set(expression_plan["scenes"]) != set(context["segments"]):
+        raise ValueError("Step 05 Gemma plan speaker or scene IDs are invalid.")
+    expressions = build_scene_expressions(context, settings, expression_plan)
 
     destination = audio_path or (ROOT / settings.get("audio", {}).get("output_file", DEFAULT_AUDIO_PATH.name))
     subtitle_destination = srt_path or (ROOT / settings.get("subtitles", {}).get("output_file", DEFAULT_SUBTITLE_PATH.name))
@@ -408,6 +445,10 @@ async def generate(
     if not ffmpeg or not ffprobe:
         raise RuntimeError("ffmpeg and ffprobe are required for Step 05.")
     destination.parent.mkdir(parents=True, exist_ok=True)
+    print(
+        f"Gemma selected Qwen3-TTS speaker: {settings['speaker']} "
+        f"({expression_plan.get('speaker_reason') or 'best fit for this narration'})."
+    )
     model = load_tts_model(settings)
 
     staged_handle = tempfile.NamedTemporaryFile(
@@ -482,6 +523,11 @@ def main() -> None:
         action="store_true",
         help="Confirm that the Step 04 scene/text pairs were reviewed.",
     )
+    parser.add_argument(
+        "--expression-plan",
+        type=Path,
+        help="Previously generated Gemma pre-generation voice and expression plan.",
+    )
     args = parser.parse_args()
     asyncio.run(generate(
         force=args.force,
@@ -490,6 +536,7 @@ def main() -> None:
         audio_path=args.audio.resolve() if args.audio else None,
         srt_path=args.srt.resolve() if args.srt else None,
         approve_subtitles=args.approve_subtitles,
+        expression_plan_path=args.expression_plan.resolve() if args.expression_plan else None,
     ))
 
 
