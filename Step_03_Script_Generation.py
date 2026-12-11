@@ -1217,7 +1217,6 @@ def load_step01_trend_evidence(source):
 
 def build_story_architect_prompt(selected, source):
     category = source.get("category_name") or "General"
-    beat_count = len(story_architecture.get("beats", []))
     trend_evidence = source.get("trend_evidence", [])
     trend_examples = [
         {"title": str(item.get("title", ""))[:180], "description": str(item.get("description", ""))[:300]}
@@ -1268,6 +1267,7 @@ def validate_story_architecture(payload):
 
 def build_narrative_writer_prompt(selected, source, story_architecture):
     category = source.get("category_name") or "General"
+    beat_count = len(story_architecture.get("beats", []))
     trend_evidence = source.get("trend_evidence", [])
     trend_examples = [
         {"title": str(item.get("title", ""))[:180], "description": str(item.get("description", ""))[:300]}
