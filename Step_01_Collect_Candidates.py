@@ -8,6 +8,7 @@ This module only reads public video metadata. It never uploads or modifies video
 
 from __future__ import annotations
 
+import argparse
 from datetime import datetime, timedelta, timezone
 import json
 import os
@@ -142,13 +143,12 @@ def video_category_id_exists(path: Path, video_category_id: str | int) -> bool:
 # ============================================================
 
 def parse_timestamp(value: Any) -> datetime | None:
+    """Parse ISO timestamp and normalize to UTC."""
     if not value:
         return None
     try:
         parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-        if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=timezone.utc)
-        return parsed
+        return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed.astimezone(timezone.utc)
     except (TypeError, ValueError):
         return None
 
@@ -225,9 +225,11 @@ def fetch_recent_shorts(
             return [], {"window_hours": 60, "search_result_count": 0}
         raise
 
-    videos = []
+    videos: list[list[str]] = []
     seen_records: set[tuple[str, str]] = set()
-    for item in response.get("items", []):
+    items = response.get("items", [])
+
+    for item in items:
         if not isinstance(item, dict):
             continue
         snippet = item.get("snippet", {})
@@ -237,11 +239,8 @@ def fetch_recent_shorts(
         if duration_seconds <= 0 or duration_seconds > 180:
             continue
 
-        published_at = parse_timestamp(snippet.get("publishedAt"))
-        if published_at is None:
-            continue
-        published_utc = published_at.astimezone(timezone.utc)
-        if not cutoff <= published_utc <= now_utc:
+        published_utc = parse_timestamp(snippet.get("publishedAt"))
+        if published_utc is None or not cutoff <= published_utc <= now_utc:
             continue
 
         title = str(snippet.get("title") or "").strip()
@@ -254,7 +253,7 @@ def fetch_recent_shorts(
 
     return videos, {
         "window_hours": 60,
-        "search_result_count": len(response.get("items", [])),
+        "search_result_count": len(items),
     }
 
 
@@ -266,34 +265,29 @@ def atomic_write_json(path: Path, payload: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
-        with temporary.open("w", encoding="utf-8") as stream:
-            if isinstance(payload, dict) and isinstance(payload.get("data"), list):
-                meta = [(key, value) for key, value in payload.items() if key != "data"]
-                meta_line = ", ".join(
-                    json.dumps(key, ensure_ascii=False) + ": "
-                    + json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-                    for key, value in meta
-                )
-                lines = ["{" + meta_line + ",", '  "data": [']
-                rows = payload["data"]
-                lines.extend(
-                    "    " + json.dumps(row, ensure_ascii=False, separators=(",", ":"))
-                    + ("," if index < len(rows) - 1 else "")
-                    for index, row in enumerate(rows)
-                )
-                lines.extend(["  ]", "}"])
-                text = "\n".join(lines)
-            else:
-                text = json.dumps(payload, ensure_ascii=False, indent=2)
-            stream.write(text + "\n")
-            stream.flush()
-            os.fsync(stream.fileno())
+        if isinstance(payload, dict) and isinstance(payload.get("data"), list):
+            meta_line = ", ".join(
+                f"{json.dumps(key, ensure_ascii=False)}: {json.dumps(value, ensure_ascii=False, separators=(',', ':'))}"
+                for key, value in payload.items()
+                if key != "data"
+            )
+            rows = payload["data"]
+            lines = ["{" + meta_line + ",", '  "data": [']
+            lines.extend(
+                "    " + json.dumps(row, ensure_ascii=False, separators=(",", ":"))
+                + ("," if index < len(rows) - 1 else "")
+                for index, row in enumerate(rows)
+            )
+            lines.extend(["  ]", "}"])
+            text = "\n".join(lines) + "\n"
+        else:
+            text = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+
+        temporary.write_text(text, encoding="utf-8")
         os.replace(temporary, path)
     finally:
-        try:
-            temporary.unlink()
-        except FileNotFoundError:
-            pass
+        temporary.unlink(missing_ok=True)
+
 
 
 def save_collection(
@@ -317,8 +311,6 @@ def save_collection(
 # ============================================================
 
 def main() -> None:
-    import argparse
-
     step01_settings, categories_file = load_step01_settings()
     parser = argparse.ArgumentParser(
         description="Collect US YouTube Shorts candidates published within the latest 60 hours."
