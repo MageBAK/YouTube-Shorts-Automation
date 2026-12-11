@@ -25,6 +25,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 RUN_NAME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})_(\d{3,})$")
 STEP01_OUTPUT_NAME = "Step_01_Collect_Us_Shorts_Candidates.json"
+STEP01_RESULT_NAME = "Step_99_Upload_Completed.json"
 STEP01_DEFAULT_SETTINGS = {
     "region_code": "US",
     "max_results": 50,
@@ -67,7 +68,7 @@ _SCRIPT_DIR = Path(__file__).resolve().parent
 ROOT_DIR = _SCRIPT_DIR.parent if _SCRIPT_DIR.name == "source" else _SCRIPT_DIR
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
-DEFAULT_OUTPUT = ROOT_DIR / STEP01_OUTPUT_NAME
+DEFAULT_OUTPUT = ROOT_DIR / STEP01_RESULT_NAME
 
 
 def load_step01_settings(root_dir: Path = ROOT_DIR) -> tuple[dict[str, Any], Path]:
@@ -401,30 +402,18 @@ def save_collection(
     minimum_results: int = 5,
 ) -> None:
     stats = search_stats or {}
-    # Merge into the shared file so category rotation/settings survive collection refreshes.
-    payload: dict[str, Any] = {}
+    # Save candidates separately so the date-keyed category ID source stays untouched.
     output_path = Path(output_path)
-    if output_path.is_file():
-        previous = json.loads(output_path.read_text(encoding="utf-8"))
-        if isinstance(previous, dict):
-            payload.update(previous)
-    payload.update({
+    payload = {
+        "status": "collected",
         "collected_at": collected_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "region_code": region_code,
-        "rank": selected["rank"],
         "category_id": str(selected["id"]),
         "category_name": selected["name"],
         "window_hours": int(stats.get("window_hours", 24)),
-        "search_method": "search.list",
-        "detail_method": "videos.list",
-        "search_order": "viewCount",
-        "video_duration_filter": "short",
-        "shorts_max_duration_seconds": 180,
-        "minimum_valid_results_before_expansion": int(minimum_results),
-        "search_stats": stats,
         "video_count": len(videos),
         "videos": videos,
-    })
+    }
     atomic_write_json(output_path, payload)
 
 def main() -> None:
@@ -469,7 +458,7 @@ def main() -> None:
     )
 
     if args.output is None:
-        args.output = ROOT_DIR / STEP01_OUTPUT_NAME
+        args.output = ROOT_DIR / STEP01_RESULT_NAME
 
     collected_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     save_collection(
