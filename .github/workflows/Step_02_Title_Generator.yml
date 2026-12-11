@@ -143,11 +143,21 @@ jobs:
           if not str(result.get("category_name", "")).strip():
               raise SystemExit("Step 01 result is missing category_name.")
           rows = result.get("data")
-          if not isinstance(rows, list) or any(
-              not isinstance(row, list) or len(row) != 2 or not all(isinstance(value, str) for value in row)
-              for row in rows
-          ):
-              raise SystemExit("Step 01 result data must be an array of [title, description] string pairs.")
+          def valid_count(value):
+              return value is None or (type(value) is int and value >= 0)
+          def valid_row(row):
+              if isinstance(row, list):
+                  return len(row) == 2 and all(isinstance(value, str) for value in row)
+              if isinstance(row, dict):
+                  return (
+                      isinstance(row.get("title"), str)
+                      and isinstance(row.get("context", ""), str)
+                      and valid_count(row.get("views"))
+                      and valid_count(row.get("likes"))
+                  )
+              return False
+          if not isinstance(rows, list) or any(not valid_row(row) for row in rows):
+              raise SystemExit("Step 01 data rows must be [title, description] pairs or title/context/views/likes objects.")
           PY
           echo "STEP02_INPUT_PATH=$GITHUB_WORKSPACE/$INPUT_PATH" >> "$GITHUB_ENV"
           echo "STEP02_OUTPUT_PATH=$GITHUB_WORKSPACE/Step_02_Title_Generator.json" >> "$GITHUB_ENV"
