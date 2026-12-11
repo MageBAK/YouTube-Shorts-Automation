@@ -983,204 +983,71 @@ def parse_model_json(raw):
         value=json.loads(raw[a:b+1])
     if not isinstance(value,dict):raise ValueError("Model response must be an object")
     return value
-def _valid_approval_timestamp(value):
-    if not isinstance(value, str) or not value.strip():
-        return False
-    try:
-        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
-    except ValueError:
-        return False
-    return parsed.tzinfo is not None and parsed.utcoffset() is not None
-
-
 def get_selected_title(arena):
     if not isinstance(arena, dict) or arena.get("schema_version") != 2:
-        raise ValueError("Shorts_Title_Pipeline.json must use the v3.4 title-pipeline schema.")
-    if arena.get("status") != "awaiting_manual_review":
-        raise ValueError("Step 02 must finish with finalists awaiting manual approval.")
+        raise ValueError("Step_02_Title_Generator.json must use the v3.4 title-pipeline schema.")
+    if arena.get("status") != "selected":
+        raise ValueError("Step 02 has not produced a valid automatic title selection.")
 
-    approval = arena.get("approval")
-    if not isinstance(approval, dict) or approval.get("status") != "approved":
-        raise ValueError("Step 02 requires an explicit human title approval.")
-    if approval.get("approval_method") != "manual":
-        raise ValueError("Step 03 accepts manual title approval only.")
-    if arena.get("ai_final_selection") not in (None, {}):
-        raise ValueError("Step 02 must not contain an AI-selected final-winner record.")
+    selected = arena.get("final_selection")
+    if not isinstance(selected, dict):
+        raise ValueError("Step 02 final_selection must contain exactly one selected title.")
+    candidate_id = selected.get("candidate_id")
+    title = selected.get("title")
+    title_type = selected.get("title_type")
+    if not isinstance(candidate_id, str) or not candidate_id.strip():
+        raise ValueError("Step 02 final_selection is missing candidate_id.")
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("Step 02 final_selection is missing title.")
+    if title_type not in {"direct", "curiosity"}:
+        raise ValueError("Step 02 final_selection has an invalid title_type.")
 
     candidates = arena.get("candidates")
     if not isinstance(candidates, list):
-        raise ValueError("Shorts_Title_Pipeline.json candidates must be a list.")
+        raise ValueError("Step 02 candidates must be a list.")
+    matches = [row for row in candidates if isinstance(row, dict) and row.get("candidate_id") == candidate_id]
+    if len(matches) != 1:
+        raise ValueError("Selected candidate_id must match exactly one evaluated candidate.")
+    candidate = matches[0]
+    if candidate.get("title") != title or candidate.get("type") != title_type:
+        raise ValueError("Selected title/type does not match its evaluated candidate.")
 
-    validated_options = {}
-    final_candidates = arena.get("final_candidates")
-    if isinstance(final_candidates, list) and final_candidates:
-        if len(final_candidates) > 5:
-            raise ValueError("Step 02 may provide no more than five final candidates.")
-        for option in final_candidates:
-            if not isinstance(option, dict) or not isinstance(option.get("candidate_id"), str):
-                raise ValueError("Each final candidate must contain a candidate_id.")
-            candidate_id = option["candidate_id"]
-            if candidate_id in validated_options:
-                raise ValueError("Step 02 final_candidates contains duplicate candidate IDs.")
-            matches = [
-                row for row in candidates
-                if isinstance(row, dict) and row.get("candidate_id") == candidate_id
-            ]
-            if len(matches) != 1:
-                raise ValueError(f"Final candidate {candidate_id} must match exactly one source candidate.")
-            candidate = matches[0]
-            title_type = candidate.get("type")
-            if title_type not in {"direct", "curiosity"} or option.get("type") != title_type:
-                raise ValueError(f"Final candidate {candidate_id} has an invalid title type.")
-            title = option.get("title")
-            if not isinstance(title, str) or not title.strip() or candidate.get("title") != title:
-                raise ValueError(f"Final candidate {candidate_id} does not match its source title.")
-            evaluation = candidate.get("evaluation")
-            scores = evaluation.get("scores") if isinstance(evaluation, dict) else None
-            if not isinstance(scores, dict) or type(scores.get("total")) is not int or scores["total"] != option.get("score"):
-                raise ValueError(f"Final candidate {candidate_id} score does not match its evaluation.")
-            if evaluation.get("semantic_duplicate") is True:
-                raise ValueError(f"Final candidate {candidate_id} is marked as a semantic duplicate.")
-            status = option.get("status")
-            if status not in {"locked", "human_review_required"}:
-                raise ValueError(f"Final candidate {candidate_id} is not eligible for human review.")
-            gates = evaluation.get("hard_gates")
-            thumbnail_gate = candidate.get("thumbnail_gate")
-            thumbnail_status = thumbnail_gate.get("status") if isinstance(thumbnail_gate, dict) else None
-            if not isinstance(gates, dict):
-                raise ValueError(f"Final candidate {candidate_id} is missing Hard Gate results.")
-            if status == "locked":
-                if (
-                    scores["total"] < 85
-                    or evaluation.get("passed_hard_gates") is not True
-                    or thumbnail_status != "pass"
-                ):
-                    raise ValueError(f"Locked candidate {candidate_id} does not satisfy the 85-point full-gate criteria.")
-            else:
-                if scores["total"] < 75:
-                    raise ValueError(f"Human-review candidate {candidate_id} is below 75 points.")
-                queue = arena.get("human_review_queue")
-                queue_matches = [
-                    item for item in queue if isinstance(item, dict)
-                    and item.get("candidate_id") == candidate_id
-                    and item.get("type") == title_type
-                ] if isinstance(queue, list) else []
-                if len(queue_matches) != 1:
-                    raise ValueError(f"Human-review candidate {candidate_id} is missing its unique review-queue record.")
-                queue_item = queue_matches[0]
-                if queue_item.get("title") != title or queue_item.get("score") != scores["total"]:
-                    raise ValueError(f"Human-review candidate {candidate_id} queue record does not match.")
-            pending = [
-                gate for gate in ("content_alignment", "thumbnail_non_overlap")
-                if gates.get(gate) == "pending"
-            ]
-            if option.get("pending_gates", []) != pending:
-                raise ValueError(f"Final candidate {candidate_id} pending_gates do not match its Hard Gates.")
-            validated_options[candidate_id] = (option, candidate, evaluation, title_type)
-    else:
-        # Backward compatibility for existing Step 02 records containing only Direct/Curiosity options.
-        final_selection = arena.get("final_selection")
-        if not isinstance(final_selection, dict):
-            raise ValueError("Step 02 final_selection must contain Direct and Curiosity options.")
-        for title_type in ("direct", "curiosity"):
-            option = final_selection.get(title_type)
-            if not isinstance(option, dict) or not isinstance(option.get("candidate_id"), str):
-                raise ValueError(f"Step 02 must provide one final {title_type} candidate.")
-            candidate_id = option["candidate_id"]
-            matches = [
-                row for row in candidates
-                if isinstance(row, dict) and row.get("candidate_id") == candidate_id
-            ]
-            if len(matches) != 1:
-                raise ValueError(f"Final {title_type} option must match exactly one source candidate.")
-            candidate = matches[0]
-            title = option.get("title")
-            if candidate.get("type") != title_type or candidate.get("title") != title:
-                raise ValueError(f"Final {title_type} option does not match its source candidate.")
-            if not isinstance(title, str) or not title.strip():
-                raise ValueError(f"Final {title_type} title is empty.")
-            evaluation = candidate.get("evaluation")
-            scores = evaluation.get("scores") if isinstance(evaluation, dict) else None
-            if not isinstance(scores, dict) or type(scores.get("total")) is not int or scores["total"] != option.get("score"):
-                raise ValueError(f"Final {title_type} score does not match its evaluation.")
-            if evaluation.get("semantic_duplicate") is True:
-                raise ValueError(f"Final {title_type} option is marked as a semantic duplicate.")
-            if option.get("status") not in {"locked", "human_review_required"}:
-                raise ValueError(f"Final {title_type} option is not eligible for human review.")
-            if option["status"] == "locked":
-                thumbnail_gate = candidate.get("thumbnail_gate")
-                thumbnail_status = thumbnail_gate.get("status") if isinstance(thumbnail_gate, dict) else None
-                if scores["total"] < 85 or evaluation.get("passed_hard_gates") is not True or thumbnail_status != "pass":
-                    raise ValueError(f"Locked {title_type} option does not satisfy the 85-point full-gate criteria.")
-            else:
-                if scores["total"] < 75:
-                    raise ValueError(f"Human-review {title_type} option is below 75 points.")
-                queue = arena.get("human_review_queue")
-                queue_matches = [
-                    item for item in queue if isinstance(item, dict)
-                    and item.get("candidate_id") == candidate_id and item.get("type") == title_type
-                ] if isinstance(queue, list) else []
-                if len(queue_matches) != 1:
-                    raise ValueError(f"Human-review {title_type} option is missing its unique review-queue record.")
-                queue_item = queue_matches[0]
-                if queue_item.get("title") != title or queue_item.get("score") != scores["total"]:
-                    raise ValueError(f"Human-review {title_type} queue record does not match its candidate.")
-            validated_options[candidate_id] = (option, candidate, evaluation, title_type)
-
-    selected_id = approval.get("selected_title_id")
-    kind = approval.get("selected_title_type")
-    if not isinstance(selected_id, str) or not selected_id.strip():
-        raise ValueError("Manual approval must identify a final candidate by candidate ID.")
-    if selected_id not in validated_options:
-        raise ValueError("Manual approval candidate ID is not present in the validated finalist list.")
-    selected, candidate, evaluation, selected_type = validated_options[selected_id]
-    if kind != selected_type:
-        raise ValueError("Manual approval title type does not match the selected candidate.")
-
-    gates = evaluation.get("hard_gates")
+    evaluation = candidate.get("evaluation")
+    scores = evaluation.get("scores") if isinstance(evaluation, dict) else None
+    gates = evaluation.get("hard_gates") if isinstance(evaluation, dict) else None
+    if not isinstance(scores, dict) or type(scores.get("total")) is not int:
+        raise ValueError("Selected candidate is missing a valid AI evaluation score.")
+    if scores["total"] != selected.get("score") or scores["total"] < 75:
+        raise ValueError("Selected candidate score does not match or is below the minimum threshold.")
+    if evaluation.get("semantic_duplicate") is True:
+        raise ValueError("Selected candidate is marked as a semantic duplicate.")
     if not isinstance(gates, dict):
-        raise ValueError("Selected title is missing validated Hard Gate results.")
-    content_alignment = gates.get("content_alignment")
-    if content_alignment not in {"pass", "pending"}:
-        raise ValueError("Selected title has a failed or invalid Content Alignment Hard Gate.")
+        raise ValueError("Selected candidate is missing Hard Gate results.")
+    if gates.get("content_alignment") not in {"pass", "pending"}:
+        raise ValueError("Selected candidate failed Content Alignment.")
+    if gates.get("thumbnail_non_overlap") not in {"pass", "pending"}:
+        raise ValueError("Selected candidate failed Thumbnail Non-overlap.")
     if gates.get("expectation_matching") != "pass":
-        raise ValueError("Selected title did not pass the required Expectation Matching Hard Gate.")
+        raise ValueError("Selected candidate failed Expectation Matching.")
     thumbnail_gate = candidate.get("thumbnail_gate")
     thumbnail_status = thumbnail_gate.get("status") if isinstance(thumbnail_gate, dict) else None
-    if thumbnail_status not in {"pass", "pending"} or gates.get("thumbnail_non_overlap") != thumbnail_status:
-        raise ValueError("Selected title has an invalid or inconsistent thumbnail Hard Gate.")
-
-    pending_gates = [
-        gate for gate in ("content_alignment", "thumbnail_non_overlap")
-        if gates.get(gate) == "pending"
-    ]
-    if approval.get("pending_gates") != pending_gates:
-        raise ValueError("Approval pending_gates does not match the selected candidate's actual Hard Gates.")
-    if selected.get("pending_gates") is not None and selected.get("pending_gates") != pending_gates:
-        raise ValueError("Final selection pending_gates does not match the selected candidate.")
-    if not _valid_approval_timestamp(approval.get("approved_at")):
-        raise ValueError("Manual title approval is missing a valid approved_at timestamp.")
-    if not _valid_approval_timestamp(approval.get("reviewed_at")):
-        raise ValueError("Manual title approval is missing a valid reviewed_at timestamp.")
-    reviewer_note = approval.get("reviewer_note")
-    if not isinstance(reviewer_note, str) or not reviewer_note.strip():
-        raise ValueError("Manual title approval requires a non-empty reviewer_note.")
-    if "content_alignment" in pending_gates and not any(word in reviewer_note.casefold() for word in ("content", "script", "source", "evidence", "대본", "내용", "근거", "자료")):
-        raise ValueError("Reviewer note must record the pending Content Alignment check.")
-    if "thumbnail_non_overlap" in pending_gates and not any(word in reviewer_note.casefold() for word in ("thumbnail", "썸네일")):
-        raise ValueError("Reviewer note must record the pending thumbnail non-overlap check.")
+    if thumbnail_status not in {"pass", "pending"} or thumbnail_status != gates.get("thumbnail_non_overlap"):
+        raise ValueError("Selected candidate has inconsistent thumbnail Hard Gate results.")
+    pending_gates = [gate for gate in ("content_alignment", "thumbnail_non_overlap") if gates.get(gate) == "pending"]
+    if selected.get("pending_gates", []) != pending_gates:
+        raise ValueError("Selected candidate pending_gates do not match its Hard Gate results.")
 
     source = arena.get("source")
     if not isinstance(source, dict):
-        raise ValueError("Shorts_Title_Pipeline.json is missing its trend source metadata.")
+        raise ValueError("Step 02 is missing its trend source metadata.")
     return {
-        "candidate_id": selected_id,
-        "title_type": selected_type,
-        "title": selected["title"].strip(),
+        "candidate_id": candidate_id,
+        "title_type": title_type,
+        "title": title.strip(),
         "thumbnail_text": str(selected.get("thumbnail_text") or candidate.get("thumbnail_text") or "").strip(),
-        "score": selected["score"],
-        "approval_method": "manual",
-        "winner_reason": "",
+        "score": scores["total"],
+        "approval_method": "ai_auto",
+        "winner_reason": "Highest AI-evaluated score among eligible non-duplicate candidates.",
         "creative_advantage": "",
         "pending_gates": pending_gates,
     }, source
