@@ -68,7 +68,7 @@ _SCRIPT_DIR = Path(__file__).resolve().parent
 ROOT_DIR = _SCRIPT_DIR.parent if _SCRIPT_DIR.name == "source" else _SCRIPT_DIR
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
-DEFAULT_OUTPUT = ROOT_DIR / STEP01_RESULT_NAME
+DEFAULT_OUTPUT = ROOT_DIR / STEP01_OUTPUT_NAME
 
 
 def load_step01_settings(root_dir: Path = ROOT_DIR) -> tuple[dict[str, Any], Path]:
@@ -443,25 +443,21 @@ def save_collection(
     minimum_results: int = 5,
 ) -> None:
     stats = search_stats or {}
-    # Preserve the date-keyed target list while writing the latest candidate data.
     output_path = Path(output_path)
-    payload: dict[str, Any] = {}
-    if output_path.is_file():
-        previous = json.loads(output_path.read_text(encoding="utf-8"))
-        if isinstance(previous, dict):
-            for key, value in previous.items():
-                if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(key)) and isinstance(value, list):
-                    payload[key] = value
-    payload.update({
-        "status": "collected",
-        "collected_at": collected_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "region_code": region_code,
-        "category_id": str(selected["id"]),
-        "category_name": selected["name"],
-        "window_hours": int(stats.get("window_hours", 24)),
-        "video_count": len(videos),
-        "videos": videos,
-    })
+    data = {}
+    if videos:
+        data = {
+            "collected_at": collected_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "region_code": region_code,
+            "category_name": selected["name"],
+            "window_hours": int(stats.get("window_hours", 24)),
+            "video_count": len(videos),
+            "videos": videos,
+        }
+    payload = {
+        "videoCategoryId": int(selected["id"]),
+        "data": data,
+    }
     atomic_write_json(output_path, payload)
 
 def main() -> None:
@@ -512,7 +508,7 @@ def main() -> None:
     )
 
     if args.output is None:
-        args.output = ROOT_DIR / STEP01_RESULT_NAME
+        args.output = ROOT_DIR / STEP01_OUTPUT_NAME
 
     collected_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     save_collection(
