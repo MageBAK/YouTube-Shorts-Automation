@@ -1,0 +1,18 @@
+name: Quiet GitHub Cache
+description: Restore or save a GitHub Actions cache while suppressing transfer progress lines.
+inputs:
+  operation:
+    description: "Cache operation: restore or save."
+    required: true
+  path:
+    description: Path to the cache entry.
+    required: true
+  key:
+    description: Cache key.
+    required: true
+outputs:
+  cache-hit:
+    description: Whether the exact cache key was restored.
+runs:
+  using: node24
+  main: main.js
