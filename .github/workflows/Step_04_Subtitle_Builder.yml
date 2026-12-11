@@ -38,12 +38,13 @@ jobs:
               raise SystemExit("Step 03 script input was not found.")
 
           payload = json.loads(path.read_text(encoding="utf-8"))
-          required = {"title", "language", "target_duration_seconds", "hook", "ending", "scenes"}
-          if not isinstance(payload, dict) or not required.issubset(payload):
-              raise SystemExit("Step 03 input does not match the expected script schema.")
-          if not isinstance(payload["scenes"], list) or not payload["scenes"]:
-              raise SystemExit("Step 03 input must contain script scenes.")
-          print("Step 03 script input is present.")
+          if not isinstance(payload, list):
+              raise SystemExit("Step 03 input must be an array: [hook, scene..., ending].")
+          if len(payload) < 7:
+              raise SystemExit("Step 03 input must contain a hook, at least five scenes, and an ending.")
+          if any(not isinstance(item, str) or not item.strip() for item in payload):
+              raise SystemExit("Every Step 03 narration item must be a non-empty string.")
+          print(f"Step 03 input is valid: hook + {len(payload) - 2} scenes + ending.")
           PY
 
       - name: Build Subtitle Blocks
