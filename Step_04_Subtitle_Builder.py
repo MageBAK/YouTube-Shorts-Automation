@@ -277,6 +277,14 @@ def rebalance_blocks(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return blocks
 
 
+def capitalize_first_letter(word: str) -> str:
+    """Capitalize the first alphabetic character without changing the rest."""
+    for index, character in enumerate(word):
+        if character.isalpha():
+            return word[:index] + character.upper() + word[index + 1:]
+    return word
+
+
 def build_scene_blocks(
     scene: dict[str, str],
     scene_order: int,
@@ -289,6 +297,7 @@ def build_scene_blocks(
     words = narration.split()
     blocks: list[dict[str, Any]] = []
     current_words: list[str] = []
+    sentence_start = True
 
     def emit() -> None:
         if not current_words:
@@ -313,6 +322,10 @@ def build_scene_blocks(
         })
 
     for word in words:
+        if sentence_start:
+            word = capitalize_first_letter(word)
+            if any(character.isalpha() for character in word):
+                sentence_start = False
         wrap_words([word])
         candidate = current_words + [word]
         if current_words:
@@ -329,6 +342,7 @@ def build_scene_blocks(
         if is_sentence_end(word):
             emit()
             current_words = []
+            sentence_start = True
         elif is_soft_pause(word):
             punctuation = word.rstrip(CLOSING_QUOTES)
             if punctuation.endswith((":", "—", "–")) or len(" ".join(current_words)) >= MAX_LINE_CHARS * 0.75:
@@ -438,7 +452,7 @@ def run(
 
     print(
         f"Step 04 complete: {len(output['blocks'])} subtitle blocks "
-        f"from {len(validated_script['scenes'])} scenes."
+        f"from {len(validated_script['scenes'])} scenes plus the hook and ending."
     )
     print(f"Saved: {output_path}")
 
