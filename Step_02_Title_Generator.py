@@ -223,7 +223,8 @@ def category_synthesizer_prompt(
     current_year: int | None = None,
 ) -> str:
     year = current_year or datetime.now(timezone.utc).year
-    return f"""Create five reusable English YouTube Shorts title archetypes for this category.
+    return f"""Role: Template Synthesizer
+Create five reusable English YouTube Shorts title archetypes for this category.
 Current year: {year}
 Category: {category_name}
 Target audience: {target_audience or "General US YouTube Shorts audience"}
@@ -277,7 +278,8 @@ def ai_editor_prompt(rows, feedback="", current_year: int | None = None, tone_ta
         for x in rows
     ]
     forbidden_text = ", ".join(f'"{term}"' for term in DEFAULT_FORBIDDEN_TERMS)
-    return f"""Refine English YouTube Shorts titles for conversational rhythm, mobile readability, and optimal length.
+    return f"""Role: Title & Copy Refiner
+Refine English YouTube Shorts titles for conversational rhythm, mobile readability, and optimal length.
 Current year: {year}.\nTone tag: {tone_tag}. Match this tone in natural US English without exaggeration or unsupported claims.\nDo not use an earlier year as current framing. If a title contains a stale year, replace it with {year} only when the title is clearly about the current year; otherwise remove the year reference. Preserve a year only when it is explicitly required to identify an established historical event or is directly supported by the source material as part of the subject.
 Target length: aim for a visual_width between 48 and 58. For ordinary mixed-case English titles, this is approximately 48–58 characters including spaces, or about 8–11 words. The pipeline's visual_width metric is authoritative: consecutive ALL-CAPS ASCII letters count double when the run has at least two letters, and emoji count double.
 - If current_visual_width is under 48, expand the phrasing with concrete, truthful specificity, such as a clearer subject, scope, stakes, or context already supported by the title and available source information. Aim for 48–58.
@@ -337,11 +339,11 @@ def generator_a_prompt(data, feedback="", locked="", archetypes=None):
     return f"""Create English-only US YouTube Shorts titles.
 Current year: {year}
 Category: {data.get('category_name', 'General')}
-Role: Generator A — Direct. Favor concrete information, clarity, specificity, and immediate comprehension.
+Role: Direct Title & Copy Generator. Favor concrete information, clarity, specificity, and immediate comprehension.
 Timeliness requirement: The current year is {year}. Do not use any earlier year as current framing or imply that an old year is the present. Use a year only when it is explicitly present in the source titles as part of a specific historical event or subject; otherwise omit year references. Never invent a year.
 Length requirement: Each title MUST target visual_width 48–58. For ordinary mixed-case English Title Case, this is approximately 48–58 characters including spaces, or about 8–11 words. The pipeline metric is authoritative: consecutive ALL-CAPS ASCII letters count double when the run has at least two letters, and emoji count double. Titles with visual_width 47 or below are too short and lose length points; add a specific subject, scope, or concrete context supported by the source material so the title reaches 48–58. Do not pad with repetition or sacrifice clarity, accuracy, or natural phrasing.
 {mix}
-Generate exactly six distinct Direct title-only candidates.
+Generate exactly six distinct Direct title candidates.
 Use the archetypes as structures, not as factual claims. Any factual implication must be supported by the provided source titles/content.
 Forbidden terms (strictly never use any of these words/phrases, case-insensitive): {forbidden_text}.
 Avoid numeric prefixes, explanations, hooks, hashtags, unsupported claims, vague fandom references, and excessive clickbait.
@@ -374,12 +376,12 @@ def generator_b_prompt(data, feedback="", locked="", archetypes=None):
     return f"""Create English-only US YouTube Shorts titles.
 Current year: {year}
 Category: {data.get('category_name', 'General')}
-Role: Generator B — Curiosity. Favor a truthful curiosity gap, twist, contrast, or story tension.
+Role: Curiosity Title & Copy Generator. Favor a truthful curiosity gap, twist, contrast, or story tension.
 Timeliness requirement: The current year is {year}. Do not use any earlier year as current framing or imply that an old year is the present. Use a year only when it is explicitly present in the source titles as part of a specific historical event or subject; otherwise omit year references. Never invent a year.
 Length requirement: Each title MUST target visual_width 48–58. For ordinary mixed-case English Title Case, this is approximately 48–58 characters including spaces, or about 8–11 words. The pipeline metric is authoritative: consecutive ALL-CAPS ASCII letters count double when the run has at least two letters, and emoji count double. Titles with visual_width 47 or below are too short and lose length points; build out the contrast, stakes, or specific scenario with details supported by the source material so the title reaches 48–58. Do not pad with repetition or sacrifice curiosity, clarity, accuracy, or natural phrasing.
 {mix}
-Generate exactly six distinct Curiosity title-only candidates.
-Create a different angle and wording from Generator A. Curiosity must not become deception or an unsupported promise.
+Generate exactly six distinct Curiosity title candidates.
+Create a different angle and wording from the Direct Title & Copy Generator. Curiosity must not become deception or an unsupported promise.
 Use the archetypes as structures, not as factual claims. Any factual implication must be supported by the provided source titles/content.
 Forbidden terms (strictly never use any of these words/phrases, case-insensitive): {forbidden_text}.
 Avoid numeric prefixes, explanations, hooks, hashtags, unsupported claims, vague fandom references, and excessive clickbait.
@@ -415,7 +417,8 @@ def ai_judge_prompt(
         {"candidate_id": row["candidate_id"], "title": row["title"], "type": row["type"]}
         for row in (comparison_rows if comparison_rows is not None else rows)
     ]
-    return f"""Evaluate every English YouTube Shorts title candidate for category: {category_name}.
+    return f"""Role: Candidate Evaluator
+Evaluate every English YouTube Shorts title candidate for category: {category_name}.
 Step 1 titles and uploader descriptions are source evidence. Each description applies only to its paired title; do not combine facts across sources.
 Available Step 1 title/description evidence: {json.dumps(source_evidence or [], ensure_ascii=False)}
 Use only the available Step 1 evidence and category context; do not claim this verifies the actual video.
@@ -461,7 +464,7 @@ def validate_ai_judge_output(
     comparison_rows=None,
 ):
     if not isinstance(payload, dict) or not isinstance(payload.get("evaluations"), list):
-        raise ValueError("AI Judge response must contain evaluations")
+        raise ValueError("Candidate Evaluator response must contain evaluations")
     lookup = {
         row["candidate_id"]: row
         for row in (comparison_rows if comparison_rows is not None else rows)
@@ -470,15 +473,15 @@ def validate_ai_judge_output(
     evaluations = payload["evaluations"]
     ids = [item.get("candidate_id") for item in evaluations if isinstance(item, dict)]
     if len(ids) != len(evaluations) or len(ids) != len(batch_ids) or set(ids) != batch_ids:
-        raise ValueError("AI Judge must return exactly one evaluation for every candidate in this batch")
+        raise ValueError("Candidate Evaluator must return exactly one evaluation for every candidate in this batch")
     if len(set(ids)) != len(ids):
-        raise ValueError("AI Judge returned duplicate candidate evaluations")
+        raise ValueError("Candidate Evaluator returned duplicate candidate evaluations")
     output = []
     for item in evaluations:
         candidate_id = item["candidate_id"]
         raw_scores = item.get("scores")
         if not isinstance(raw_scores, dict):
-            raise ValueError(f"AI Judge scores missing for {candidate_id}")
+            raise ValueError(f"Candidate Evaluator scores missing for {candidate_id}")
         scores = {}
         for key, maximum in AI_SCORE_LIMITS.items():
             value = raw_scores.get(key)
@@ -487,7 +490,7 @@ def validate_ai_judge_output(
             scores[key] = value
         gates = item.get("hard_gates")
         if not isinstance(gates, dict):
-            raise ValueError(f"AI Judge Hard Gates missing for {candidate_id}")
+            raise ValueError(f"Candidate Evaluator Hard Gates missing for {candidate_id}")
         content, thumbnail, expectation = gates.get("content_alignment"), gates.get("thumbnail_non_overlap"), gates.get("expectation_matching")
         if content not in {"pass", "fail", "pending"} or thumbnail not in {"pass", "fail", "pending"}:
             raise ValueError(f"Invalid content/thumbnail gate for {candidate_id}")
@@ -522,11 +525,11 @@ def validate_ai_judge_output(
         expectation = "pass" if expectation_score >= 3 else "fail"
         feedback = item.get("feedback")
         if not isinstance(feedback, str) or not feedback.strip():
-            raise ValueError(f"AI Judge feedback missing for {candidate_id}")
+            raise ValueError(f"Candidate Evaluator feedback missing for {candidate_id}")
         semantic_duplicate, duplicate_of = item.get("semantic_duplicate"), item.get("duplicate_of")
         redundancy_reason = item.get("redundancy_reason")
         if not isinstance(semantic_duplicate, bool):
-            raise ValueError(f"AI Judge semantic_duplicate must be boolean for {candidate_id}")
+            raise ValueError(f"Candidate Evaluator semantic_duplicate must be boolean for {candidate_id}")
         if semantic_duplicate:
             if not isinstance(duplicate_of, str) or duplicate_of not in lookup or duplicate_of == candidate_id:
                 semantic_duplicate = False
