@@ -113,7 +113,7 @@ def _start_gemma_server() -> str:
         port = max(1, min(65535, int(os.getenv("STEP02_LLAMA_PORT", "8080"))))
         context_size = max(2048, int(os.getenv("STEP02_CONTEXT_SIZE", "8192")))
         threads = max(1, int(os.getenv("STEP02_THREADS", str(os.cpu_count() or 4))))
-        flash_attention = os.getenv("STEP02_FLASH_ATTN", "auto").strip().lower()
+        flash_attention = os.getenv("STEP02_FLASH_ATTN", "on").strip().lower()
         if flash_attention not in {"on", "off", "auto"}:
             raise ValueError("STEP02_FLASH_ATTN must be one of: on, off, auto.")
         server_dir = Path(server_path).resolve().parent if os.sep in server_path else None
@@ -344,16 +344,16 @@ def _generator_prompt(data, feedback="", locked="", archetypes=None, title_type=
     titles = [row.get("title", "") for row in data.get("titles", []) if row.get("title")][:10]
     evidence = [
         {
-            "rank": item.get("rank"),
-            "title": str(item.get("title", ""))[:180],
-            "description": str(item.get("description", ""))[:140],
+            "r": item.get("rank"),
+            "t": str(item.get("title", ""))[:140],
+            "d": str(item.get("description", ""))[:140],
         }
         for item in data.get("trend_evidence", [])[:10]
         if isinstance(item, dict) and item.get("title")
     ]
     patterns = archetypes or data.get("archetypes", [])
-    evidence_text = json.dumps(evidence, ensure_ascii=False)
-    pattern_text = json.dumps(patterns, ensure_ascii=False)
+    evidence_text = json.dumps(evidence, ensure_ascii=False, separators=(",", ":"))
+    pattern_text = json.dumps(patterns, ensure_ascii=False, separators=(",", ":"))
     forbidden_text = ", ".join(f'"{term}"' for term in DEFAULT_FORBIDDEN_TERMS)
     mix = (
         f"Use {data.get('trend_percent', 0)}% observed trend structures and "
@@ -381,7 +381,7 @@ def _generator_prompt(data, feedback="", locked="", archetypes=None, title_type=
     return f"""Step 02 shared generation context
 Category: {data.get('category_name', 'General')}
 Current year: {year}
-Paired title/description evidence (top 10): {evidence_text}
+Step 1 evidence (top 10; r=rank, t=title, d=description): {evidence_text}
 Category archetypes: {pattern_text}
 Shared rules:
 - Use natural US English; do not invent facts, dates, people, or events. Each description applies only to its paired title.
@@ -426,9 +426,9 @@ def ai_judge_prompt(
 ):
     evidence_brief = [
         {
-            "rank": item.get("rank"),
-            "title": str(item.get("title", ""))[:180],
-            "description": str(item.get("description", ""))[:140],
+            "r": item.get("rank"),
+            "t": str(item.get("title", ""))[:140],
+            "d": str(item.get("description", ""))[:140],
         }
         for item in (source_evidence or [])[:10]
         if isinstance(item, dict) and item.get("title")
@@ -445,7 +445,7 @@ def ai_judge_prompt(
     return f"""Role: Candidate Evaluator
 Evaluate every English title and thumbnail-text pair for category: {category_name}.
 Step 1 titles and uploader descriptions are source evidence. Each description applies only to its paired title; do not combine facts across sources.
-Available Step 1 title/description evidence (top 10): {json.dumps(evidence_brief, ensure_ascii=False)}
+Available Step 1 evidence (top 10; r=rank, t=title, d=description): {json.dumps(evidence_brief, ensure_ascii=False, separators=(",", ":"))}
 Use only the available Step 1 evidence and category context; do not claim this verifies the actual video.
 Each candidate includes its own thumbnail_text. Evaluate the pair together.
 Locked title to avoid: {locked_title or "None"}
@@ -471,8 +471,8 @@ Semantic duplicate review (integrated into this single Judge call):
 Do not select one overall winner and do not auto-approve. Python retains up to five eligible candidates for manual approval.
 Calculate each candidate total exactly: raw_total = six AI dimension scores + supplied Python length_score; available_max = 100 minus points excluded for pending dimensions; normalized total = round(raw_total / available_max * 100).
 Every candidate in the current batch must receive exactly one evaluation. Do not output evaluations for comparison-list entries outside this batch.
-Global candidates for duplicate comparison: {json.dumps(comparison_brief, ensure_ascii=False)}
-Candidates to evaluate in this batch: {json.dumps(brief, ensure_ascii=False)}
+Global candidates for duplicate comparison: {json.dumps(comparison_brief, ensure_ascii=False, separators=(",", ":"))}
+Candidates to evaluate in this batch: {json.dumps(brief, ensure_ascii=False, separators=(",", ":"))}
 Return JSON only:
 {{"evaluations":[{{"candidate_id":"...","scores":{{"content_alignment":0,"click_potential":0,"clarity":0,"novelty":0,"retention_potential":0,"thumbnail_synergy":0}},
 "hard_gates":{{"content_alignment":"pass|fail|pending","thumbnail_non_overlap":"pass|fail","expectation_matching":"pass|fail","expectation_score":1}},
@@ -719,6 +719,12 @@ def remove_exact_duplicates(rows: Iterable[dict[str, Any]]) -> tuple[list[dict[s
     return accepted, rejected
 
 
+THUMBNAIL_OVERLAP_STOP_WORDS = frozenset({
+    "a", "an", "the", "to", "of", "and", "or", "in", "on", "is", "it", "for",
+    "with", "at", "by",
+})
+
+
 def apply_python_rules(
     rows: Iterable[dict[str, Any]],
     thumbnail_text: str = "",
@@ -745,8 +751,8 @@ def apply_python_rules(
             reasons.append("thumbnail_jaccard_ge_0_50")
         title_terms = [word.casefold() for word in _ASCII_WORD_RE.findall(title)]
         copy_terms = [word.casefold() for word in _ASCII_WORD_RE.findall(candidate_thumbnail)]
-        stop_words = {"a", "an", "the", "to", "of", "and", "or", "in", "on", "is", "it", "for", "with", "at", "by"}
-        title_content = [word for word in title_terms if word not in stop_words]
+
+        title_content = [word for word in title_terms if word not in THUMBNAIL_OVERLAP_STOP_WORDS]
         copy_content = [word for word in copy_terms if word not in stop_words]
         title_pairs = set(zip(title_content, title_content[1:]))
         copy_pairs = set(zip(copy_content, copy_content[1:]))
@@ -1680,17 +1686,17 @@ def _evaluate_judge_batch(
 
 def _run_ai_judge(rows, source, thumbnail_text, locked_title, content_context, history):
     batch_size = 6
-    judge_a_evals = []
-    judge_a_meta = {}
+    judge_evals = []
+    judge_meta = {}
 
     def evaluate_with_fallback(batch):
-        nonlocal judge_a_meta
+        nonlocal judge_meta
         try:
-            result, judge_a_meta = _evaluate_judge_batch(
+            result, judge_meta = _evaluate_judge_batch(
                 batch, source, thumbnail_text, locked_title, content_context,
                 history, "candidate_evaluator", rows,
             )
-            judge_a_evals.extend(result["evaluations"])
+            judge_evals.extend(result["evaluations"])
         except JudgeExecutionError as exc:
             message = str(exc).casefold()
             split_markers = (
@@ -1711,22 +1717,15 @@ def _run_ai_judge(rows, source, thumbnail_text, locked_title, content_context, h
     for start in range(0, len(rows), batch_size):
         evaluate_with_fallback(rows[start:start + batch_size])
 
-    judge_b_meta = judge_a_meta
-    judge_a_by_id = {item["candidate_id"]: item for item in judge_a_evals}
-    judge_b_by_id = judge_a_by_id
-    combined = []
+    judge_by_id = {item["candidate_id"]: item for item in judge_evals}
     scored_by_id: dict[str, dict[str, Any]] = {}
     for row in rows:
         candidate_id = row["candidate_id"]
-        judge_a = judge_a_by_id[candidate_id]
-        judge_b = judge_b_by_id[candidate_id]
-        scores_a = judge_a["scores"]
-        scores_b = judge_b["scores"]
-        scores = {key: int(scores_a[key]) for key in AI_SCORE_LIMITS}
+        judge = judge_by_id[candidate_id]
+        judge_scores = judge["scores"]
+        scores = {key: int(judge_scores[key]) for key in AI_SCORE_LIMITS}
         scores["length_score"] = row["length_score"]
-        scores["excluded_dimensions"] = sorted(set(
-            scores_a.get("excluded_dimensions", []) + scores_b.get("excluded_dimensions", [])
-        ))
+        scores["excluded_dimensions"] = sorted(set(judge_scores.get("excluded_dimensions", [])))
         scores["available_max"] = 100 - sum(
             AI_SCORE_LIMITS[key]
             for key in scores["excluded_dimensions"]
@@ -1744,42 +1743,29 @@ def _run_ai_judge(rows, source, thumbnail_text, locked_title, content_context, h
         candidate_id: scores["total"]
         for candidate_id, scores in scored_by_id.items()
     }
-    duplicate_consensus = {
-        candidate_id: judge_a_by_id[candidate_id].get("duplicate_of")
-        for candidate_id in judge_a_by_id
-        if (
-            judge_a_by_id[candidate_id].get("semantic_duplicate") is True
-            and judge_b_by_id[candidate_id].get("semantic_duplicate") is True
-            and judge_a_by_id[candidate_id].get("duplicate_of")
-            == judge_b_by_id[candidate_id].get("duplicate_of")
-        )
+    duplicate_candidates = {
+        candidate_id: judge.get("duplicate_of")
+        for candidate_id, judge in judge_by_id.items()
+        if judge.get("semantic_duplicate") is True
     }
     type_by_id = {row["candidate_id"]: row.get("type") for row in rows}
     valid_duplicates = {
         candidate_id: target_id
-        for candidate_id, target_id in duplicate_consensus.items()
+        for candidate_id, target_id in duplicate_candidates.items()
         if (
             target_id in combined_totals
-            and target_id not in duplicate_consensus
+            and target_id not in duplicate_candidates
             and type_by_id.get(target_id) == type_by_id.get(candidate_id)
             and combined_totals[target_id] > combined_totals[candidate_id]
         )
     }
+
+    combined = []
     for row in rows:
         candidate_id = row["candidate_id"]
-        judge_a = judge_a_by_id[candidate_id]
-        judge_b = judge_b_by_id[candidate_id]
+        judge = judge_by_id[candidate_id]
         scores = scored_by_id[candidate_id]
-
-        gates_a, gates_b = judge_a["hard_gates"], judge_b["hard_gates"]
-        gates = {}
-        for key in ("content_alignment", "thumbnail_non_overlap", "expectation_matching"):
-            left, right = gates_a[key], gates_b[key]
-            gates[key] = "fail" if "fail" in (left, right) else "pass" if left == right == "pass" else "pending"
-        gates["expectation_score"] = min(
-            int(gates_a["expectation_score"]),
-            int(gates_b["expectation_score"]),
-        )
+        gates = dict(judge["hard_gates"])
         duplicate_of = valid_duplicates.get(candidate_id)
         duplicate = duplicate_of is not None
         passed_hard_gates = all(
@@ -1793,27 +1779,19 @@ def _run_ai_judge(rows, source, thumbnail_text, locked_title, content_context, h
             "semantic_duplicate": duplicate,
             "duplicate_of": duplicate_of,
             "redundancy_reason": (
-                " | ".join(
-                    value for value in (
-                        judge_a.get("redundancy_reason", ""),
-                        judge_b.get("redundancy_reason", ""),
-                    )
-                    if value and value != "None"
-                )[:1000] or "None"
+                str(judge.get("redundancy_reason", ""))[:1000] or "None"
             ) if duplicate else "None",
-            "feedback": (
-                "Single Judge: " + str(judge_a.get("feedback", ""))[:1000]
-            ),
+            "feedback": "Single Judge: " + str(judge.get("feedback", ""))[:1000],
             "hard_gate_pass": passed_hard_gates,
             "passed_hard_gates": passed_hard_gates,
             "score_pass": scores["total"] >= AUTO_PASS_MIN_SCORE,
             "judge_reviews": {
                 "single_judge": {
-                    "manufacturer": judge_a_meta.get("manufacturer"),
-                    "model_id": judge_a_meta.get("model_id"),
-                    "scores": judge_a["scores"],
-                    "hard_gates": judge_a["hard_gates"],
-                    "semantic_duplicate": judge_a.get("semantic_duplicate", False),
+                    "manufacturer": judge_meta.get("manufacturer"),
+                    "model_id": judge_meta.get("model_id"),
+                    "scores": judge["scores"],
+                    "hard_gates": judge["hard_gates"],
+                    "semantic_duplicate": judge.get("semantic_duplicate", False),
                 },
                 "legacy_judge_b_mirror": True,
             },
@@ -1822,13 +1800,12 @@ def _run_ai_judge(rows, source, thumbnail_text, locked_title, content_context, h
         "evaluations": {item["candidate_id"]: item for item in combined},
         "judge_assignments": {
             "single_judge": {
-                "manufacturer": judge_a_meta.get("manufacturer"),
-                "model_id": judge_a_meta.get("model_id"),
+                "manufacturer": judge_meta.get("manufacturer"),
+                "model_id": judge_meta.get("model_id"),
             },
             "legacy_judge_b_mirror": True,
         },
     }
-
 
 def run_pipeline() -> dict[str, Any]:
     videos = load_json(VIDEOS)
