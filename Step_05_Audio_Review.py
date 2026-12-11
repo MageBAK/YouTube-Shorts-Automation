@@ -106,6 +106,22 @@ def gemma_phase(work):
         "critical_issues and observations arrays. No markdown. "
         "REFERENCE SCRIPT: " + script + " REFERENCE SUBTITLES: " + step04
     )
+    plan_path = os.environ.get("STEP05_EXPRESSION_PLAN_FILE", "").strip()
+    if plan_path and Path(plan_path).is_file():
+        plan = json.loads(Path(plan_path).read_text(encoding="utf-8"))
+        target = {
+            "selected_speaker": plan.get("speaker"),
+            "speaker_reason": plan.get("speaker_reason"),
+            "voice_profile": plan.get("voice_profile"),
+            "scene_directions": plan.get("scenes", {}),
+        }
+        prompt += (
+            " PRE-GENERATION VOICE DIRECTION TO VERIFY: "
+            + json.dumps(target, ensure_ascii=False)
+            + " Judge emotional_fit against these intended directions, while allowing natural "
+            "variation and preserving intelligibility. Confirm the selected speaker remains "
+            "consistent throughout the recording."
+        )
     command = [
         binary, "-m", model_path, "--mmproj", mmproj_path, "--ctx-size", "8192",
         "--threads", str(max(2, min(os.cpu_count() or 2, 8))), "-ngl", "0",
