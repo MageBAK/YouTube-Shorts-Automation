@@ -1,0 +1,102 @@
+name: Step 04 | Subtitle Builder
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: step-04-subtitle-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-subtitles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Prepare Subtitle Builder Workspace
+        uses: actions/checkout@v7
+        with:
+          ref: \${{ github.ref_name }}
+
+      - name: Prepare Python Runtime
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Validate Step 03 Script Input
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          path = Path("Step_03_Script_Generation.json")
+          if not path.is_file():
+              raise SystemExit("Step 03 script input was not found.")
+
+          payload = json.loads(path.read_text(encoding="utf-8"))
+          required = {"title", "language", "target_duration_seconds", "hook", "ending", "scenes"}
+          if not isinstance(payload, dict) or not required.issubset(payload):
+              raise SystemExit("Step 03 input does not match the expected script schema.")
+          if not isinstance(payload["scenes"], list) or not payload["scenes"]:
+              raise SystemExit("Step 03 input must contain script scenes.")
+          print("Step 03 script input is present.")
+          PY
+
+      - name: Build Subtitle Blocks
+        env:
+          STEP04_INPUT_PATH: \${{ github.workspace }}/Step_03_Script_Generation.json
+          STEP04_OUTPUT_PATH: \${{ github.workspace }}/Step_04_Subtitles.json
+        run: python Step_04_Subtitle_Builder.py --force
+
+      - name: Validate Step 04 Subtitle Output
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          path = Path("Step_04_Subtitles.json")
+          output = json.loads(path.read_text(encoding="utf-8"))
+          if not isinstance(output, dict):
+              raise SystemExit("Step 04 output must be a JSON object.")
+          if output.get("status") != "awaiting_manual_review":
+              raise SystemExit("Step 04 output must await manual review.")
+          if output.get("approval", {}).get("status") != "pending":
+              raise SystemExit("Step 04 approval status must remain pending.")
+
+          blocks = output.get("blocks")
+          if not isinstance(blocks, list) or not blocks:
+              raise SystemExit("Step 04 output must contain subtitle blocks.")
+          for index, block in enumerate(blocks, 1):
+              layout = block.get("layout", {})
+              lines = layout.get("lines")
+              if not isinstance(lines, list) or not 1 <= len(lines) <= 2:
+                  raise SystemExit(f"Subtitle block {index} must contain one or two lines.")
+              if any(not isinstance(line, str) or len(line) > 22 for line in lines):
+                  raise SystemExit(f"Subtitle block {index} exceeds the 22-character line limit.")
+              timing = block.get("timing", {})
+              if timing.get("start_seconds") is not None or timing.get("end_seconds") is not None:
+                  raise SystemExit(f"Subtitle block {index} timing must remain unassigned for Step 05.")
+          print(f"Step 04 subtitle output is valid: {len(blocks)} blocks.")
+          PY
+
+      - name: Save Step 04 Subtitle JSON
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUTPUT_PATH="Step_04_Subtitles.json"
+          if [ -z "$(git status --porcelain -- "$OUTPUT_PATH")" ]; then
+            echo "No new subtitle output was written."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$OUTPUT_PATH"
+          git commit --quiet -m "Save Step 04 subtitle output"
+          git pull --quiet --rebase origin "$GITHUB_REF_NAME"
+          git push --quiet origin "HEAD:$GITHUB_REF_NAME"
