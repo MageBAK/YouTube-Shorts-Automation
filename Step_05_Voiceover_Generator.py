@@ -1,26 +1,156 @@
 #!/usr/bin/env python3
-"""Step 05: generate context-aware Qwen3-TTS voiceover and subtitle timing."""
+"""Step 05: plan voice direction, generate voiceover, and review audio."""
 from __future__ import annotations
 
 import argparse
 import asyncio
+import difflib
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent
+SETTINGS = ROOT / "Step_05_Voiceover_Generator.json"
+STEP02 = ROOT / "Step_02_Title_Generator.json"
+STEP03 = ROOT / "Step_03_Script_Generation.json"
+STEP04 = ROOT / "Step_04_Subtitle_Builder.json"
 STEP02_PATH = ROOT / "Step_02_Title_Generator.json"
 STEP03_PATH = ROOT / "Step_03_Script_Generation.json"
 STEP04_PATH = ROOT / "Step_04_Subtitle_Builder.json"
 SETTINGS_PATH = ROOT / "Step_05_Voiceover_Generator.json"
 DEFAULT_AUDIO_PATH = ROOT / "Step_05_Voiceover_Generator.mp3"
 DEFAULT_SUBTITLE_PATH = ROOT / "Step_05_Voiceover_Generator.srt"
+CFG = ROOT / "Step_05_Audio_Review.json"
+SCRIPT = ROOT / "Step_03_Script_Generation.json"
+SUBS = ROOT / "Step_04_Subtitle_Builder.json"
+AUDIO = ROOT / "Step_05_Voiceover_Generator.mp3"
+SRT = ROOT / "Step_05_Voiceover_Generator.srt"
+WORD = re.compile(r"[a-z0-9]+(?:['’][a-z0-9]+)?", re.I)
+TIME = re.compile(r"^(\d{2}):(\d{2}):(\d{2}),(\d{3}) --> (\d{2}):(\d{2}):(\d{2}),(\d{3})$")
 
+def read_json(path: Path) -> Any:
+    if not path.is_file():
+        raise FileNotFoundError(f"Required Step 05 input is missing: {path}")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def build_context() -> dict[str, Any]:
+    title_data = read_json(STEP02)
+    script = read_json(STEP03)
+    subtitles = read_json(STEP04)
+    if not isinstance(title_data, list) or len(title_data) < 2:
+        raise ValueError("Step 02 must contain [title, thumbnail_text].")
+    if not isinstance(script, list) or len(script) < 7 or any(not isinstance(x, str) or not x.strip() for x in script):
+        raise ValueError("Step 03 must contain hook, at least five scenes, and ending.")
+    if not isinstance(subtitles, list) or not subtitles:
+        raise ValueError("Step 04 must contain ordered [scene_id, text] pairs.")
+    segments = {"hook": script[0].strip()}
+    for index, narration in enumerate(script[1:-1], 1):
+        segments[f"scene_{index:02d}"] = narration.strip()
+    segments["ending"] = script[-1].strip()
+    allowed = set(segments)
+    for index, row in enumerate(subtitles, 1):
+        if not isinstance(row, list) or len(row) != 2 or not all(isinstance(x, str) and x.strip() for x in row):
+            raise ValueError(f"Invalid Step 04 row {index}.")
+        if row[0].strip() not in allowed:
+            raise ValueError(f"Step 04 row {index} references unknown scene {row[0]!r}.")
+    return {
+        "title": str(title_data[0]).strip(),
+        "thumbnail_text": str(title_data[1]).strip(),
+        "segments": segments,
+    }
+
+
+def run_gemma(prompt: str) -> dict[str, Any]:
+    model = os.environ.get("STEP05_GEMMA_MODEL_FILE", "").strip()
+    binary = os.environ.get("LLAMA_CLI", "").strip() or shutil.which("llama-cli")
+    if not binary or not Path(binary).is_file() or not model or not Path(model).is_file():
+        raise RuntimeError("Text-only llama-cli or Gemma 4 E4B-it GGUF is unavailable.")
+    command = [
+        binary, "-m", model, "--ctx-size", "4096",
+        "--threads", str(max(2, min(os.cpu_count() or 2, 8))), "-ngl", "0",
+        "--temp", "0.1", "--top-p", "0.8", "--top-k", "40",
+        "-n", "2048", "--prompt", prompt,
+    ]
+    result = subprocess.run(command, check=False, capture_output=True, text=True, timeout=2400)
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"Gemma voice-direction planning failed (exit {result.returncode}).\n"
+            + (result.stdout or "")[-4000:] + (result.stderr or "")[-4000:]
+        )
+    decoder = json.JSONDecoder()
+    output = result.stdout or ""
+    for match in re.finditer(r"\{", output):
+        try:
+            candidate, _ = decoder.raw_decode(output[match.start():])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(candidate, dict) and "speaker" in candidate and "scenes" in candidate:
+            return candidate
+    raise RuntimeError("Gemma did not return valid JSON: " + output[-3000:] + (result.stderr or "")[-1000:])
+
+
+def create_plan() -> dict[str, Any]:
+    settings = read_json(SETTINGS)
+    context = build_context()
+    selection = settings.get("speaker_selection", {})
+    candidates = selection.get("candidates", [])
+    if not candidates:
+        raise ValueError("speaker_selection.candidates must contain approved Qwen3-TTS speakers.")
+    prompt = (
+        "You are the voice director for a US English YouTube Shorts documentary. "
+        "This is a PRE-GENERATION planning task: no audio exists yet. Analyze the complete narration, "
+        "select exactly one speaker for the entire video from this exact Qwen3-TTS supported list: "
+        + json.dumps(candidates, ensure_ascii=False)
+        + ". Prefer an English-native speaker. Keep the same speaker across all scenes. "
+        "Then create one expressive but controlled acting direction for every scene. "
+        "Directions will be passed as natural-language instruct text to Qwen3-TTS CustomVoice. "
+        "Specify emotion, delivery, pace, and emphasis. Do not invent numeric pitch/rate controls, "
+        "do not overact, and do not rewrite the narration. "
+        "Story title: " + context["title"] + ". Thumbnail: " + context["thumbnail_text"] + ". "
+        "Scene narration JSON: " + json.dumps(context["segments"], ensure_ascii=False) + ". "
+        "Return ONLY JSON with this schema: "
+        '{"speaker":"exact candidate id","speaker_reason":"brief reason",'
+        '"voice_profile":"overall vocal identity to maintain",'
+        '"scenes":{"exact_scene_id":{"label":"short label","emotion":"emotion",'
+        '"delivery":"delivery style","pace":"natural language pace","emphasis":"key emphasis",'
+        '"instruction":"concise natural language acting direction"}}}. '
+        "Include every scene ID exactly once."
+    )
+    raw = run_gemma(prompt)
+    allowed_speakers = {str(item.get("id", "")).strip() for item in candidates if isinstance(item, dict)}
+    speaker = str(raw.get("speaker", "")).strip()
+    if speaker not in allowed_speakers:
+        raise ValueError(f"Gemma selected unapproved speaker {speaker!r}; allowed: {sorted(allowed_speakers)}")
+    voice_profile = str(raw.get("voice_profile", "")).strip()
+    scenes = raw.get("scenes")
+    if not voice_profile or not isinstance(scenes, dict) or set(scenes) != set(context["segments"]):
+        raise ValueError("Gemma plan must include a voice_profile and exactly one entry for every script scene.")
+    fields = ("label", "emotion", "delivery", "pace", "emphasis", "instruction")
+    clean_scenes = {}
+    for scene_id in context["segments"]:
+        item = scenes[scene_id]
+        if not isinstance(item, dict):
+            raise ValueError(f"Gemma scene {scene_id} must be a JSON object.")
+        clean_scenes[scene_id] = {}
+        for field in fields:
+            value = str(item.get(field, "")).strip()
+            if not value:
+                raise ValueError(f"Gemma scene {scene_id} is missing {field}.")
+            clean_scenes[scene_id][field] = value[:1200]
+    return {
+        "schema_version": 1,
+        "speaker": speaker,
+        "speaker_reason": str(raw.get("speaker_reason", "")).strip()[:1000],
+        "voice_profile": voice_profile[:1000],
+        "scenes": clean_scenes,
+    }
 
 def load_json(path: Path) -> Any:
     if not path.is_file():
@@ -165,7 +295,7 @@ def build_expression_instruction(
     instruction = (
         "Narrate in English for a US YouTube Shorts audience. Keep the same speaker identity and "
         "consistent vocal character throughout the video. "
-        (f"Video title: {context['title']}. Thumbnail angle: {context['thumbnail_text']}. "
+        + (f"Video title: {context['title']}. Thumbnail angle: {context['thumbnail_text']}. "
          if context["title_context_relevant"] else
          "Ignore Step 02 title/thumbnail metadata because it does not match the actual narration. ") +
         f"Current story moment: {scene_narration}. "
@@ -420,8 +550,6 @@ async def generate(
         preview_expressions(blocks, context, settings)
         return
 
-    from Step_05_Expression_Director import create_plan
-
     if expression_plan_path is not None:
         expression_plan = load_json(expression_plan_path)
     else:
@@ -504,40 +632,365 @@ async def generate(
     print(f"Audio: {destination}")
     print(f"Subtitles: {subtitle_destination}")
 
+def load(path):
+    if not path.is_file(): raise FileNotFoundError(f"Required input missing: {path.name}")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+def words(text): return [m.group().lower().replace("’","'") for m in WORD.finditer(text)]
+
+def wer(ref,hyp):
+    prev=list(range(len(hyp)+1))
+    for i,a in enumerate(ref,1):
+        cur=[i]+[0]*len(hyp)
+        for j,b in enumerate(hyp,1):
+            cur[j]=min(prev[j-1]+(a!=b),prev[j]+1,cur[j-1]+1)
+        prev=cur
+    return round(prev[-1]/max(1,len(ref)),4)
+
+def inputs():
+    script=load(SCRIPT); rows=load(SUBS)
+    if not isinstance(script,list) or len(script)<7 or any(not isinstance(x,str) or not x.strip() for x in script):
+        raise ValueError("Step 03 must contain hook, at least five scenes, and ending.")
+    if not isinstance(rows,list) or not rows: raise ValueError("Step 04 must remain an ordered [scene_id, text] array.")
+    texts=[]
+    for n,row in enumerate(rows,1):
+        if not isinstance(row,list) or len(row)!=2 or not all(isinstance(x,str) and x.strip() for x in row):
+            raise ValueError(f"Invalid Step 04 row {n}.")
+        texts.append(row[1].strip())
+    return " ".join(x.strip() for x in script)," ".join(texts),len(rows)
+
+def seconds(m,k=0):
+    h,mi,s,ms=(int(m.group(k+i)) for i in range(1,5))
+    return h*3600+mi*60+s+ms/1000
+
+def parse_srt(duration):
+    raw=SRT.read_text(encoding="utf-8-sig").strip()
+    if not raw: raise ValueError("Step 05 SRT is empty.")
+    cues=[]; prior=0.0
+    for n,entry in enumerate(re.split(r"\r?\n\s*\r?\n",raw),1):
+        lines=entry.splitlines()
+        if len(lines)<3 or lines[0].strip()!=str(n): raise ValueError(f"Invalid SRT structure at cue {n}.")
+        m=TIME.match(lines[1].strip())
+        if not m: raise ValueError(f"Invalid SRT timestamp at cue {n}.")
+        start,end=seconds(m),seconds(m,4); caption=[x.strip() for x in lines[2:] if x.strip()]
+        if not caption or len(caption)>2 or end<=start or start<prior-0.01 or end>duration+0.05:
+            raise ValueError(f"Invalid SRT text or timing at cue {n}.")
+        text=" ".join(caption); cues.append({"index":n,"start":start,"end":end,"tokens":words(text)})
+        prior=end
+    return cues
+
+def probe():
+    p=subprocess.run(["ffprobe","-v","error","-show_streams","-show_format","-of","json",str(AUDIO)],check=True,capture_output=True,text=True)
+    data=json.loads(p.stdout); streams=[x for x in data.get("streams",[]) if x.get("codec_type")=="audio"]
+    if not streams: raise ValueError("MP3 has no audio stream.")
+    duration=float(data.get("format",{}).get("duration") or streams[0].get("duration") or 0)
+    if duration<=0 or streams[0].get("codec_name")!="mp3": raise ValueError("MP3 codec or duration is invalid.")
+    return {"duration_seconds":round(duration,3),"codec":streams[0]["codec_name"],"sample_rate":streams[0].get("sample_rate"),"channels":streams[0].get("channels"),"size_bytes":AUDIO.stat().st_size}
+
+def audio_checks(cfg):
+    warnings=[]
+    p=subprocess.run(["ffmpeg","-hide_banner","-i",str(AUDIO),"-af",f"silencedetect=noise={cfg['silence_noise_db']}dB:d={cfg['silence_min_duration_seconds']}","-f","null","-"],capture_output=True,text=True)
+    if p.returncode: raise RuntimeError("FFmpeg silence analysis failed: "+p.stderr[-1500:])
+    starts=re.findall(r"silence_start:\s*([0-9.]+)",p.stderr)
+    ends=re.findall(r"silence_end:\s*([0-9.]+)\s*\|\s*silence_duration:\s*([0-9.]+)",p.stderr)
+    silences=[{"start":float(a),"end":float(b),"duration":float(d)} for a,(b,d) in zip(starts,ends) if float(d)>=cfg["long_silence_warning_seconds"]]
+    if silences: warnings.append(f"{len(silences)} silence interval(s) exceed {cfg['long_silence_warning_seconds']} seconds.")
+    v=subprocess.run(["ffmpeg","-hide_banner","-i",str(AUDIO),"-af","volumedetect","-f","null","-"],capture_output=True,text=True)
+    if v.returncode: raise RuntimeError("FFmpeg volume analysis failed: "+v.stderr[-1500:])
+    a=re.search(r"mean_volume:\s*(-?[\d.]+)\s*dB",v.stderr); b=re.search(r"max_volume:\s*(-?[\d.]+)\s*dB",v.stderr)
+    mean=float(a.group(1)) if a else None; peak=float(b.group(1)) if b else None
+    if peak is not None and peak>=cfg["clip_peak_warning_dbfs"]: warnings.append(f"Peak level near clipping: {peak:.1f} dBFS.")
+    if mean is not None and mean<cfg["low_mean_warning_dbfs"]: warnings.append(f"Average audio level is low: {mean:.1f} dBFS.")
+    return warnings,{"long_silences":silences,"mean_volume_dbfs":mean,"peak_volume_dbfs":peak}
+
+def runtime(torch):
+    if torch.cuda.is_available(): return "cuda:0",torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+    return "cpu",torch.float32
+
+def gemma_phase(work):
+    """Listen to the generated MP3 with Gemma 4 E4B-it through llama.cpp GGUF."""
+    binary = shutil.which("llama-mtmd-cli")
+    model_path = os.environ.get("STEP05_GEMMA_MODEL_FILE", "").strip()
+    mmproj_path = os.environ.get("STEP05_GEMMA_MMPROJ_FILE", "").strip()
+    if not binary or not model_path or not Path(model_path).is_file():
+        raise RuntimeError("llama-mtmd-cli or Gemma 4 E4B-it GGUF model is missing.")
+    if not mmproj_path or not Path(mmproj_path).is_file():
+        raise RuntimeError("Gemma 4 E4B-it multimodal projector is missing.")
+    script, step04, _ = inputs()
+    prompt = (
+        "Listen to the attached voiceover audio. Evaluate intelligibility, pronunciation, "
+        "naturalness, pacing, emotional delivery, abrupt cuts, and audible artifacts. "
+        "Compare spoken content with the reference script and subtitles. Be conservative. "
+        "Return ONLY JSON with numeric scores from 1 to 5 for intelligibility, pronunciation, "
+        "naturalness, pacing, emotional_fit, cutoff_and_artifacts, overall_score; also include "
+        "critical_issues and observations arrays. No markdown. "
+        "REFERENCE SCRIPT: " + script + " REFERENCE SUBTITLES: " + step04
+    )
+    plan_path = os.environ.get("STEP05_EXPRESSION_PLAN_FILE", "").strip()
+    if plan_path and Path(plan_path).is_file():
+        plan = json.loads(Path(plan_path).read_text(encoding="utf-8"))
+        target = {
+            "selected_speaker": plan.get("speaker"),
+            "speaker_reason": plan.get("speaker_reason"),
+            "voice_profile": plan.get("voice_profile"),
+            "scene_directions": plan.get("scenes", {}),
+        }
+        prompt += (
+            " PRE-GENERATION VOICE DIRECTION TO VERIFY: "
+            + json.dumps(target, ensure_ascii=False)
+            + " Judge emotional_fit against these intended directions, while allowing natural "
+            "variation and preserving intelligibility. Confirm the selected speaker remains "
+            "consistent throughout the recording."
+        )
+    command = [
+        binary, "-m", model_path, "--mmproj", mmproj_path, "--ctx-size", "8192",
+        "--threads", str(max(2, min(os.cpu_count() or 2, 8))), "-ngl", "0",
+        "--no-mmproj-offload", "--temp", "0.1", "--top-p", "0.8", "--top-k", "40",
+        "-n", "512", "--audio", str(AUDIO), "--prompt", prompt,
+    ]
+    result = subprocess.run(command, check=True, capture_output=True, text=True, timeout=2400)
+    output = result.stdout or ""
+    parsed = None
+    decoder = json.JSONDecoder()
+    for match in re.finditer(r"\{", output):
+        try:
+            candidate, _ = decoder.raw_decode(output[match.start():])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(candidate, dict) and "overall_score" in candidate:
+            parsed = candidate
+            break
+    if parsed is None:
+        raise RuntimeError("Gemma 4 E4B-it did not return valid review JSON. " + output[-2500:] + (result.stderr or "")[-1000:])
+    score = float(parsed.get("overall_score", 0))
+    review_cfg = load(CFG)
+    min_score = float(review_cfg.get("gemma_min_score", 3.5))
+    fail_score = float(review_cfg.get("gemma_fail_score", 2.5))
+    if not 1 <= fail_score < min_score <= 5:
+        raise RuntimeError("Gemma score thresholds in Step_05_Audio_Review.json are invalid.")
+    if not 1 <= score <= 5:
+        raise RuntimeError("Gemma 4 E4B-it overall_score must be between 1 and 5.")
+    for key in ("intelligibility", "pronunciation", "naturalness", "pacing", "emotional_fit", "cutoff_and_artifacts"):
+        value = float(parsed.get(key, 0))
+        if not 1 <= value <= 5:
+            raise RuntimeError(f"Gemma 4 E4B-it {key} score must be between 1 and 5.")
+        parsed[key] = round(value, 2)
+    parsed["overall_score"] = round(score, 2)
+    parsed["critical_issues"] = [str(x).strip() for x in parsed.get("critical_issues", []) if str(x).strip()]
+    parsed["observations"] = [str(x).strip() for x in parsed.get("observations", []) if str(x).strip()]
+    parsed["verdict"] = "failed" if score < fail_score else ("needs_review" if score < min_score else "passed")
+    (work / "gemma.json").write_text(json.dumps(parsed, ensure_ascii=False), encoding="utf-8")
+
+
+def asr_phase(work):
+    import torch
+    from qwen_asr import Qwen3ASRModel
+    model=None
+    try:
+        cfg=load(CFG); device,dtype=runtime(torch)
+        model=Qwen3ASRModel.from_pretrained(cfg["models"]["asr"],dtype=dtype,device_map=device,max_inference_batch_size=1,max_new_tokens=2048)
+        result=model.transcribe(audio=str(AUDIO),language="English")[0]; text=str(result.text or "").strip()
+        if not text: raise RuntimeError("Qwen3-ASR returned an empty transcript.")
+        (work/"asr.json").write_text(json.dumps({"language":result.language,"text":text},ensure_ascii=False),encoding="utf-8")
+    finally:
+        del model
+        if torch.cuda.is_available(): torch.cuda.empty_cache()
+
+def align_phase(work):
+    import torch
+    from qwen_asr import Qwen3ForcedAligner
+    model=None
+    try:
+        cfg=load(CFG); transcript=load(work/"asr.json"); device,dtype=runtime(torch)
+        model=Qwen3ForcedAligner.from_pretrained(cfg["models"]["forced_aligner"],dtype=dtype,device_map=device)
+        result=model.align(audio=str(AUDIO),text=transcript["text"],language="English")[0]
+        items=[{"text":str(x.text),"start":float(x.start_time),"end":float(x.end_time)} for x in result]
+        if not items: raise RuntimeError("ForcedAligner returned no word timestamps.")
+        (work/"alignment.json").write_text(json.dumps(items,ensure_ascii=False),encoding="utf-8")
+    finally:
+        del model
+        if torch.cuda.is_available(): torch.cuda.empty_cache()
+
+def timing_check(cues,items,cfg):
+    aligned=[]
+    for item in items:
+        for token in words(item["text"]): aligned.append({"word":token,"start":item["start"],"end":item["end"]})
+    expected=[w for cue in cues for w in cue["tokens"]]; actual=[x["word"] for x in aligned]
+    matcher=difflib.SequenceMatcher(a=expected,b=actual,autojunk=False); mapping={}
+    for block in matcher.get_matching_blocks():
+        for j in range(block.size): mapping[block.a+j]=block.b+j
+    cursor=checked=0; deviations=[]
+    for cue in cues:
+        n=len(cue["tokens"]); indexes=[mapping[i] for i in range(cursor,cursor+n) if i in mapping]; cursor+=n
+        if not indexes or len(indexes)/max(1,n)<0.75: continue
+        first,last=aligned[indexes[0]],aligned[indexes[-1]]
+        ds=abs(cue["start"]-first["start"]); de=abs(cue["end"]-last["end"]); checked+=1
+        if max(ds,de)>cfg["max_timing_delta_seconds"]: deviations.append({"cue":cue["index"],"start_delta":round(ds,3),"end_delta":round(de,3)})
+    warnings=[]
+    if checked==0: warnings.append("Subtitle cues could not be mapped confidently to aligned speech.")
+    elif deviations: warnings.append(f"{len(deviations)} subtitle cue(s) exceed the {cfg['max_timing_delta_seconds']}s timing tolerance.")
+    return warnings,{"aligned_words":len(aligned),"cues_checked":checked,"deviations":deviations}
+
+def report(cfg,work):
+    if not AUDIO.is_file() or AUDIO.stat().st_size<1024: raise FileNotFoundError("Step 05 MP3 missing or too small.")
+    if not SRT.is_file() or SRT.stat().st_size<20: raise FileNotFoundError("Step 05 SRT missing or too small.")
+    script,step04,count=inputs(); audio=probe(); cues=parse_srt(audio["duration_seconds"])
+    gemma=load(work/"gemma.json"); asr=load(work/"asr.json"); alignment=load(work/"alignment.json")
+    sw,tw,aw,cw=words(script),words(step04),words(asr["text"]),[x for c in cues for x in c["tokens"]]
+    s4,ar,sr=wer(sw,tw),wer(sw,aw),wer(tw,cw); errors=[]; warnings=[]
+    if gemma["verdict"]=="failed": errors.append(f"Gemma 4 E4B-it audio quality score {gemma['overall_score']:.1f}/5 is below the failure threshold.")
+    elif gemma["verdict"]=="needs_review": warnings.append(f"Gemma 4 E4B-it audio quality score {gemma['overall_score']:.1f}/5 requires review.")
+    if gemma["critical_issues"]: errors.extend("Gemma: "+item for item in gemma["critical_issues"])
+    if s4>0.02: errors.append("Step 04 wording differs from Step 03 narration.")
+    if sr>0.02: errors.append("Step 05 SRT wording differs from Step 04 subtitles.")
+    if ar>cfg["max_asr_wer"]: errors.append(f"ASR WER {ar:.1%} exceeds {cfg['max_asr_wer']:.1%}.")
+    elif ar>cfg["review_asr_wer"]: warnings.append(f"ASR WER {ar:.1%}; listen to confirm the narration.")
+    awarn,ad=audio_checks(cfg); warnings+=awarn
+    twarn,td=timing_check(cues,alignment,cfg); warnings+=twarn
+    quality_score=float(gemma["overall_score"])*20.0-min(20.0,ar*20.0)-min(60.0,len(errors)*15.0)-min(20.0,len(warnings)*3.0)
+    return {"status":"PASS" if not errors and gemma["verdict"]=="passed" else "FAIL", "score":round(max(0.0,min(100.0,quality_score)),2),
+        "audio":{**audio,**ad},"gemma":gemma,"counts":{"script_words":len(sw),"subtitle_blocks":count,"srt_cues":len(cues)},
+        "wer":{"step03_vs_step04":s4,"step03_vs_asr":ar,"step04_vs_srt":sr},
+        "timing":td,"errors":errors,"warnings":warnings,"transcript":asr["text"]}
+
+def run_child(phase, work):
+    python = os.environ.get("STEP05_REVIEW_PYTHON", "").strip() or sys.executable
+    child_env = os.environ.copy()
+    child_env["HF_HOME"] = os.environ.get("STEP05_REVIEW_HF_HOME", child_env.get("HF_HOME", ""))
+    child_env["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
+    p = subprocess.run(
+        [python, str(Path(__file__).resolve()), "--phase", phase, "--work-dir", str(work)],
+        capture_output=True, text=True, env=child_env,
+    )
+    if p.returncode:
+        raise RuntimeError(f"{phase} model process failed:\n{(p.stdout + p.stderr)[-8000:]}")
+
+def run_audio_review(expression_plan: Path) -> dict[str, Any]:
+    cfg = load(CFG)
+    for tool in ("ffmpeg", "ffprobe"):
+        if not shutil.which(tool):
+            raise RuntimeError(f"{tool} required.")
+    previous_plan = os.environ.get("STEP05_EXPRESSION_PLAN_FILE")
+    os.environ["STEP05_EXPRESSION_PLAN_FILE"] = str(expression_plan)
+    try:
+        with tempfile.TemporaryDirectory(prefix="step05_review_") as temp:
+            work = Path(temp)
+            run_child("gemma", work)
+            run_child("asr", work)
+            run_child("align", work)
+            result = report(cfg, work)
+    finally:
+        if previous_plan is None:
+            os.environ.pop("STEP05_EXPRESSION_PLAN_FILE", None)
+        else:
+            os.environ["STEP05_EXPRESSION_PLAN_FILE"] = previous_plan
+    return result
+
+
+async def run_pipeline(force: bool = False, approve_subtitles: bool = False, max_attempts: int = 3) -> None:
+    if not approve_subtitles:
+        raise ValueError("Review Step 04 scene/text pairs, then pass --approve-subtitles.")
+    with tempfile.TemporaryDirectory(prefix="step05_pipeline_") as temporary:
+        work = Path(temporary)
+        plan_path = work / "voice_direction_plan.json"
+        plan = create_plan()
+        plan_path.write_text(json.dumps(plan, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+        print(f"[Step 05][Voice Direction] planned speaker and {len(plan['scenes'])} scene directions.", flush=True)
+
+        best: tuple[float, int, Path, Path, dict[str, Any]] | None = None
+        passed = False
+        for attempt in range(1, max_attempts + 1):
+            print(f"[Step 05][Voiceover] attempt {attempt}/{max_attempts}: generating.", flush=True)
+            try:
+                await generate(
+                    force=True,
+                    subtitle_path=STEP04_PATH,
+                    approve_subtitles=True,
+                    expression_plan_path=plan_path,
+                )
+            except Exception as exc:
+                print(f"[Step 05][Voiceover] generation failed: {type(exc).__name__}: {exc}", flush=True)
+                continue
+
+            audio_copy = work / f"attempt_{attempt}.mp3"
+            srt_copy = work / f"attempt_{attempt}.srt"
+            shutil.copy2(DEFAULT_AUDIO_PATH, audio_copy)
+            shutil.copy2(DEFAULT_SUBTITLE_PATH, srt_copy)
+            try:
+                review = run_audio_review(plan_path)
+            except Exception as exc:
+                review = {
+                    "status": "FAIL", "score": 0,
+                    "errors": [f"Review execution failed: {type(exc).__name__}: {exc}"],
+                    "warnings": [],
+                }
+            score = float(review.get("score", 0))
+            print(
+                f"[Step 05][Audio Review] attempt {attempt}: {review.get('status', 'FAIL')} "
+                f"(score {score:.1f}/100).",
+                flush=True,
+            )
+            errors = review.get("errors", [])
+            warnings = review.get("warnings", [])
+            for issue in errors:
+                print(f"[Step 05][Audio Review] error: {issue}", flush=True)
+            for warning in warnings:
+                print(f"[Step 05][Audio Review] warning: {warning}", flush=True)
+            candidate = (score, attempt, audio_copy, srt_copy, review)
+            if best is None or score > best[0]:
+                best = candidate
+            if review.get("status") == "PASS":
+                passed = True
+                break
+
+        if not passed:
+            if best is None:
+                raise RuntimeError("No complete voiceover candidate was generated.")
+            _, selected_attempt, audio_copy, srt_copy, review = best
+            shutil.copy2(audio_copy, DEFAULT_AUDIO_PATH)
+            shutil.copy2(srt_copy, DEFAULT_SUBTITLE_PATH)
+            print(
+                f"[Step 05][Fallback] selected attempt {selected_attempt} "
+                f"(score {float(review.get('score', 0)):.1f}/100).",
+                flush=True,
+            )
+
+        final_review = review
+        lines = [
+            "# Step 05 — Voiceover Pipeline", "",
+            f"**Status:** {final_review.get('status', 'FAIL')}",
+            f"**Score:** {float(final_review.get('score', 0)):.1f}/100",
+            f"**Attempts:** {attempt}",
+            "",
+        ]
+        lines += ["## Errors", *[f"- {item}" for item in final_review.get("errors", [])], ""] if final_review.get("errors") else []
+        lines += ["## Warnings", *[f"- {item}" for item in final_review.get("warnings", [])], ""] if final_review.get("warnings") else []
+        summary = os.getenv("GITHUB_STEP_SUMMARY")
+        if summary:
+            with Path(summary).open("a", encoding="utf-8") as handle:
+                handle.write("\\n".join(lines) + "\\n")
+        print(f"[Step 05] complete: {final_review.get('status', 'FAIL')}.", flush=True)
+
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Generate context-aware Qwen3-TTS audio from Step 04 [scene_id, text] subtitle pairs."
-    )
-    parser.add_argument("--subtitle", type=Path, default=STEP04_PATH, help="Step 04 subtitle JSON.")
-    parser.add_argument("--audio", type=Path, help="Override the MP3 output path.")
-    parser.add_argument("--srt", type=Path, help="Override the SRT output path.")
-    parser.add_argument("--force", action="store_true", help="Replace existing audio and SRT outputs.")
-    parser.add_argument(
-        "--preview-expressions",
-        action="store_true",
-        help="Print the Step 02–04 context-aware expression plan without loading the TTS model.",
-    )
-    parser.add_argument(
-        "--approve-subtitles",
-        action="store_true",
-        help="Confirm that the Step 04 scene/text pairs were reviewed.",
-    )
-    parser.add_argument(
-        "--expression-plan",
-        type=Path,
-        help="Previously generated Gemma pre-generation voice and expression plan.",
-    )
+    parser = argparse.ArgumentParser(description="Step 05 voice direction, voiceover generation, and audio review.")
+    parser.add_argument("--phase", choices=("gemma", "asr", "align"))
+    parser.add_argument("--work-dir", type=Path)
+    parser.add_argument("--force", action="store_true", help="Replace existing voiceover outputs.")
+    parser.add_argument("--approve-subtitles", action="store_true")
     args = parser.parse_args()
-    asyncio.run(generate(
-        force=args.force,
-        preview_only=args.preview_expressions,
-        subtitle_path=args.subtitle.resolve(),
-        audio_path=args.audio.resolve() if args.audio else None,
-        srt_path=args.srt.resolve() if args.srt else None,
-        approve_subtitles=args.approve_subtitles,
-        expression_plan_path=args.expression_plan.resolve() if args.expression_plan else None,
-    ))
+    if args.phase:
+        if args.work_dir is None:
+            raise SystemExit("--work-dir is required for an internal review phase.")
+        args.work_dir.mkdir(parents=True, exist_ok=True)
+        if args.phase == "gemma":
+            gemma_phase(args.work_dir)
+        elif args.phase == "asr":
+            asr_phase(args.work_dir)
+        else:
+            align_phase(args.work_dir)
+        return
+    asyncio.run(run_pipeline(force=args.force, approve_subtitles=args.approve_subtitles))
 
 
 if __name__ == "__main__":
