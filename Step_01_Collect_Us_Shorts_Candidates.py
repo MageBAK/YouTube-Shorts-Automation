@@ -1,17 +1,3 @@
-# Step 01: US YouTube Shorts 후보 수집 스크립트 (최적화 버전)
-
-실행 흐름 순서(설정 로드 → 카테고리 읽기 및 다음 카테고리 선택 → 중복 검사 → API 수집 및 필터링 → 결과 저장 → 메인 진입점)에 맞춰 함수 배치를 재정렬하고, 불필요한 코드와 어긋난 주석을 제거한 최적화 코드입니다.
-
-## 주요 개선 사항
-1. **실행 흐름 순 함수 재배치:** 위에서 아래로 읽으면서 전체 파이프라인이 자연스럽게 파악되도록 함수 순서를 재구성했습니다.
-2. **불필요한 코드 및 반환값 제거:** 미사용 통계 키(`detail_result_count`, `duration_filtered_count`, `not_found`), 불필요한 `sys.path` 조작, `video_category_id_exists()` 내 불필요한 날짜 키 분기를 제거했습니다.
-3. **주석 현행화:** 실제 동작(60시간 이내 필터링, `mostPopular` 차트 기준 수집 등)과 주석 내용을 일치시켰습니다.
-
----
-
-## 최적화 코드 (`step_01_collect_us_shorts.py`)
-
-```python
 """Step 01: Search recent US YouTube Shorts candidates with YouTube Data API v3.
 
 Required GitHub Actions secrets:
@@ -417,4 +403,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-```
