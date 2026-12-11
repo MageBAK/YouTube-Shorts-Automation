@@ -322,6 +322,7 @@ def generator_a_prompt(data, feedback="", locked="", archetypes=None):
     patterns = archetypes or data.get("archetypes", [])
     pattern_text = json.dumps(patterns, ensure_ascii=False)
     trend_text = json.dumps(titles, ensure_ascii=False)
+    evidence_text = json.dumps(data.get("trend_evidence", []), ensure_ascii=False)
     forbidden_text = ", ".join(f'"{term}"' for term in DEFAULT_FORBIDDEN_TERMS)
     mix = (
         f"Use the required mix: {data.get('trend_percent', 0)}% observed trend structures and "
@@ -357,6 +358,7 @@ def generator_b_prompt(data, feedback="", locked="", archetypes=None):
     patterns = archetypes or data.get("archetypes", [])
     pattern_text = json.dumps(patterns, ensure_ascii=False)
     trend_text = json.dumps(titles, ensure_ascii=False)
+    evidence_text = json.dumps(data.get("trend_evidence", []), ensure_ascii=False)
     forbidden_text = ", ".join(f'"{term}"' for term in DEFAULT_FORBIDDEN_TERMS)
     mix = (
         f"Use the required mix: {data.get('trend_percent', 0)}% observed trend structures and "
@@ -400,7 +402,7 @@ AI_SCORE_LIMITS = {
 
 def ai_judge_prompt(
     rows, category_name, source_titles, thumbnail_text="", locked_title="",
-    content_context="", comparison_rows=None,
+    content_context="", comparison_rows=None, source_evidence=None,
 ):
     brief = [
         {"candidate_id": row["candidate_id"], "title": row["title"], "type": row["type"],
@@ -413,6 +415,7 @@ def ai_judge_prompt(
     ]
     return f"""Evaluate every English YouTube Shorts title candidate for category: {category_name}.
 Source titles are trend context only, not the actual script.
+Ranked source trend evidence (lifetime average views/hour and engagement are signals, not interval growth): {json.dumps(source_evidence or [], ensure_ascii=False)}
 Actual script/content context: {content_context or "NOT PROVIDED"}
 Thumbnail text: {thumbnail_text or "NOT PROVIDED"}
 Locked title to avoid: {locked_title or "None"}
@@ -933,6 +936,8 @@ def load_json(path: Path) -> dict[str, Any]:
     if isinstance(nested, dict):
         nested = dict(nested)
         nested["videoCategoryId"] = value.get("videoCategoryId")
+        nested["category_name"] = value.get("category_name") or nested.get("category_name") or "General"
+        nested["region_code"] = nested.get("region_code") or "US"
         return nested
     return value
 
@@ -1022,44 +1027,45 @@ def parse_json(raw: str) -> dict[str, Any]:
     return value
 
 def trend_data(videos: dict[str, Any]) -> dict[str, Any]:
+    """Prepare 60-hour source titles and compact trend evidence for Generator and Judge."""
     collected_at = parse_datetime(videos.get("collected_at")) or datetime.now(timezone.utc)
-    rows = [
-        row for row in videos.get("videos", [])
-        if isinstance(row, dict) and isinstance(row.get("title"), str) and row["title"].strip()
-    ]
-    recent_24, older_48 = [], []
-    for row in rows:
+    rows = []
+    for row in videos.get("videos", []):
+        if not isinstance(row, dict) or not isinstance(row.get("title"), str) or not row["title"].strip():
+            continue
         published = parse_datetime(row.get("published_at"))
         if published is None:
             continue
-        age = collected_at - published
-        if timedelta(0) <= age <= timedelta(hours=24):
-            recent_24.append(row)
-        elif timedelta(hours=24) < age <= timedelta(hours=48):
-            older_48.append(row)
+        age_hours = (collected_at - published).total_seconds() / 3600
+        if age_hours < 0 or age_hours > 60:
+            continue
+        rows.append(row)
 
-    requested_window = safe_int(videos.get("window_hours")) or 24
-    use_48h = requested_window >= 48 and len(recent_24) < 5
-    selected = recent_24 + older_48 if use_48h else recent_24
-    selected.sort(key=lambda row: safe_int(row.get("view_count")), reverse=True)
-    selected = selected[:50]
+    rows.sort(key=lambda row: safe_int(row.get("rank")) or 10**9)
+    rows = rows[:50]
+    titles = [
+        {"title": re.sub(r"\\s+", " ", row["title"]).strip()}
+        for row in rows
+    ]
+    evidence = []
+    for fallback_rank, row in enumerate(rows, 1):
+        evidence.append({
+            "rank": safe_int(row.get("rank")) or fallback_rank,
+            "title": re.sub(r"\\s+", " ", row["title"]).strip(),
+            "tags": [str(tag) for tag in row.get("tags", [])[:10]] if isinstance(row.get("tags"), list) else [],
+            "views_per_hour": round(float(row.get("views_per_hour") or 0), 2),
+            "engagement_rate": round(float(row.get("engagement_rate") or 0), 4),
+            "topicCategories": row.get("topicCategories", []) if isinstance(row.get("topicCategories"), list) else [],
+        })
     return {
         "collected_at": videos.get("collected_at"),
-        "category_id": str(videos.get("videoCategoryId", videos.get("category_id", ""))),
+        "videoCategoryId": str(videos.get("videoCategoryId") or ""),
         "category_name": str(videos.get("category_name") or "General"),
         "region_code": str(videos.get("region_code") or "US"),
-        "window_hours": 48 if use_48h else 24,
-        "count_24h": len(recent_24),
-        "count_24_to_48h": len(older_48),
-        "raw_titles": [
-            {
-                "title": re.sub(r"\s+", " ", row["title"]).strip(),
-                "view_count": safe_int(row.get("view_count")),
-                "published_at": row.get("published_at"),
-                "channel_title": row.get("channel_title", ""),
-            }
-            for row in selected
-        ],
+        "window_hours": 60,
+        "count_60h": len(rows),
+        "raw_titles": titles,
+        "trend_evidence": evidence,
     }
 
 def parse_datetime(value: Any) -> datetime | None:
@@ -1549,6 +1555,7 @@ def _evaluate_judge_batch(
         locked_title,
         content_context,
         comparison_rows=comparison_rows,
+        source_evidence=source.get("trend_evidence", []),
     )
     validator = lambda payload: validate_ai_judge_output(
         payload, batch_rows, content_context, thumbnail_text,
