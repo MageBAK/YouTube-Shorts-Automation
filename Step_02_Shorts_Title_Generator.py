@@ -135,6 +135,7 @@ def _start_gemma_server() -> str:
             "--reasoning-budget", "0",
             "--reasoning", "off",
             "--no-webui",
+            "--log-disable",
         ]
         global _GEMMA_LOG_HANDLE, _GEMMA_LOG_PATH
         log_dir = Path(os.getenv("RUNNER_TEMP", "/tmp")).expanduser()
