@@ -74,7 +74,8 @@ def run_gemma(prompt: str) -> dict[str, Any]:
     if not binary or not Path(binary).is_file() or not model or not Path(model).is_file():
         raise RuntimeError("Text-only llama-cli or Gemma 4 E4B-it GGUF is unavailable.")
     command = [
-        binary, "-m", model, "--ctx-size", "4096",
+        binary, "-m", model, "--ctx-size", "8192",
+        "--reasoning", "off", "--reasoning-budget", "0",
         "--threads", str(max(2, min(os.cpu_count() or 2, 8))), "-ngl", "0",
         "--temp", "0.1", "--top-p", "0.8", "--top-k", "40",
         "-n", "2048", "--prompt", prompt,
@@ -1062,7 +1063,7 @@ async def run_pipeline(force: bool = False, approve_subtitles: bool = False, max
         summary = os.getenv("GITHUB_STEP_SUMMARY")
         if summary:
             with Path(summary).open("a", encoding="utf-8") as handle:
-                handle.write("\\n".join(lines) + "\\n")
+                handle.write("\n".join(lines) + "\n")
         print(f"[Step 05] complete: {final_review.get('status', 'FAIL')}.", flush=True)
 
 
