@@ -1821,7 +1821,7 @@ def run_pipeline() -> dict[str, Any]:
         "created_at": stamp(),
         "status": "running",
         "model_execution": "single_model_gemma_4_e4b_it",
-        "source": source,
+        "source": {key: value for key, value in source.items() if key not in {"raw_titles", "titles", "trend_evidence"}},
         "attempts": [],
         "candidates": [],
         "final_selection": {"direct": None, "curiosity": None},
@@ -1886,15 +1886,17 @@ def run_pipeline() -> dict[str, Any]:
     checkpoint_lock = threading.RLock()
     def checkpoint():
         with checkpoint_lock:
+            data["source"] = {
+                key: value for key, value in source.items()
+                if key not in {"raw_titles", "titles", "trend_evidence"}
+            }
             data["model_call_history"] = history
-            data["last_checkpoint_at"] = stamp()
             atomic_save_json(OUTPUT, data)
 
     checkpoint()
     thumbnail_text = str(videos.get("thumbnail_text") or "").strip()
     content_context = videos.get("content_context") or videos.get("script_content") or ""
     content_context = content_context if isinstance(content_context, str) else ""
-    data["semantic_review"] = "Candidate Evaluator integrated; no separate Filter or embedding service"
 
     state = PipelineState()
     locked: dict[str, dict[str, Any]] = {}
@@ -2481,42 +2483,6 @@ def run_pipeline() -> dict[str, Any]:
             "Content Alignment cannot be fully verified: Step 01 input contains no script/content_context. "
             "Candidate Evaluator marks this Hard Gate pending."
         )
-    latest_by_role = {}
-    for item in history:
-        if item.get("status") == "success":
-            latest_by_role[item["role"]] = item
-
-    def resolved_model(role):
-        return latest_by_role.get(role) or {}
-
-    direct_generator_model = resolved_model("direct_title_copy_generator")
-    curiosity_generator_model = resolved_model("curiosity_title_copy_generator")
-    refiner_model = resolved_model("title_copy_refiner")
-    candidate_evaluator_model = resolved_model("candidate_evaluator")
-    shared_model = {
-        "manufacturer": refiner_model.get("manufacturer") or "Google",
-        "model_id": refiner_model.get("model_id") or _gemma_model_entry()[0],
-    }
-    data["role_model_provenance"] = {
-        "mode": "single_model",
-        "single_model_mode": True,
-        "shared_model": shared_model,
-        "title_copy_generators": sorted({
-            value for value in (
-                direct_generator_model.get("manufacturer"),
-                curiosity_generator_model.get("manufacturer"),
-            ) if value
-        }),
-        "title_copy_generators_independent": False,
-        "title_copy_refiner": refiner_model.get("manufacturer") or "Google",
-        "candidate_evaluator": {"manufacturer": candidate_evaluator_model.get("manufacturer"), "model_id": candidate_evaluator_model.get("model_id")},
-        "candidate_evaluator_independent": False,
-        "valid": True,
-        "independence_note": (
-            "All Step 02 roles use the same Gemma-4-E4B-it model. A single Candidate Evaluator evaluation is used; "
-            "Candidate Evaluator is one logical role executed with the shared Gemma-4-E4B-it model."
-        ),
-    }
     data["status"] = (
         "awaiting_manual_review"
         if data["final_candidates"] or data["human_review_queue"] or any(data["final_selection"].values())
