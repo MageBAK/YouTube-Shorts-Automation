@@ -8,7 +8,7 @@
     "script_title": "Step 03 Script",
     "script_language": "en",
     "target_duration_seconds": 54,
-    "hook": "These aren't just toys. these are serious fights.",
+    "hook": "These aren't just toys. These are serious fights.",
     "ending": "The roar of the crowd proves one thing: these battles are never over."
   },
   "format": {
@@ -50,16 +50,16 @@
       "scene_id": "hook",
       "scene_order": 1,
       "block_order": 2,
-      "text": "these are serious fights.",
+      "text": "These are serious fights.",
       "words": [
-        "these",
+        "These",
         "are",
         "serious",
         "fights."
       ],
       "layout": {
         "lines": [
-          "these are serious",
+          "These are serious",
           "fights."
         ],
         "line_count": 2,
@@ -132,9 +132,9 @@
       "scene_id": "scene_01",
       "scene_order": 2,
       "block_order": 5,
-      "text": "they are built for raw power.",
+      "text": "They are built for raw power.",
       "words": [
-        "they",
+        "They",
         "are",
         "built",
         "for",
@@ -143,7 +143,7 @@
       ],
       "layout": {
         "lines": [
-          "they are built for raw",
+          "They are built for raw",
           "power."
         ],
         "line_count": 2,
