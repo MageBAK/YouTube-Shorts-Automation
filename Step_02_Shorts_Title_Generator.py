@@ -48,8 +48,6 @@ from urllib.request import Request, urlopen
 _GEMMA_MODEL_ID = "gemma-4-e4b-it"
 _GEMMA_BASE_URL = ""
 _GEMMA_PROCESS: subprocess.Popen | None = None
-_GEMMA_LOG_HANDLE = None
-_GEMMA_LOG_PATH: Path | None = None
 _GEMMA_LOCK = threading.RLock()
 
 
@@ -79,25 +77,18 @@ def _gemma_model_path() -> Path:
 
 
 def _stop_gemma_server() -> None:
-    global _GEMMA_PROCESS, _GEMMA_BASE_URL, _GEMMA_LOG_HANDLE
+    global _GEMMA_PROCESS, _GEMMA_BASE_URL
     with _GEMMA_LOCK:
         process = _GEMMA_PROCESS
         _GEMMA_PROCESS = None
         _GEMMA_BASE_URL = ""
-        try:
-            if process is not None and process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(timeout=20)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait(timeout=10)
-        finally:
-            log_handle = _GEMMA_LOG_HANDLE
-            _GEMMA_LOG_HANDLE = None
-            if log_handle is not None:
-                log_handle.flush()
-                log_handle.close()
+        if process is not None and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=10)
 
 
 def _start_gemma_server() -> str:
@@ -131,30 +122,22 @@ def _start_gemma_server() -> str:
             "--ubatch-size", "512",
             "--parallel", "1",
             "--n-gpu-layers", "0",
+            "--cache-type-k", "q8_0",
+            "--cache-type-v", "q8_0",
             "--jinja",
             "--reasoning-budget", "0",
             "--reasoning", "off",
             "--no-webui",
             "--log-disable",
         ]
-        global _GEMMA_LOG_HANDLE, _GEMMA_LOG_PATH
-        log_dir = Path(os.getenv("RUNNER_TEMP", "/tmp")).expanduser()
-        log_dir.mkdir(parents=True, exist_ok=True)
-        _GEMMA_LOG_PATH = log_dir / "llama-server.log"
-        _GEMMA_LOG_HANDLE = _GEMMA_LOG_PATH.open("w", encoding="utf-8")
-        try:
-            _GEMMA_PROCESS = subprocess.Popen(
-                command,
-                cwd=str(ROOT),
-                env=env,
-                stdin=subprocess.DEVNULL,
-                stdout=_GEMMA_LOG_HANDLE,
-                stderr=subprocess.STDOUT,
-            )
-        except Exception:
-            _GEMMA_LOG_HANDLE.close()
-            _GEMMA_LOG_HANDLE = None
-            raise
+        _GEMMA_PROCESS = subprocess.Popen(
+            command,
+            cwd=str(ROOT),
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
         _GEMMA_BASE_URL = f"http://{host}:{port}"
         deadline = time.monotonic() + float(os.getenv("STEP02_SERVER_START_TIMEOUT", "240"))
         last_error = "server did not become healthy"
@@ -171,7 +154,7 @@ def _start_gemma_server() -> str:
                         return _GEMMA_BASE_URL
             except (HTTPError, URLError, TimeoutError, OSError) as exc:
                 last_error = type(exc).__name__
-            time.sleep(2)
+            time.sleep(0.3)
         _stop_gemma_server()
         raise TimeoutError(f"llama-server health check timed out: {last_error}")
 
@@ -1257,7 +1240,7 @@ def _run_noise_cleaner(source, history):
         noise_cleaner_prompt(raw, source["category_name"]),
         lambda payload: validate_noise_cleaner_output(payload, raw),
         0.0,
-        1800,
+        900,
         history,
     )
     by_index = {index: item for index, item in enumerate(raw)}
@@ -1275,7 +1258,7 @@ def _run_generator(role, source, archetypes, feedback, locked_title, attempt, or
         prompt_factory,
         lambda payload: validate_six_titles(payload),
         temperature,
-        800,
+        450,
         history,
     )
     title_type = "direct" if role == "generator_a" else "curiosity"
@@ -1375,7 +1358,7 @@ def _run_ai_editor(rows, feedback, history, current_year=None, tone_tag="categor
     if len(rows) > 12:
         raise ValueError("AI Editor may receive at most twelve candidates")
     updated = []
-    batch_size = 6
+    batch_size = 8
     response_schema = _ai_editor_response_schema()
     for start in range(0, len(rows), batch_size):
         batch = rows[start:start + batch_size]
@@ -1387,7 +1370,7 @@ def _run_ai_editor(rows, feedback, history, current_year=None, tone_tag="categor
             prompt,
             lambda payload, batch=batch: validate_ai_editor_output(payload, batch),
             0.15,
-            900,
+            500,
             history,
             response_schema=response_schema,
         )
@@ -1566,7 +1549,7 @@ def _evaluate_judge_batch(
         comparison_rows=comparison_rows,
     )
     return call_role(
-        role_name, prompt, validator, 0.1, 1400, history,
+        role_name, prompt, validator, 0.1, 850, history,
         response_schema=_ai_judge_response_schema(),
     )
 
