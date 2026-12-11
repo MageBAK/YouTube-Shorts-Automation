@@ -448,7 +448,8 @@ def run(
     source_payload = load_script(input_path)
     validated_script = validate_script(source_payload)
     output = build_output(validated_script, input_path)
-    write_json(output_path, output)
+    subtitle_rows = [[block["scene_id"], block["text"]] for block in output["blocks"]]
+    write_json(output_path, subtitle_rows)
 
     print(
         f"Step 04 complete: {len(output['blocks'])} subtitle blocks "
