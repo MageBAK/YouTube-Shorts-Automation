@@ -1739,6 +1739,51 @@ def run_pipeline() -> dict[str, Any]:
         "final_selection": None,
     }
 
+    def record_generated_candidates(rows: list[dict[str, Any]]) -> None:
+        for row in rows:
+            stored = dict(row)
+            stored["raw_title"] = row.get("title", "")
+            stored["raw_thumbnail_text"] = row.get("thumbnail_text", "")
+            stored["refiner_history"] = []
+            data["candidates"].append(stored)
+
+    def record_refiner_pass(
+        phase: str,
+        input_rows: list[dict[str, Any]],
+        output_rows: list[dict[str, Any]],
+        rejections: list[dict[str, Any]] | None = None,
+    ) -> None:
+        output_by_id = {row.get("candidate_id"): row for row in output_rows}
+        rejection_by_id: dict[str, list[dict[str, Any]]] = {}
+        for rejection in rejections or []:
+            candidate_id = str(rejection.get("candidate_id") or "")
+            if candidate_id:
+                rejection_by_id.setdefault(candidate_id, []).append(dict(rejection))
+        for input_row in input_rows:
+            candidate_id = str(input_row.get("candidate_id") or "")
+            stored = next(
+                (item for item in data["candidates"] if str(item.get("candidate_id") or "") == candidate_id),
+                None,
+            )
+            if stored is None:
+                continue
+            output_row = output_by_id.get(input_row.get("candidate_id"))
+            history = {
+                "phase": phase,
+                "input": {
+                    "title": input_row.get("title", ""),
+                    "thumbnail_text": input_row.get("thumbnail_text", ""),
+                },
+            }
+            if output_row is not None:
+                history["output"] = {
+                    "title": output_row.get("title", ""),
+                    "thumbnail_text": output_row.get("thumbnail_text", ""),
+                }
+            if rejection_by_id.get(candidate_id):
+                history["rejections"] = rejection_by_id[candidate_id]
+            stored.setdefault("refiner_history", []).append(history)
+
     count = len(source["titles"])
     trend_percent, pattern_percent, band = source_mix(count)
     source.update({
@@ -1832,7 +1877,7 @@ def run_pipeline() -> dict[str, Any]:
         for row in generated:
             row["visual_width"] = visual_width(row["title"])
             row["length_score"] = length_score(row["visual_width"])
-        data["candidates"].extend(dict(row) for row in generated)
+        record_generated_candidates(generated)
 
         rule_accepted, rule_rejected = apply_python_rules(
             generated,
@@ -1856,7 +1901,7 @@ def run_pipeline() -> dict[str, Any]:
                 )
                 next_order += 6
                 generated.extend(retry_rows)
-                data["candidates"].extend(dict(row) for row in retry_rows)
+                record_generated_candidates(retry_rows)
                 retry_accepted, retry_rejections = apply_python_rules(
                     retry_rows,
                     locked_title=locked_title,
@@ -1966,6 +2011,7 @@ def run_pipeline() -> dict[str, Any]:
             edited, post_refiner_rejections = validate_post_refiner_candidates(
                 edited, locked_title
             )
+            record_refiner_pass("initial", selected, edited, post_refiner_rejections)
             if not edited:
                 data["attempts"].append({
                     "attempt": attempt,
@@ -2059,6 +2105,7 @@ def run_pipeline() -> dict[str, Any]:
                 revised, revision_rejections = validate_post_refiner_candidates(
                     revised, locked_title
                 )
+                record_refiner_pass("revision", revision_targets, revised, revision_rejections)
                 if not revised:
                     raise ValueError(
                         "Title & Copy Refiner revision candidates failed post-Refiner deterministic/semantic validation: "
@@ -2139,6 +2186,7 @@ def run_pipeline() -> dict[str, Any]:
             "generator_errors": generation_errors,
             "rule_rejections": rule_rejected,
             "candidate_rejections": candidate_rejections,
+            "post_refiner_rejections": post_refiner_rejections,
             "selected_ids": [row["candidate_id"] for row in evaluated],
             "locked_types": sorted(locked),
             "partial_lock": state.partial_lock,
@@ -2193,8 +2241,28 @@ def run_pipeline() -> dict[str, Any]:
     else:
         data["status"] = "generation_failed"
 
+    data["source"] = {
+        key: value for key, value in source.items()
+        if key != "titles"
+    }
+    data["ranked_candidates"] = [
+        {
+            "rank": index,
+            "candidate_id": row.get("candidate_id"),
+            "type": row.get("type"),
+            "title": row.get("title", ""),
+            "thumbnail_text": row.get("thumbnail_text", ""),
+            "total_score": row.get("evaluation", {}).get("scores", {}).get("total"),
+            "length_score": row.get("length_score", 0),
+            "hard_gates": row.get("evaluation", {}).get("hard_gates", {}),
+            "passed_hard_gates": row.get("evaluation", {}).get("passed_hard_gates"),
+            "feedback": row.get("evaluation", {}).get("feedback", ""),
+        }
+        for index, row in enumerate(ranked, 1)
+    ]
+
     if data["status"] == "selected":
-        # Keep the handoff artifact minimal; full evaluation remains in memory.
+        # Keep the downstream handoff artifact minimal; write analysis separately.
         atomic_save_json(
             OUTPUT,
             [data["final_selection"]["title"], data["final_selection"]["thumbnail_text"]],
@@ -2207,6 +2275,13 @@ def run_pipeline() -> dict[str, Any]:
             "all_evaluated": all_evaluated,
         }
         atomic_save_json(OUTPUT, failure_summary)
+
+    debug_output = OUTPUT.with_name(f"{OUTPUT.stem}_debug.json")
+    try:
+        atomic_save_json(debug_output, data)
+        print(f"[Step 02] Debug report saved: {debug_output.name}", flush=True)
+    except OSError as exc:
+        print(f"[Step 02] Debug report could not be saved: {type(exc).__name__}: {exc}", flush=True)
     return data
 
 
