@@ -151,7 +151,7 @@ jobs:
         with:
           operation: restore
           path: ${{ runner.temp }}/llama.cpp/build/bin
-          key: llama-cpp-bin-${{ runner.os }}-e43fe3ba5c48839c749b328a44ea35cd85ce93df-step05-cpu-v1
+          key: llama-cpp-bin-${{ runner.os }}-${{ runner.arch }}-e43fe3ba5c48839c749b328a44ea35cd85ce93df-step05-cpu-v1
 
       - name: Build llama.cpp Audio Runtime
         if: steps.llama-bin-cache.outputs.cache-hit != 'true'
@@ -175,7 +175,7 @@ jobs:
         with:
           operation: save
           path: ${{ runner.temp }}/llama.cpp/build/bin
-          key: llama-cpp-bin-${{ runner.os }}-e43fe3ba5c48839c749b328a44ea35cd85ce93df-step05-cpu-v1
+          key: llama-cpp-bin-${{ runner.os }}-${{ runner.arch }}-e43fe3ba5c48839c749b328a44ea35cd85ce93df-step05-cpu-v1
 
       - name: Configure llama.cpp Audio Runtime
         shell: bash
