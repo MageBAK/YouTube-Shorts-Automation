@@ -173,9 +173,6 @@ jobs:
           snapshot_download(repo_id="Qwen/Qwen3-ForcedAligner-0.6B", token=token)
           model = hf_hub_download(repo_id="bartowski/google_gemma-4-E4B-it-GGUF", filename="google_gemma-4-E4B-it-Q4_K_M.gguf", token=token)
           mmproj = hf_hub_download(repo_id="bartowski/google_gemma-4-E4B-it-GGUF", filename="mmproj-google_gemma-4-E4B-it-bf16.gguf", token=token)
-          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-              env.write(f"STEP05_GEMMA_MODEL_FILE={model}\n")
-              env.write(f"STEP05_GEMMA_MMPROJ_FILE={mmproj}\n")
           PY
           then
             cat "$LOG"
@@ -190,6 +187,40 @@ jobs:
           operation: save
           path: ${{ runner.temp }}/step05-review-cache
           key: qwen3-asr-1.7b-forced-aligner-0.6b-gemma4-e4b-q4km-v1
+
+      - name: Configure Step 05 Review Model Paths
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_HOME: ${{ runner.temp }}/step05-review-cache
+          HF_HUB_DISABLE_PROGRESS_BARS: "1"
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from huggingface_hub import hf_hub_download
+
+          repo = "bartowski/google_gemma-4-E4B-it-GGUF"
+          token = os.environ.get("HF_TOKEN") or None
+          model = hf_hub_download(
+              repo_id=repo,
+              filename="google_gemma-4-E4B-it-Q4_K_M.gguf",
+              token=token,
+              local_files_only=True,
+          )
+          mmproj = hf_hub_download(
+              repo_id=repo,
+              filename="mmproj-google_gemma-4-E4B-it-bf16.gguf",
+              token=token,
+              local_files_only=True,
+          )
+          if not os.path.isfile(model) or not os.path.isfile(mmproj):
+              raise SystemExit("Gemma 4 model or mmproj is missing from the restored cache.")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write(f"STEP05_GEMMA_MODEL_FILE={model}\n")
+              env.write(f"STEP05_GEMMA_MMPROJ_FILE={mmproj}\n")
+          print("Gemma 4 review model paths configured from cache.")
+          PY
 
       - name: Generate, Verify, and Retry Voiceover
         shell: bash
@@ -206,7 +237,7 @@ jobs:
               continue
             fi
             REVIEW_JSON="${RUNNER_TEMP}/step05-review-$attempt.json"
-            if ! python Step_05_Audio_Review.py --json-output "$REVIEW_JSON"; then
+            if ! HF_HOME="${RUNNER_TEMP}/step05-review-cache" HF_HUB_DISABLE_PROGRESS_BARS=1 python Step_05_Audio_Review.py --json-output "$REVIEW_JSON"; then
               echo "Gemma/audio review execution failed on attempt $attempt."
               python - "$REVIEW_JSON" <<'PY'
           import json, sys
