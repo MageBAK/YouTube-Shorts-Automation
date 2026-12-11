@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "youtube-shorts-automation"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+step01 = [
+    "google-api-python-client",
+]
+step02 = [
+    "huggingface_hub[hf_transfer]",
+]
+step03 = [
+    "huggingface_hub>=1.2,<2",
+    "llama-cpp-python>=0.3.34,<0.4",
+]
