@@ -1035,12 +1035,15 @@ def trend_data(videos: dict[str, Any]) -> dict[str, Any]:
     for row in videos.get("videos", []):
         if not isinstance(row, dict) or not isinstance(row.get("title"), str) or not row["title"].strip():
             continue
-        published = parse_datetime(row.get("published_at"))
-        if published is None:
-            continue
-        age_hours = (collected_at - published).total_seconds() / 3600
-        if age_hours < 0 or age_hours > 60:
-            continue
+        # Step 01 already filters candidates to the configured 60-hour window.
+        # Older input files may include published_at; validate it when present.
+        if row.get("published_at"):
+            published = parse_datetime(row.get("published_at"))
+            if published is None:
+                continue
+            age_hours = (collected_at - published).total_seconds() / 3600
+            if age_hours < 0 or age_hours > 60:
+                continue
         rows.append(row)
 
     rows.sort(key=lambda row: safe_int(row.get("rank")) or 10**9)
@@ -1054,10 +1057,8 @@ def trend_data(videos: dict[str, Any]) -> dict[str, Any]:
         evidence.append({
             "rank": safe_int(row.get("rank")) or fallback_rank,
             "title": re.sub(r"\\s+", " ", row["title"]).strip(),
-            "tags": [str(tag) for tag in row.get("tags", [])[:10]] if isinstance(row.get("tags"), list) else [],
             "views_per_hour": round(float(row.get("views_per_hour") or 0), 2),
             "engagement_rate": round(float(row.get("engagement_rate") or 0), 4),
-            "topicCategories": row.get("topicCategories", []) if isinstance(row.get("topicCategories"), list) else [],
         })
     return {
         "collected_at": videos.get("collected_at"),
