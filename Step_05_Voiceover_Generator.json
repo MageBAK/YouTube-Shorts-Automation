@@ -3,7 +3,7 @@
   "provider": "Qwen3-TTS",
   "model_id": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
   "language": "English",
-  "speaker": "Ryan",
+  "speaker": "ryan",
   "runtime": {
     "device": "auto",
     "gpu_dtype": "bfloat16"
@@ -54,13 +54,13 @@
     "mode": "gemma_pre_generation",
     "candidates": [
       {
-        "id": "Ryan",
+        "id": "ryan",
         "native_language": "English",
         "voice_description": "Dynamic male voice with strong rhythmic drive.",
         "best_for": "High-energy documentary narration, decisive emphasis, and action-driven storytelling."
       },
       {
-        "id": "Aiden",
+        "id": "aiden",
         "native_language": "English",
         "voice_description": "Sunny American male voice with a clear midrange.",
         "best_for": "Clear, approachable American narration, explanatory storytelling, and warm delivery."
