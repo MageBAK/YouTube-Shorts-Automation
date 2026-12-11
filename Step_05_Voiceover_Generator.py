@@ -892,9 +892,12 @@ async def run_pipeline(force: bool = False, approve_subtitles: bool = False, max
         raise ValueError("Review Step 04 scene/text pairs, then pass --approve-subtitles.")
     with tempfile.TemporaryDirectory(prefix="step05_pipeline_") as temporary:
         work = Path(temporary)
-        plan_path = work / "voice_direction_plan.json"
+        plan_path = ROOT / "Step_05_Expression_Plan.json"
         plan = create_plan()
-        plan_path.write_text(json.dumps(plan, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+        plan_path.write_text(
+            json.dumps(plan, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
         print(f"[Step 05][Voice Direction] planned speaker and {len(plan['scenes'])} scene directions.", flush=True)
 
         best: tuple[float, int, Path, Path, dict[str, Any]] | None = None
