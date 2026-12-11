@@ -326,6 +326,7 @@ def fetch_recent_shorts(
         videos.append({
             "rank": rank,
             "title": str(snippet.get("title") or "").strip(),
+            "published_at": snippet.get("publishedAt"),
             "view_count": view_count,
             "like_count": like_count,
             "comment_count": comment_count,
