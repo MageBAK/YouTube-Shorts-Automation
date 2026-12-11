@@ -19,110 +19,96 @@ concurrency:
 jobs:
   generate-script:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 360
     steps:
-      - name: Check out repository
+      - name: Prepare Repository Workspace
         uses: actions/checkout@v7
         with:
           ref: ${{ github.ref_name }}
 
-      - name: Set up Python
+      - name: Prepare Python Runtime
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-          cache: pip
 
-      - name: Install Step 03 Python dependencies
-        run: python -m pip install --quiet --disable-pip-version-check "huggingface_hub>=1.2,<2"
+      - name: Cache Gemma Inference Server
+        id: llama-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/llama-prebuilt
+          key: llama-server-ubuntu-x64-${{ runner.os }}-b13093
 
-      - name: Prepare Step 03 configuration and API credentials
-        env:
-          STEP03_COMMON_JSON_B64: ${{ secrets.STEP03_COMMON_JSON_B64 }}
-          STEP03_MODELS_JSON_B64: ${{ secrets.STEP03_MODELS_JSON_B64 }}
-          STEP03_API_CREDENTIALS_JSON: ${{ secrets.STEP03_API_CREDENTIALS_JSON }}
+      - name: Install Gemma Inference Server
+        id: install-llama
+        if: steps.llama-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/llama-prebuilt"
+          RELEASE_URL="https://github.com/ggml-org/llama.cpp/releases/download/b13093/llama-b13093-bin-ubuntu-x64.tar.gz"
+          curl --silent --show-error --fail --location --retry 3 "$RELEASE_URL" --output "${RUNNER_TEMP}/llama-prebuilt.tar.gz"
+          tar -xzf "${RUNNER_TEMP}/llama-prebuilt.tar.gz" -C "${RUNNER_TEMP}/llama-prebuilt"
+          SERVER="$(find "${RUNNER_TEMP}/llama-prebuilt" -type f -name llama-server -print -quit)"
+          if [ -z "$SERVER" ]; then
+            echo "::error::llama-server was not present in the Ubuntu x64 prebuilt archive."
+            exit 1
+          fi
+          chmod +x "$SERVER"
+          echo "LLAMA_SERVER_PATH=$SERVER" >> "$GITHUB_ENV"
+
+      - name: Restore Cached Gemma Inference Server
+        if: steps.llama-cache.outputs.cache-hit == 'true'
+        shell: bash
+        run: |
+          SERVER="$(find "${RUNNER_TEMP}/llama-prebuilt" -type f -name llama-server -print -quit)"
+          if [ -z "$SERVER" ]; then
+            echo "::error::Cached llama-server binary is missing."
+            exit 1
+          fi
+          chmod +x "$SERVER"
+          echo "LLAMA_SERVER_PATH=$SERVER" >> "$GITHUB_ENV"
+
+      - name: Cache Gemma Script Generation Model
+        id: model-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/step02-model/google_gemma-4-E4B-it-Q4_K_M.gguf
+          key: gemma-4-e4b-it-q4km-bartowski-v1
+
+      - name: Download Gemma Script Generation Model
+        id: download-model
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_PROGRESS_BARS: "1"
+          HF_XET_HIGH_PERFORMANCE: "1"
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/step02-model"
+          python -m pip install --quiet --disable-pip-version-check "huggingface_hub[hf_xet]"
           python - <<'PY'
-          import base64
-          import json
           import os
-          import re
-          from pathlib import Path
-
-          workspace = Path(os.environ["GITHUB_WORKSPACE"])
-          repo_config = workspace / "config"
-          runtime_config = workspace.parent / "config"
-          runtime_config.mkdir(parents=True, exist_ok=True)
-
-          def config_bytes(filename, secret_name):
-              checked_in = repo_config / filename
-              if checked_in.is_file():
-                  return checked_in.read_bytes()
-              encoded = os.environ.get(secret_name, "").strip()
-              if not encoded:
-                  raise SystemExit(
-                      f"Missing config/{filename}. Add it to the repository or set {secret_name}."
-                  )
-              try:
-                  return base64.b64decode(encoded, validate=True)
-              except Exception as exc:
-                  raise SystemExit(f"{secret_name} must contain valid base64 JSON: {exc}")
-
-          common_bytes = config_bytes("Common.json", "STEP03_COMMON_JSON_B64")
-          models_bytes = config_bytes("Models.json", "STEP03_MODELS_JSON_B64")
-          try:
-              common = json.loads(common_bytes)
-              json.loads(models_bytes)
-          except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-              raise SystemExit(f"Step 03 configuration is not valid UTF-8 JSON: {exc}")
-
-          (runtime_config / "Common.json").write_bytes(common_bytes)
-          (runtime_config / "Models.json").write_bytes(models_bytes)
-
-          steps = common.get("steps") if isinstance(common, dict) else None
-          step = steps.get("step_03") if isinstance(steps, dict) else None
-          selection = step.get("role_selection") if isinstance(step, dict) else None
-          roles = selection.get("roles") if isinstance(selection, dict) else None
-          if not isinstance(roles, dict):
-              raise SystemExit("Common.json must define steps.step_03.role_selection.roles.")
-
-          required_keys = set()
-          for role_id, role in roles.items():
-              for model in (role.get("api_candidates") or []) if isinstance(role, dict) else []:
-                  key_name = model.get("api_key_env") if isinstance(model, dict) else None
-                  if key_name:
-                      required_keys.add(str(key_name))
-
-          credentials_text = os.environ.get("STEP03_API_CREDENTIALS_JSON", "").strip()
-          try:
-              credentials = json.loads(credentials_text) if credentials_text else {}
-          except json.JSONDecodeError as exc:
-              raise SystemExit(f"STEP03_API_CREDENTIALS_JSON must be a JSON object: {exc}")
-          if not isinstance(credentials, dict):
-              raise SystemExit("STEP03_API_CREDENTIALS_JSON must be a JSON object of env-name to API-key.")
-
-          missing = sorted(key for key in required_keys if not str(credentials.get(key, "")).strip())
-          if missing:
-              raise SystemExit(
-                  "Missing API credentials in STEP03_API_CREDENTIALS_JSON for: " + ", ".join(missing)
-              )
-
-          env_path = Path(os.environ["GITHUB_ENV"])
-          with env_path.open("a", encoding="utf-8") as env_file:
-              for key in sorted(required_keys):
-                  value = str(credentials[key]).strip()
-                  if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
-                      raise SystemExit(f"Invalid API credential environment variable name: {key}")
-                  if "\n" in value or "\r" in value:
-                      raise SystemExit(f"API credential for {key} must be a single line.")
-                  print(f"::add-mask::{value}")
-                  env_file.write(f"{key}={value}\n")
-
-          print("Step 03 configuration and required API credentials are ready.")
+          from huggingface_hub import hf_hub_download
+          path = hf_hub_download(
+              repo_id="bartowski/google_gemma-4-E4B-it-GGUF",
+              filename="google_gemma-4-E4B-it-Q4_K_M.gguf",
+              local_dir=os.path.join(os.environ["RUNNER_TEMP"], "step02-model"),
+          )
+          print(f"Downloaded Gemma model to {path}")
           PY
 
-      - name: Validate Step 01 and Step 02 inputs
+      - name: Configure Gemma Runtime Resources
+        shell: bash
+        run: |
+          echo "STEP03_MODEL_PATH=${RUNNER_TEMP}/step02-model/google_gemma-4-E4B-it-Q4_K_M.gguf" >> "$GITHUB_ENV"
+          echo "STEP03_CONTEXT_SIZE=8192" >> "$GITHUB_ENV"
+          echo "STEP03_THREADS=$(nproc)" >> "$GITHUB_ENV"
+          echo "STEP03_SERVER_START_TIMEOUT=600" >> "$GITHUB_ENV"
+          echo "STEP03_INFERENCE_TIMEOUT=1800" >> "$GITHUB_ENV"
+          echo "STEP02_MODEL_CACHE=${RUNNER_TEMP}/step03-runtime-cache" >> "$GITHUB_ENV"
+
+      - name: Validate Step 01 and Step 02 Inputs
         shell: bash
         run: |
           set -euo pipefail
@@ -148,13 +134,12 @@ jobs:
           print("Step 01 and Step 02 inputs are valid.")
           PY
 
-      - name: Generate script
+      - name: Generate Script with Gemma
         env:
           PYTHONUNBUFFERED: "1"
           STEP03_INPUT_PATH: ${{ github.workspace }}/Step_02_Title_Generator.json
           STEP03_OUTPUT_PATH: ${{ github.workspace }}/Step_03_Script.json
           STEP03_FORCE: ${{ inputs.force }}
-          STEP02_MODEL_CACHE: ${{ runner.temp }}/step03-model-cache
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_HUB_DISABLE_PROGRESS_BARS: "1"
         shell: bash
@@ -166,7 +151,7 @@ jobs:
           fi
           python Step_03_Script_Generation.py "${args[@]}"
 
-      - name: Validate script-only output
+      - name: Validate Script-Only Output
         shell: bash
         run: |
           set -euo pipefail
@@ -183,7 +168,7 @@ jobs:
           print("Step 03 script-only output is valid.")
           PY
 
-      - name: Save Step 03 script
+      - name: Save Step 03 Script
         shell: bash
         run: |
           set -euo pipefail
