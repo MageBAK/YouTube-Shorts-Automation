@@ -2244,15 +2244,23 @@ def run_pipeline() -> dict[str, Any]:
         row for row in all_evaluated
         if is_selection_eligible(row)
     ]
-    ranked = stable_candidate_sort([
-        {
-            **row,
-            "hard_gate_pass": row["evaluation"].get("passed_hard_gates") is True,
-            "total_score": row["evaluation"]["scores"]["total"],
-            "length_score": row.get("length_score", 0),
-        }
-        for row in eligible
-    ])
+    ranked = sorted(
+        [
+            {
+                **row,
+                "hard_gate_pass": row["evaluation"].get("passed_hard_gates") is True,
+                "total_score": row["evaluation"]["scores"]["total"],
+                "length_score": row.get("length_score", 0),
+            }
+            for row in eligible
+        ],
+        key=lambda row: (
+            -int(row["total_score"]),
+            not bool(row["hard_gate_pass"]),
+            -int(row["length_score"]),
+            int(row.get("order_idx", 0)),
+        ),
+    )
     if ranked:
         winner = ranked[0]
         evaluation = winner["evaluation"]
