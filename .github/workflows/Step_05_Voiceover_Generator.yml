@@ -99,7 +99,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m py_compile Step_05_Voiceover_Generator.py Step_05_Expression_Director.py Step_05_Audio_Review.py
+          python -m py_compile Step_05_Voiceover_Generator.py
 
       - name: Download Qwen3-TTS Model Quietly
         if: steps.model-cache.outputs.cache-hit != 'true'
@@ -153,8 +153,10 @@ jobs:
           sudo apt-get install --yes --no-install-recommends build-essential cmake git libcurl4-openssl-dev
           git clone --depth 1 https://github.com/ggml-org/llama.cpp.git "${RUNNER_TEMP}/llama.cpp"
           cmake -S "${RUNNER_TEMP}/llama.cpp" -B "${RUNNER_TEMP}/llama.cpp/build" -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=ON -DGGML_OPENMP=ON
-          cmake --build "${RUNNER_TEMP}/llama.cpp/build" --config Release --target llama-mtmd-cli -j2
+          cmake --build "${RUNNER_TEMP}/llama.cpp/build" --config Release --target llama-cli llama-mtmd-cli -j2
+          test -x "${RUNNER_TEMP}/llama.cpp/build/bin/llama-cli"
           test -x "${RUNNER_TEMP}/llama.cpp/build/bin/llama-mtmd-cli"
+          echo "LLAMA_CLI=${RUNNER_TEMP}/llama.cpp/build/bin/llama-cli" >> "$GITHUB_ENV"
           echo "${RUNNER_TEMP}/llama.cpp/build/bin" >> "$GITHUB_PATH"
 
       - name: Download Step 05 Review Models Quietly
@@ -231,56 +233,15 @@ jobs:
           print("Gemma 4 model and mmproj paths registered for all following steps.")
           PY
 
-      - name: Generate, Verify, and Retry Voiceover
+      - name: Run Step 05 Voiceover Pipeline
+        env:
+          STEP05_REVIEW_PYTHON: ${{ runner.temp }}/venv-review/bin/python
+          STEP05_REVIEW_HF_HOME: ${{ runner.temp }}/step05-review-cache
+          HF_HUB_DISABLE_PROGRESS_BARS: "1"
         shell: bash
         run: |
           set -euo pipefail
-          PLAN="${RUNNER_TEMP}/step05-expression-plan.json"
-          "${RUNNER_TEMP}/venv-tts/bin/python" Step_05_Expression_Director.py --approve-subtitles --output "$PLAN"
-          MAX_ATTEMPTS=3
-          CANDIDATES="${RUNNER_TEMP}/step05-candidates"
-          mkdir -p "$CANDIDATES"
-          PASSED=0
-          for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
-            echo "Step 05 attempt $attempt/$MAX_ATTEMPTS"
-            if ! "${RUNNER_TEMP}/venv-tts/bin/python" Step_05_Voiceover_Generator.py --approve-subtitles --force --expression-plan "$PLAN"; then
-              echo "Voiceover generation failed on attempt $attempt."
-              continue
-            fi
-            REVIEW_JSON="${RUNNER_TEMP}/step05-review-$attempt.json"
-            if ! STEP05_EXPRESSION_PLAN_FILE="$PLAN" HF_HOME="${RUNNER_TEMP}/step05-review-cache" HF_HUB_DISABLE_PROGRESS_BARS=1 "${RUNNER_TEMP}/venv-review/bin/python" Step_05_Audio_Review.py --json-output "$REVIEW_JSON"; then
-              echo "Gemma/audio review execution failed on attempt $attempt."
-              python - "$REVIEW_JSON" <<'PY'
-          import json, sys
-          from pathlib import Path
-          Path(sys.argv[1]).write_text(json.dumps({"status":"FAIL","score":0,"errors":["Review execution failed; no PASS verdict was produced."],"warnings":[]}),encoding="utf-8")
-          PY
-            fi
-            mkdir -p "$CANDIDATES/$attempt"
-            cp Step_05_Voiceover_Generator.mp3 Step_05_Voiceover_Generator.srt "$CANDIDATES/$attempt/"
-            STATUS=$(python -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["status"])' "$REVIEW_JSON")
-            SCORE=$(python -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["score"])' "$REVIEW_JSON")
-            echo "Attempt $attempt: $STATUS (score $SCORE/100)"
-            if [ "$STATUS" = "PASS" ]; then PASSED=1; break; fi
-            rm -f Step_05_Voiceover_Generator.mp3 Step_05_Voiceover_Generator.srt
-          done
-          if [ "$PASSED" -ne 1 ]; then
-            python - "$CANDIDATES" "$MAX_ATTEMPTS" <<'PY'
-          import json, os, shutil, sys
-          from pathlib import Path
-          root=Path(sys.argv[1]); attempts=int(sys.argv[2]); choices=[]
-          for attempt in range(1,attempts+1):
-              report=Path(os.environ["RUNNER_TEMP"])/f"step05-review-{attempt}.json"
-              audio=root/str(attempt)/"Step_05_Voiceover_Generator.mp3"; srt=root/str(attempt)/"Step_05_Voiceover_Generator.srt"
-              if report.is_file() and audio.is_file() and srt.is_file():
-                  data=json.loads(report.read_text(encoding="utf-8")); choices.append((float(data.get("score",0)),attempt,audio,srt,data.get("status")))
-          if not choices: raise SystemExit("No complete Step 05 candidate is available.")
-          score,attempt,audio,srt,status=max(choices,key=lambda item:(item[0],-item[1]))
-          shutil.copy2(audio,"Step_05_Voiceover_Generator.mp3"); shutil.copy2(srt,"Step_05_Voiceover_Generator.srt")
-          print(f"Fallback selected: attempt {attempt}, score {score:.1f}/100, verdict {status}.")
-          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a",encoding="utf-8") as f: f.write(f"\n## Step 05 fallback\nAll {attempts} attempts failed. Selected attempt {attempt} (score {score:.1f}/100).\n")
-          PY
-          fi
+          "${RUNNER_TEMP}/venv-tts/bin/python" Step_05_Voiceover_Generator.py --approve-subtitles --force
 
       - name: Validate Final Voiceover Output
         shell: bash
