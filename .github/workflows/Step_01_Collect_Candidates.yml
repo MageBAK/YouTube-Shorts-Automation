@@ -1,4 +1,4 @@
-name: Step 01 | YouTube Candidate Collection
+name: Step 01 | Candidate Collection
 
 on:
   workflow_dispatch:
