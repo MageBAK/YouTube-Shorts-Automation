@@ -194,6 +194,7 @@ jobs:
           echo "TRANSFORMERS_VERBOSITY=error" >> "$GITHUB_ENV"
           echo "OMP_NUM_THREADS=$(nproc)" >> "$GITHUB_ENV"
           echo "MKL_NUM_THREADS=$(nproc)" >> "$GITHUB_ENV"
+          export HF_HOME="${RUNNER_TEMP}/step05-review-cache"
           python - <<'PY'
           import os
           from huggingface_hub import hf_hub_download
