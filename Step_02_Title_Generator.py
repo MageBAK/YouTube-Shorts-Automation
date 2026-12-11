@@ -130,6 +130,7 @@ def _start_gemma_server() -> str:
             "--threads-batch", str(threads),
             "--batch-size", "2048",
             "--ubatch-size", "512",
+            "--cache-prompt",
             "--parallel", "1",
             "--n-gpu-layers", "0",
             "--cache-type-k", "q8_0",
@@ -319,6 +320,9 @@ def validate_ai_editor_output(payload, rows):
             raise ValueError("Refiner returned an empty title")
         if not isinstance(thumbnail_text, str) or not thumbnail_text.strip():
             raise ValueError("Refiner returned empty thumbnail text")
+        issues = thumbnail_copy_violations(thumbnail_text)
+        if issues:
+            raise ValueError("Invalid refined thumbnail text: " + ", ".join(issues))
         edits[candidate_id] = {
             "title": _WHITESPACE_RE.sub(" ", title).strip(),
             "thumbnail_text": thumbnail_text.strip(),
@@ -332,11 +336,20 @@ def validate_ai_editor_output(payload, rows):
 
 # --- Title and thumbnail pair generators ---
 def _generator_prompt(data, feedback="", locked="", archetypes=None, title_type="direct"):
-    titles = [row.get("title", "") for row in data.get("titles", []) if row.get("title")]
+    titles = [row.get("title", "") for row in data.get("titles", []) if row.get("title")][:15]
+    evidence = [
+        {
+            "rank": item.get("rank"),
+            "title": str(item.get("title", ""))[:180],
+            "description": str(item.get("description", ""))[:240],
+        }
+        for item in data.get("trend_evidence", [])[:15]
+        if isinstance(item, dict) and item.get("title")
+    ]
     patterns = archetypes or data.get("archetypes", [])
     pattern_text = json.dumps(patterns, ensure_ascii=False)
     trend_text = json.dumps(titles, ensure_ascii=False)
-    evidence_text = json.dumps(data.get("trend_evidence", []), ensure_ascii=False)
+    evidence_text = json.dumps(evidence, ensure_ascii=False)
     forbidden_text = ", ".join(f'"{term}"' for term in DEFAULT_FORBIDDEN_TERMS)
     mix = (
         f"Use the required mix: {data.get('trend_percent', 0)}% observed trend structures and "
@@ -404,6 +417,15 @@ def ai_judge_prompt(
     rows, category_name, source_titles, thumbnail_text="", locked_title="",
     content_context="", comparison_rows=None, source_evidence=None,
 ):
+    evidence_brief = [
+        {
+            "rank": item.get("rank"),
+            "title": str(item.get("title", ""))[:180],
+            "description": str(item.get("description", ""))[:240],
+        }
+        for item in (source_evidence or [])[:15]
+        if isinstance(item, dict) and item.get("title")
+    ]
     brief = [
         {"candidate_id": row["candidate_id"], "title": row["title"], "thumbnail_text": row["thumbnail_text"], "type": row["type"],
          "visual_width": row["visual_width"], "length_score": row["length_score"]}
@@ -416,7 +438,7 @@ def ai_judge_prompt(
     return f"""Role: Candidate Evaluator
 Evaluate every English title and thumbnail-text pair for category: {category_name}.
 Step 1 titles and uploader descriptions are source evidence. Each description applies only to its paired title; do not combine facts across sources.
-Available Step 1 title/description evidence: {json.dumps(source_evidence or [], ensure_ascii=False)}
+Available Step 1 title/description evidence (top 15): {json.dumps(evidence_brief, ensure_ascii=False)}
 Use only the available Step 1 evidence and category context; do not claim this verifies the actual video.
 Each candidate includes its own thumbnail_text. Evaluate the pair together.
 Locked title to avoid: {locked_title or "None"}
@@ -1250,6 +1272,36 @@ def _apply_path_b_fallback(data: dict[str, Any], locked: dict[str, dict[str, Any
 
 
 
+def _generator_response_schema() -> dict[str, Any]:
+    # This pattern enforces both the 14-character line limit and 26-character total.
+    thumbnail_text_schema = {
+        "type": "string",
+        "minLength": 1,
+        "pattern": r"^([^\n]{1,14}|[^\n]{1,11}\n[^\n]{1,14}|[^\n]{12}\n[^\n]{1,13}|[^\n]{13}\n[^\n]{1,12}|[^\n]{14}\n[^\n]{1,11})$",
+    }
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["candidates"],
+        "properties": {
+            "candidates": {
+                "type": "array",
+                "minItems": 6,
+                "maxItems": 6,
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["title", "thumbnail_text"],
+                    "properties": {
+                        "title": {"type": "string", "minLength": 1},
+                        "thumbnail_text": thumbnail_text_schema,
+                    },
+                },
+            },
+        },
+    }
+
+
 def _run_generator(role, source, archetypes, feedback, locked_title, attempt, order_start, history):
     prompt_builder = generator_a_prompt if role == "direct_title_copy_generator" else generator_b_prompt
     prompt_factory = lambda: prompt_builder(source, feedback, locked_title, source.get("archetypes", archetypes))
@@ -1261,6 +1313,7 @@ def _run_generator(role, source, archetypes, feedback, locked_title, attempt, or
         temperature,
         900,
         history,
+        response_schema=_generator_response_schema(),
     )
     title_type = "direct" if role == "direct_title_copy_generator" else "curiosity"
     rows = []
@@ -1372,7 +1425,11 @@ def _ai_editor_response_schema() -> dict[str, Any]:
                     "properties": {
                         "candidate_id": {"type": "string"},
                         "title": {"type": "string", "minLength": 1},
-                        "thumbnail_text": {"type": "string", "minLength": 1},
+                        "thumbnail_text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "pattern": r"^([^\n]{1,14}|[^\n]{1,11}\n[^\n]{1,14}|[^\n]{12}\n[^\n]{1,13}|[^\n]{13}\n[^\n]{1,12}|[^\n]{14}\n[^\n]{1,11})$",
+                        },
                     },
                 },
             },
