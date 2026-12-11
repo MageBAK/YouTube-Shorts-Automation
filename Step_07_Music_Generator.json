@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "generator": "procedural_scene_aware",
+  "inputs": {
+    "script": "Step_03_Script_Generation.json",
+    "subtitles": "Step_04_Subtitle_Builder.json",
+    "voiceover": "Step_05_Voiceover_Generator.mp3",
+    "voice_direction": "Step_05_Expression_Plan.json",
+    "background_images": "Step_06_Background_Images.json"
+  },
+  "outputs": {
+    "audio": "Step_07_Music_Generator.wav",
+    "manifest": "Step_07_Music_Generator.json"
+  },
+  "composition": {
+    "derive_key_and_mode_from_story": true,
+    "derive_tempo_from_scene_energy_and_voice_delivery": true,
+    "derive_scene_energy_from_narration_voice_direction_and_image_features": true,
+    "use_scene_specific_harmony": true,
+    "fixed_music_profiles": [],
+    "max_duration_seconds": 180,
+    "sample_rate": 22050
+  }
+}
