@@ -71,7 +71,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m py_compile Step_07_Music_Generator.py
-          python Step_07_Music_Generator.py
+          python Step_07_Music_Generator.py --force
 
       - name: Validate generated music and manifest
         shell: bash
