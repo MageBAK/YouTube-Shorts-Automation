@@ -1747,11 +1747,11 @@ def _run_candidate_evaluator(rows, source, locked_title, history):
     }
 
 def run_pipeline() -> dict[str, Any]:
-    videos = load_json(STEP01_CANDIDATES_PATH)
+    source_payload = load_json(STEP01_CANDIDATES_PATH)
 
-    source = trend_data(videos)
-    source["tone_tag"] = str(videos.get("tone_tag") or "category-appropriate conversational").strip()
-    source["tone_tag_source"] = "upstream" if videos.get("tone_tag") else "category_fallback"
+    source = trend_data(source_payload)
+    source["tone_tag"] = str(source_payload.get("tone_tag") or "category-appropriate conversational").strip()
+    source["tone_tag_source"] = "upstream" if source_payload.get("tone_tag") else "category_fallback"
     history: list[dict[str, Any]] = []
     run_id = str(uuid.uuid4())
 
@@ -1813,10 +1813,6 @@ def run_pipeline() -> dict[str, Any]:
             atomic_save_json(OUTPUT, data)
 
     checkpoint()
-    thumbnail_text = str(videos.get("thumbnail_text") or "").strip()
-    content_context = videos.get("content_context") or source_data.get("script_content") or ""
-    content_context = content_context if isinstance(content_context, str) else ""
-
     state = PipelineState()
     locked: dict[str, dict[str, Any]] = {}
     all_evaluated: list[dict[str, Any]] = []
