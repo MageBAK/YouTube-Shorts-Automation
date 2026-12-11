@@ -62,7 +62,7 @@ jobs:
           step02 = json.loads((run_dir / "Step_02_Title_Generator.json").read_text(encoding="utf-8"))
           step03 = json.loads((run_dir / "Step_03_Script_Generation.json").read_text(encoding="utf-8"))
           step04 = json.loads((run_dir / "Step_04_Subtitle_Builder.json").read_text(encoding="utf-8"))
-          settings = json.loads(Path("Step_05_Voiceover_Generator.json").read_text(encoding="utf-8"))
+          settings = json.loads(Path("config/Step_05_Voiceover_Generator.json").read_text(encoding="utf-8"))
 
           if not isinstance(step02, list) or len(step02) < 2 or any(
               not isinstance(value, str) or not value.strip() for value in step02[:2]
