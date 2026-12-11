@@ -145,7 +145,6 @@ def _start_gemma_server() -> str:
             "--no-webui",
             "--log-disable",
         ]
-        print("[Step 02] starting llama-server", flush=True)
         _GEMMA_PROCESS = subprocess.Popen(
             command,
             cwd=str(ROOT),
@@ -166,7 +165,6 @@ def _start_gemma_server() -> str:
                 request = Request(_GEMMA_BASE_URL + "/health", headers={"Accept": "application/json"})
                 with urlopen(request, timeout=3) as response:
                     if response.status == 200:
-                        print(f"[Step 02] llama-server ready ({_GEMMA_BASE_URL})", flush=True)
                         atexit.register(_stop_gemma_server)
                         return _GEMMA_BASE_URL
             except (HTTPError, URLError, TimeoutError, OSError) as exc:
@@ -1135,11 +1133,6 @@ def call_role(
     role_label = ROLE_DISPLAY_NAMES.get(role, role)
     for retry_index in range(max_json_retries):
         started_at = time.monotonic()
-        print(
-            f"[Step 02] -> {role_label} started "
-            f"(attempt {retry_index + 1}/{max_json_retries})",
-            flush=True,
-        )
         request_prompt = prompt() if callable(prompt) else prompt
         if retry_index > 0 and last_error:
             request_prompt += (
@@ -1162,11 +1155,6 @@ def call_role(
             failures.append(failure)
             if call_history is not None:
                 call_history.append(failure)
-            elapsed = time.monotonic() - started_at
-            print(
-                f"[Step 02] !! {role_label} failed ({elapsed:.1f}s): {type(exc).__name__}",
-                flush=True,
-            )
             message = f"Gemma-4-E4B-it could not execute {role_label}: {failure['error']}"
             if role == "candidate_evaluator":
                 raise CandidateEvaluatorExecutionError(message) from exc
@@ -1184,24 +1172,11 @@ def call_role(
                 "error": f"{type(exc).__name__}: {str(exc)[:500]}",
             }
             last_error = failure["error"]
-            elapsed = time.monotonic() - started_at
-            retry_state = (
-                f"retrying ({retry_index + 2}/{max_json_retries})"
-                if retry_index + 1 < max_json_retries
-                else "no retries remain"
-            )
-            print(
-                f"[Step 02] !! {role_label} invalid response "
-                f"({elapsed:.1f}s): {type(exc).__name__}; {retry_state}",
-                flush=True,
-            )
             failures.append(failure)
             if call_history is not None:
                 call_history.append(failure)
             continue
 
-        elapsed = time.monotonic() - started_at
-        print(f"[Step 02] <- {role_label} completed ({elapsed:.1f}s)", flush=True)
         metadata = {
             "role": role,
             "role_name": role_label,
@@ -1823,11 +1798,6 @@ def run_pipeline() -> dict[str, Any]:
 
     while state.attempt_count <= MAX_ATTEMPTS and not state.complete:
         attempt = state.attempt_count
-        print(
-            f"[Step 02] === Round {attempt}/{MAX_ATTEMPTS} "
-            f"(locked={list(locked.keys())}) ===",
-            flush=True,
-        )
         missing_type = state.missing_type
         partial = missing_type is not None
         locked_title = next(iter(locked.values()))["title"] if locked else ""
@@ -2121,12 +2091,6 @@ def run_pipeline() -> dict[str, Any]:
                     {row["candidate_id"] for row in revision_targets} - set(replacements)
                 )
                 if rejected_revision_ids:
-                    print(
-                        "[Step 02] Refiner revision rejected candidate IDs "
-                        + ", ".join(rejected_revision_ids)
-                        + "; retained the last valid versions for evaluation.",
-                        flush=True,
-                    )
 
                 # A rejected Title & Copy Refiner variant is not a reason to discard its previously
                 # validated candidate. Keep that original title in the full Candidate Evaluator pool.
@@ -2184,10 +2148,6 @@ def run_pipeline() -> dict[str, Any]:
             except RoleExecutionError:
                 raise
             except Exception as exc:
-                print(
-                    f"[Step 02] Refiner revision failed; keeping original candidates: {type(exc).__name__}: {exc}",
-                    flush=True,
-                )
 
             # Revised candidates continue through the same per-type state machine.
 
@@ -2260,13 +2220,8 @@ def run_pipeline() -> dict[str, Any]:
             "thumbnail_text": winner.get("thumbnail_text", ""),
         }
         data["status"] = "selected"
-        print(
-            f"[Step 02] Selected winner: {winner['candidate_id']} "
-            f"({evaluation['scores']['total']} points).", flush=True
-        )
     else:
         data["status"] = "generation_failed"
-        print("[Step 02] No candidate passed the selection eligibility rules.", flush=True)
 
     if data["status"] == "selected":
         # Keep the handoff artifact minimal; full evaluation remains in memory.
@@ -2305,7 +2260,7 @@ def main() -> None:
     configure_run_paths()
     _write_github_output("result_file", output_path_label())
     result = run_pipeline()
-    print(f"Step 02 Shorts Title Pipeline completed: {result['status']}; saved {output_path_label()}")
+    print(f"[Step 02] {result['status']}: {output_path_label()}", flush=True)
     if result.get("status") == "generation_failed":
         raise SystemExit(1)
 
