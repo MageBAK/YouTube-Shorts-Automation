@@ -1014,16 +1014,15 @@ def load_step01_source():
 
 
 def get_selected_title(arena):
-    if not isinstance(arena, dict) or set(arena) != {"title", "thumbnail_text"}:
+    if not isinstance(arena, list) or len(arena) != 2:
         raise ValueError(
-            "Step_02_Title_Generator.json must contain only title and thumbnail_text."
+            "Step_02_Title_Generator.json must be a two-item array: [title, thumbnail_text]."
         )
-    title = arena.get("title")
-    thumbnail_text = arena.get("thumbnail_text")
+    title, thumbnail_text = arena
     if not isinstance(title, str) or not title.strip():
-        raise ValueError("Step 02 result is missing title.")
+        raise ValueError("Step 02 result item 1 must be the title.")
     if not isinstance(thumbnail_text, str) or not thumbnail_text.strip():
-        raise ValueError("Step 02 result is missing thumbnail_text.")
+        raise ValueError("Step 02 result item 2 must be the thumbnail text.")
     title = title.strip()
     thumbnail_text = thumbnail_text.strip()
 
