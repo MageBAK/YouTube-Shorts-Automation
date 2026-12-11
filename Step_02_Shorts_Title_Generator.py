@@ -1030,6 +1030,8 @@ def parse_json(raw: str) -> dict[str, Any]:
 
 def trend_data(videos: dict[str, Any]) -> dict[str, Any]:
     """Prepare 60-hour source titles and compact trend evidence for Generator and Judge."""
+    outer = videos
+    videos = outer.get("data") if isinstance(outer.get("data"), dict) else outer
     collected_at = parse_datetime(videos.get("collected_at")) or datetime.now(timezone.utc)
     rows = []
     for row in videos.get("videos", []):
@@ -1062,9 +1064,9 @@ def trend_data(videos: dict[str, Any]) -> dict[str, Any]:
         })
     return {
         "collected_at": videos.get("collected_at"),
-        "videoCategoryId": str(videos.get("videoCategoryId") or ""),
-        "category_name": str(videos.get("category_name") or "General"),
-        "region_code": str(videos.get("region_code") or "US"),
+        "videoCategoryId": str(outer.get("videoCategoryId") or videos.get("videoCategoryId") or ""),
+        "category_name": str(outer.get("category_name") or videos.get("category_name") or "General"),
+        "region_code": str(outer.get("region_code") or videos.get("region_code") or "US"),
         "window_hours": 60,
         "count_60h": len(rows),
         "raw_titles": titles,
