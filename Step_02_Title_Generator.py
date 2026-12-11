@@ -1201,7 +1201,7 @@ def trend_data(source_payload: dict[str, Any]) -> dict[str, Any]:
     else:
         ranking_method = "step01_order_fallback"
 
-    hook_patterns = title_pattern_summary(rows)
+    hook_patterns = title_pattern_summary(rows[:10])
     preprocessing = {
         "input_count": len(raw_rows) if isinstance(raw_rows, list) else 0,
         "valid_count": len(rows) + len(low_engagement_removed),
