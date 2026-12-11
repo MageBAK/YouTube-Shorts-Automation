@@ -713,7 +713,6 @@ def _start_gemma_server():
             with urllib.request.urlopen(request, timeout=3) as response:
                 if response.status == 200:
                     atexit.register(_stop_gemma_server)
-                    print("[Step 03] llama-server ready", flush=True)
                     return _GEMMA_BASE_URL
         except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError) as exc:
             last_error = type(exc).__name__
@@ -1074,12 +1073,10 @@ def _api_execution_tier(model):
 def invoke_step_role(role_id, prompt, validator, temperature=.35, max_tokens=1800):
     role_label = ROLE_DISPLAY_NAMES[role_id]
     role_started = time.monotonic()
-    print(f"[Step 03] -> {role_label}: starting", flush=True)
     request_prompt = prompt
 
     for attempt in range(2):
         attempt_started = time.monotonic()
-        print(f"[Step 03]    {role_label}: model request {attempt + 1}/2", flush=True)
         try:
             raw, elapsed, usage = _call_gemma(
                 request_prompt, temperature=temperature, max_tokens=max_tokens
