@@ -200,13 +200,13 @@ jobs:
               token=token,
               max_workers=2,
           )
-          metadata = target / "model.txt"
+          metadata_files = list(target.rglob("model.txt"))
           weights = list(target.rglob("*.bin"))
-          if not metadata.is_file() or metadata.stat().st_size == 0:
-              raise SystemExit("OnnxStream SDXL Turbo model.txt is missing or empty.")
+          if not metadata_files or not all(path.is_file() and path.stat().st_size > 0 for path in metadata_files):
+              raise SystemExit("OnnxStream SDXL Turbo model.txt files are missing or empty.")
           if not any(path.is_file() and path.stat().st_size > 0 for path in weights):
               raise SystemExit("OnnxStream SDXL Turbo weight files are missing or empty.")
-          print(f"SDXL Turbo model downloaded and validated: {len(weights)} .bin files.")
+          print(f"SDXL Turbo model downloaded and validated: {len(metadata_files)} model.txt files, {len(weights)} .bin files.")
           PY
 
       - name: Configure Step 06 model paths
@@ -251,9 +251,19 @@ jobs:
         run: |
           set -euo pipefail
           MODEL_DIR="${RUNNER_TEMP}/onnxstream-models/stable-diffusion-xl-turbo-1.0-anyshape-onnxstream"
-          test -s "${MODEL_DIR}/model.txt"
-          find "${MODEL_DIR}" -type f -name '*.bin' -size +0c -print -quit | grep -q .
-          echo "SDXL Turbo model metadata and weight files are present."
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          model_dir = Path(os.environ["RUNNER_TEMP"]) / "onnxstream-models" / "stable-diffusion-xl-turbo-1.0-anyshape-onnxstream"
+          metadata_files = list(model_dir.rglob("model.txt"))
+          weights = list(model_dir.rglob("*.bin"))
+          if not metadata_files or not all(path.is_file() and path.stat().st_size > 0 for path in metadata_files):
+              raise SystemExit("OnnxStream SDXL Turbo model.txt files are missing or empty.")
+          if not any(path.is_file() and path.stat().st_size > 0 for path in weights):
+              raise SystemExit("OnnxStream SDXL Turbo weight files are missing or empty.")
+          print(f"SDXL Turbo model cache validated: {len(metadata_files)} model.txt files, {len(weights)} .bin files.")
+          PY
 
       - name: Save SDXL Turbo model cache quietly
         if: success() && steps.model-cache.outputs.cache-hit != 'true'
