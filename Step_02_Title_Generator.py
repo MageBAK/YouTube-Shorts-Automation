@@ -937,12 +937,20 @@ def load_json(path: Path) -> dict[str, Any]:
     return value
 
 
-def atomic_save_json(path: Path, value: dict[str, Any]) -> None:
+def atomic_save_json(
+    path: Path,
+    value: dict[str, Any],
+    *,
+    compact: bool = False,
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
         with temporary.open("w", encoding="utf-8") as stream:
-            json.dump(value, stream, ensure_ascii=False, indent=2)
+            if compact:
+                json.dump(value, stream, ensure_ascii=False, separators=(",", ":"))
+            else:
+                json.dump(value, stream, ensure_ascii=False, indent=2)
             stream.write("\n")
         os.replace(temporary, path)
     finally:
@@ -2280,7 +2288,7 @@ def run_pipeline() -> dict[str, Any]:
 
     if data["status"] == "selected":
         # Keep the handoff artifact minimal; full evaluation remains in memory.
-        atomic_save_json(OUTPUT, data["final_selection"])
+        atomic_save_json(OUTPUT, data["final_selection"], compact=True)
     else:
         checkpoint()
     return data
