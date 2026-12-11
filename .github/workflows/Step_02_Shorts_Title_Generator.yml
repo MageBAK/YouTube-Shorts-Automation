@@ -1,0 +1,126 @@
+name: Step 02 Shorts Title Generator
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: step-02-shorts-title-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  generate-titles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Restore llama-server cache
+        id: llama-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/llama-prebuilt
+          key: llama-server-ubuntu-x64-${{ runner.os }}-b13093
+
+      - name: Install llama.cpp prebuilt
+        if: steps.llama-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/llama-prebuilt"
+          RELEASE_URL="https://github.com/ggml-org/llama.cpp/releases/download/b13093/llama-b13093-bin-ubuntu-x64.tar.gz"
+          curl --fail --location --retry 3 "$RELEASE_URL" --output "${RUNNER_TEMP}/llama-prebuilt.tar.gz"
+          tar -xzf "${RUNNER_TEMP}/llama-prebuilt.tar.gz" -C "${RUNNER_TEMP}/llama-prebuilt"
+          SERVER="$(find "${RUNNER_TEMP}/llama-prebuilt" -type f -name llama-server -print -quit)"
+          if [ -z "$SERVER" ]; then
+            echo "::error::llama-server was not present in the Ubuntu x64 prebuilt archive."
+            exit 1
+          fi
+          chmod +x "$SERVER"
+          echo "LLAMA_SERVER_PATH=$SERVER" >> "$GITHUB_ENV"
+
+      - name: Set cached llama-server path
+        if: steps.llama-cache.outputs.cache-hit == 'true'
+        shell: bash
+        run: |
+          SERVER="$(find "${RUNNER_TEMP}/llama-prebuilt" -type f -name llama-server -print -quit)"
+          if [ -z "$SERVER" ]; then
+            echo "::error::Cached llama-server binary is missing."
+            exit 1
+          fi
+          chmod +x "$SERVER"
+          echo "LLAMA_SERVER_PATH=$SERVER" >> "$GITHUB_ENV"
+
+      - name: Restore Gemma GGUF cache
+        id: model-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/step02-model/google_gemma-4-E4B-it-Q4_K_M.gguf
+          key: gemma-4-e4b-it-q4km-bartowski-v1
+
+      - name: Download Gemma model
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        shell: bash
+        run: |
+          mkdir -p "${RUNNER_TEMP}/step02-model"
+          python -m pip install huggingface_hub
+          python - <<'PY'
+          import os
+          from huggingface_hub import hf_hub_download
+          path = hf_hub_download(
+              repo_id="bartowski/google_gemma-4-E4B-it-GGUF",
+              filename="google_gemma-4-E4B-it-Q4_K_M.gguf",
+              local_dir=os.path.join(os.environ["RUNNER_TEMP"], "step02-model"),
+          )
+          print(f"Downloaded model to {path}")
+          PY
+
+      - name: Configure inference resources
+        shell: bash
+        run: |
+          echo "STEP02_MODEL_PATH=${RUNNER_TEMP}/step02-model/google_gemma-4-E4B-it-Q4_K_M.gguf" >> "$GITHUB_ENV"
+          echo "STEP02_CONTEXT_SIZE=4096" >> "$GITHUB_ENV"
+          echo "STEP02_THREADS=$(nproc)" >> "$GITHUB_ENV"
+          echo "STEP02_SERVER_START_TIMEOUT=600" >> "$GITHUB_ENV"
+          echo "STEP02_INFERENCE_TIMEOUT=1800" >> "$GITHUB_ENV"
+
+      - name: Configure Step 01 input
+        shell: bash
+        run: |
+          INPUT_PATH="Step_01_Collect_Us_Shorts_Candidates.json"
+          if [ ! -f "$INPUT_PATH" ]; then
+            echo "::error::Required Step 01 input not found: $INPUT_PATH"
+            exit 1
+          fi
+          echo "STEP02_INPUT_PATH=$GITHUB_WORKSPACE/$INPUT_PATH" >> "$GITHUB_ENV"
+          echo "STEP02_OUTPUT_PATH=$GITHUB_WORKSPACE/Step_02_Shorts_Title_Pipeline.json" >> "$GITHUB_ENV"
+
+      - name: Run title generator
+        run: python Step_02_Shorts_Title_Generator.py
+
+      - name: Commit generated Step 02 Pipeline JSON
+        shell: bash
+        run: |
+          # The Python script writes beside the input. With a root sample, this is a root-level Step 02 JSON.
+          OUTPUT_PATH="$STEP02_OUTPUT_PATH"
+          if [ -z "$(git status --porcelain -- "$OUTPUT_PATH")" ]; then
+            echo "No output file was created or changed."
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$OUTPUT_PATH"
+          git commit -m "Generate Step 02 Shorts title candidates"
+          # Rebase the generated artifact onto the latest branch tip before pushing.
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
