@@ -422,8 +422,15 @@ def write_json(path: Path, payload: Any) -> None:
             delete=False,
         ) as handle:
             temp_path = Path(handle.name)
-            json.dump(payload, handle, ensure_ascii=False, indent=2)
-            handle.write("\n")
+            if isinstance(payload, list) and all(isinstance(row, list) for row in payload):
+                lines = [
+                    "  " + json.dumps(row, ensure_ascii=False, separators=(",", ": "))
+                    for row in payload
+                ]
+                handle.write("[\n" + ",\n".join(lines) + "\n]\n")
+            else:
+                json.dump(payload, handle, ensure_ascii=False, indent=2)
+                handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temp_path, path)
