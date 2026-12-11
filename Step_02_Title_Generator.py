@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Step 02: Shorts title pipeline using one Gemma-4-E4B-it model and one Judge evaluation."""
+"""Step 02: Shorts title pipeline using one Gemma-4-E4B-it model and one Candidate Evaluator evaluation."""
 from __future__ import annotations
 
 import json
@@ -232,8 +232,8 @@ def _call_gemma(
     return content
 
 
-# --- Inlined from AI_Category_Synthesizer.py ---
-def category_synthesizer_prompt(
+# --- Inlined from Template_Synthesizer role ---
+def template_synthesizer_prompt(
     category_name: str,
     category_description: str = "",
     target_audience: str = "General US YouTube Shorts audience",
@@ -255,7 +255,7 @@ Return JSON only:
 """
 
 
-def validate_category_synthesizer_output(payload: dict[str, Any]) -> list[dict[str, str]]:
+def validate_template_synthesizer_output(payload: dict[str, Any]) -> list[dict[str, str]]:
     if not isinstance(payload, dict) or not isinstance(payload.get("archetypes"), list):
         raise ValueError("Template Synthesizer response must contain archetypes")
     items = payload["archetypes"]
@@ -283,7 +283,7 @@ def validate_category_synthesizer_output(payload: dict[str, Any]) -> list[dict[s
     return result
 
 # --- Title and thumbnail pair refiner ---
-def ai_editor_prompt(rows, feedback="", current_year: int | None = None, tone_tag="category-appropriate conversational"):
+def title_copy_refiner_prompt(rows, feedback="", current_year: int | None = None, tone_tag="category-appropriate conversational"):
     year = current_year or datetime.now(timezone.utc).year
     brief = [
         {
@@ -307,7 +307,7 @@ Candidates: {json.dumps(brief, ensure_ascii=False)}
 Return JSON only: {{"titles":[{{"candidate_id":"...","title":"...","thumbnail_text":"..."}}]}}"""
 
 
-def validate_ai_editor_output(payload, rows):
+def validate_title_copy_refiner_output(payload, rows):
     if not isinstance(payload, dict) or not isinstance(payload.get("titles"), list):
         raise ValueError("Title & Copy Refiner response must contain a titles list")
     expected = {row["candidate_id"] for row in rows}
@@ -337,10 +337,10 @@ def validate_ai_editor_output(payload, rows):
     return edits
 
 # --- Python and prompt validation helpers ---
-# AI Filter removed: semantic duplicate review is integrated into the single Judge call.
+# AI Filter removed: semantic duplicate review is integrated into the single Candidate Evaluator call.
 
 # --- Title and thumbnail pair generators ---
-def _generator_prompt(data, feedback="", locked="", archetypes=None, title_type="direct"):
+def _title_copy_generator_prompt(data, feedback="", locked="", archetypes=None, title_type="direct"):
     titles = [row.get("title", "") for row in data.get("titles", []) if row.get("title")][:10]
     evidence = [
         {
@@ -401,15 +401,15 @@ Create exactly six distinct English title/thumbnail pairs for US YouTube Shorts.
 Return JSON only: {{"candidates":[{{"title":"...","thumbnail_text":"..."}}, ... exactly 6 items]}}
 """
 
-def generator_a_prompt(data, feedback="", locked="", archetypes=None):
-    return _generator_prompt(data, feedback, locked, archetypes, "direct")
+def direct_title_copy_generator_prompt(data, feedback="", locked="", archetypes=None):
+    return _title_copy_generator_prompt(data, feedback, locked, archetypes, "direct")
 
 
-def generator_b_prompt(data, feedback="", locked="", archetypes=None):
-    return _generator_prompt(data, feedback, locked, archetypes, "curiosity")
+def curiosity_title_copy_generator_prompt(data, feedback="", locked="", archetypes=None):
+    return _title_copy_generator_prompt(data, feedback, locked, archetypes, "curiosity")
 
 
-# --- Inlined from AI_Judge.py ---
+# --- Inlined from Candidate Evaluator role ---
 AI_SCORE_LIMITS = {
     "content_alignment": 30,
     "click_potential": 25,
@@ -420,7 +420,7 @@ AI_SCORE_LIMITS = {
 }
 
 
-def ai_judge_prompt(
+def candidate_evaluator_prompt(
     rows, category_name, source_titles, thumbnail_text="", locked_title="",
     content_context="", comparison_rows=None, source_evidence=None,
 ):
@@ -460,7 +460,7 @@ Content Alignment 30, Click Potential 25, Clarity 15, Novelty 10, Retention Pote
 
 Keep feedback under 100 characters and redundancy_reason under 80 characters. Never include a double-quote character (") inside any string value; use single quotes (') for quoted phrases instead. Output compact single-line JSON with no indentation or unnecessary whitespace.
 
-Semantic duplicate review (integrated into this single Judge call):
+Semantic duplicate review (integrated into this single Candidate Evaluator call):
 - Compare each candidate being evaluated against every entry in the global comparison list, including candidates outside this batch and across Direct and Curiosity types.
 - Mark semantic_duplicate=true only when another candidate expresses substantially the same promise, angle, or information.
 - For each duplicate, set duplicate_of to the stronger candidate's exact candidate_id and provide a concise redundancy_reason.
@@ -480,7 +480,7 @@ Return JSON only:
 """
 
 
-def validate_ai_judge_output(
+def validate_candidate_evaluator_output(
     payload: dict[str, Any],
     rows,
     content_context: str | None = None,
@@ -601,7 +601,7 @@ def validate_ai_judge_output(
                 item["semantic_duplicate"] = False
                 item["duplicate_of"] = None
                 item["redundancy_reason"] = "None"
-    # Cross-batch duplicate targets are validated after all Judge batches are merged.
+    # Cross-batch duplicate targets are validated after all Candidate Evaluator batches are merged.
     return {"evaluations": output}
 
 
@@ -610,8 +610,8 @@ class RoleExecutionError(RuntimeError):
     """Raised when the fixed Gemma-4-E4B-it model cannot complete a Step 02 role request."""
 
 
-class JudgeExecutionError(RoleExecutionError):
-    """Raised when either Judge evaluation request cannot complete."""
+class CandidateEvaluatorExecutionError(RoleExecutionError):
+    """Raised when either Candidate Evaluator evaluation request cannot complete."""
 
 
 DEFAULT_FORBIDDEN_TERMS = (
@@ -793,7 +793,7 @@ class PipelineState:
     consecutive_k_zero: int = 0
     lock_collision_count: int = 0
     lock_collision_penalty_applied: bool = False
-    editor_revision_used: bool = False
+    refiner_revision_used: bool = False
     attempts_exhausted: bool = False
 
     @property
@@ -863,11 +863,11 @@ class PipelineState:
             return "regenerate_with_locked_title_avoidance"
         return "continue"
 
-    def allow_editor_revision(self) -> bool:
-        """Allow one integrated Editor pass without consuming a Generator round."""
-        if self.editor_revision_used or self.attempt_count >= MAX_ATTEMPTS:
+    def allow_refiner_revision(self) -> bool:
+        """Allow one Title & Copy Refiner pass without consuming a Generator round."""
+        if self.refiner_revision_used or self.attempt_count >= MAX_ATTEMPTS:
             return False
-        self.editor_revision_used = True
+        self.refiner_revision_used = True
         return True
 
     def advance_after_round(self) -> bool:
@@ -1106,7 +1106,7 @@ def source_mix(count: int) -> tuple[int, int, str]:
     return 90, 10, "strong_trend"
 
 
-ROLE_LABELS = {
+ROLE_DISPLAY_NAMES = {
     "template_synthesizer": "Template Synthesizer",
     "direct_title_copy_generator": "Direct Title & Copy Generator",
     "curiosity_title_copy_generator": "Curiosity Title & Copy Generator",
@@ -1128,7 +1128,7 @@ def call_role(
     failures = []
     last_error = ""
     max_json_retries = 3 if role == "candidate_evaluator" else 2
-    role_label = ROLE_LABELS.get(role, role)
+    role_label = ROLE_DISPLAY_NAMES.get(role, role)
     for retry_index in range(max_json_retries):
         started_at = time.monotonic()
         print(
@@ -1165,7 +1165,7 @@ def call_role(
             )
             message = f"Gemma-4-E4B-it could not execute {role_label}: {failure['error']}"
             if role == "candidate_evaluator":
-                raise JudgeExecutionError(message) from exc
+                raise CandidateEvaluatorExecutionError(message) from exc
             raise RoleExecutionError(message) from exc
 
         try:
@@ -1216,7 +1216,7 @@ def call_role(
         item["error"] for item in failures
     )
     if role == "candidate_evaluator":
-        raise JudgeExecutionError(message)
+        raise CandidateEvaluatorExecutionError(message)
     raise RoleExecutionError(message)
 
 
@@ -1236,9 +1236,9 @@ def thumbnail_gate(
     if jac >= 0.50 or semantic_review_status == "fail":
         status, reason = "fail", "thumbnail_title_overlap"
     elif semantic_review_status == "pass":
-        status, reason = "pass", "ai_judge_semantic_review"
+        status, reason = "pass", "candidate_evaluator_semantic_review"
     else:
-        status, reason = "pending", "ai_judge_semantic_review_pending"
+        status, reason = "pending", "candidate_evaluator_semantic_review_pending"
     return {
         "status": status,
         "reason": reason,
@@ -1284,7 +1284,7 @@ def _apply_path_b_fallback(data: dict[str, Any], locked: dict[str, dict[str, Any
 
 
 
-def _generator_response_schema() -> dict[str, Any]:
+def _title_copy_generator_response_schema() -> dict[str, Any]:
     # This pattern enforces both the 14-character line limit and 26-character total.
     thumbnail_text_schema = {
         "type": "string",
@@ -1314,8 +1314,8 @@ def _generator_response_schema() -> dict[str, Any]:
     }
 
 
-def _run_generator(role, source, archetypes, feedback, locked_title, attempt, order_start, history):
-    prompt_builder = generator_a_prompt if role == "direct_title_copy_generator" else generator_b_prompt
+def _run_title_copy_generator(role, source, archetypes, feedback, locked_title, attempt, order_start, history):
+    prompt_builder = direct_title_copy_generator_prompt if role == "direct_title_copy_generator" else curiosity_title_copy_generator_prompt
     prompt_factory = lambda: prompt_builder(source, feedback, locked_title, source.get("archetypes", archetypes))
     temperature = 0.55 if role == "direct_title_copy_generator" else 0.80
     pairs, _ = call_role(
@@ -1325,7 +1325,7 @@ def _run_generator(role, source, archetypes, feedback, locked_title, attempt, or
         temperature,
         900,
         history,
-        response_schema=_generator_response_schema(),
+        response_schema=_title_copy_generator_response_schema(),
     )
     title_type = "direct" if role == "direct_title_copy_generator" else "curiosity"
     rows = []
@@ -1341,7 +1341,7 @@ def _run_generator(role, source, archetypes, feedback, locked_title, attempt, or
     return rows
 
 
-def _run_generators_sequential(
+def _run_title_copy_generators_sequential(
     source, archetypes, feedback, locked_title, attempt, order_start, history
 ):
     """Run the Direct then Curiosity generator through the shared Gemma-4-E4B-it runtime."""
@@ -1353,7 +1353,7 @@ def _run_generators_sequential(
     }
     for role in ("direct_title_copy_generator", "curiosity_title_copy_generator"):
         try:
-            generated[role] = _run_generator(
+            generated[role] = _run_title_copy_generator(
                 role, source, archetypes, feedback, locked_title,
                 attempt, order_by_role[role], history,
             )
@@ -1452,7 +1452,7 @@ def record_candidate_lock_collision(state: PipelineState, rejections: list[dict[
 
 
 
-def _ai_editor_response_schema() -> dict[str, Any]:
+def _title_copy_refiner_response_schema() -> dict[str, Any]:
     return {
         "type": "object",
         "additionalProperties": False,
@@ -1481,21 +1481,21 @@ def _ai_editor_response_schema() -> dict[str, Any]:
     }
 
 
-def _run_ai_editor(rows, feedback, history, current_year=None, tone_tag="category-appropriate conversational"):
+def _run_title_copy_refiner(rows, feedback, history, current_year=None, tone_tag="category-appropriate conversational"):
     if not rows:
         return rows
     if len(rows) > 12:
         raise ValueError("Title & Copy Refiner may receive at most twelve candidates")
     updated = []
     batch_size = 8
-    response_schema = _ai_editor_response_schema()
+    response_schema = _title_copy_refiner_response_schema()
     for start in range(0, len(rows), batch_size):
         batch = rows[start:start + batch_size]
-        prompt = ai_editor_prompt(batch, feedback, current_year=current_year, tone_tag=tone_tag)
+        prompt = title_copy_refiner_prompt(batch, feedback, current_year=current_year, tone_tag=tone_tag)
         edits, _ = call_role(
             "title_copy_refiner",
             prompt,
-            lambda payload, batch=batch: validate_ai_editor_output(payload, batch),
+            lambda payload, batch=batch: validate_title_copy_refiner_output(payload, batch),
             0.15,
             650,
             history,
@@ -1512,8 +1512,8 @@ def _run_ai_editor(rows, feedback, history, current_year=None, tone_tag="categor
     return updated
 
 
-def validate_post_editor_candidates(rows, thumbnail_text, locked_title):
-    """Reapply deterministic Python rules after every Editor pass."""
+def validate_post_refiner_candidates(rows, thumbnail_text, locked_title):
+    """Reapply deterministic Python rules after every Title & Copy Refiner pass."""
     accepted, rule_rejections = apply_python_rules(
         rows,
         thumbnail_text=thumbnail_text,
@@ -1606,7 +1606,7 @@ def is_human_review_eligible(row: dict[str, Any]) -> bool:
 
 
 
-def _ai_judge_response_schema() -> dict[str, Any]:
+def _candidate_evaluator_response_schema() -> dict[str, Any]:
     score_properties = {
         key: {"type": "integer", "minimum": 0, "maximum": maximum}
         for key, maximum in AI_SCORE_LIMITS.items()
@@ -1660,11 +1660,11 @@ def _ai_judge_response_schema() -> dict[str, Any]:
     }
 
 
-def _evaluate_judge_batch(
+def _evaluate_candidate_evaluator_batch(
     batch_rows, source, thumbnail_text, locked_title, content_context,
-    history, role_name, comparison_rows,
+    history, role_id, comparison_rows,
 ):
-    prompt = ai_judge_prompt(
+    prompt = candidate_evaluator_prompt(
         batch_rows,
         source["category_name"],
         [item["title"] for item in source["titles"]],
@@ -1674,30 +1674,30 @@ def _evaluate_judge_batch(
         comparison_rows=comparison_rows,
         source_evidence=source.get("trend_evidence", []),
     )
-    validator = lambda payload: validate_ai_judge_output(
+    validator = lambda payload: validate_candidate_evaluator_output(
         payload, batch_rows, content_context, thumbnail_text,
         comparison_rows=comparison_rows,
     )
     return call_role(
-        role_name, prompt, validator, 0.1, 850, history,
-        response_schema=_ai_judge_response_schema(),
+        role_id, prompt, validator, 0.1, 850, history,
+        response_schema=_candidate_evaluator_response_schema(),
     )
 
 
-def _run_ai_judge(rows, source, thumbnail_text, locked_title, content_context, history):
+def _run_candidate_evaluator(rows, source, thumbnail_text, locked_title, content_context, history):
     batch_size = 6
-    judge_evals = []
-    judge_meta = {}
+    candidate_evaluations = []
+    evaluator_meta = {}
 
     def evaluate_with_fallback(batch):
-        nonlocal judge_meta
+        nonlocal evaluator_meta
         try:
-            result, judge_meta = _evaluate_judge_batch(
+            result, evaluator_meta = _evaluate_candidate_evaluator_batch(
                 batch, source, thumbnail_text, locked_title, content_context,
                 history, "candidate_evaluator", rows,
             )
-            judge_evals.extend(result["evaluations"])
-        except JudgeExecutionError as exc:
+            candidate_evaluations.extend(result["evaluations"])
+        except CandidateEvaluatorExecutionError as exc:
             message = str(exc).casefold()
             split_markers = (
                 "returned no valid structured response",
@@ -1717,22 +1717,22 @@ def _run_ai_judge(rows, source, thumbnail_text, locked_title, content_context, h
     for start in range(0, len(rows), batch_size):
         evaluate_with_fallback(rows[start:start + batch_size])
 
-    judge_by_id = {item["candidate_id"]: item for item in judge_evals}
+    evaluation_by_id = {item["candidate_id"]: item for item in candidate_evaluations}
     scored_by_id: dict[str, dict[str, Any]] = {}
     for row in rows:
         candidate_id = row["candidate_id"]
-        judge = judge_by_id[candidate_id]
-        judge_scores = judge["scores"]
-        scores = {key: int(judge_scores[key]) for key in AI_SCORE_LIMITS}
+        evaluation = evaluation_by_id[candidate_id]
+        evaluator_scores = evaluation["scores"]
+        scores = {key: int(evaluator_scores[key]) for key in AI_SCORE_LIMITS}
         scores["length_score"] = row["length_score"]
-        scores["excluded_dimensions"] = sorted(set(judge_scores.get("excluded_dimensions", [])))
+        scores["excluded_dimensions"] = sorted(set(evaluator_scores.get("excluded_dimensions", [])))
         scores["available_max"] = 100 - sum(
             AI_SCORE_LIMITS[key]
             for key in scores["excluded_dimensions"]
             if key in AI_SCORE_LIMITS
         )
         scores["raw_total"] = sum(scores[key] for key in AI_SCORE_LIMITS) + scores["length_score"]
-        scores["normalization"] = "single_judge_single_model"
+        scores["normalization"] = "candidate_evaluator_single_model"
         scores["total"] = (
             round(scores["raw_total"] * 100 / scores["available_max"])
             if scores["available_max"] else 0
@@ -1744,9 +1744,9 @@ def _run_ai_judge(rows, source, thumbnail_text, locked_title, content_context, h
         for candidate_id, scores in scored_by_id.items()
     }
     duplicate_candidates = {
-        candidate_id: judge.get("duplicate_of")
-        for candidate_id, judge in judge_by_id.items()
-        if judge.get("semantic_duplicate") is True
+        candidate_id: evaluation.get("duplicate_of")
+        for candidate_id, evaluation in evaluation_by_id.items()
+        if evaluation.get("semantic_duplicate") is True
     }
     type_by_id = {row["candidate_id"]: row.get("type") for row in rows}
     valid_duplicates = {
@@ -1763,9 +1763,9 @@ def _run_ai_judge(rows, source, thumbnail_text, locked_title, content_context, h
     combined = []
     for row in rows:
         candidate_id = row["candidate_id"]
-        judge = judge_by_id[candidate_id]
+        evaluation = evaluation_by_id[candidate_id]
         scores = scored_by_id[candidate_id]
-        gates = dict(judge["hard_gates"])
+        gates = dict(evaluation["hard_gates"])
         duplicate_of = valid_duplicates.get(candidate_id)
         duplicate = duplicate_of is not None
         passed_hard_gates = all(
@@ -1779,31 +1779,29 @@ def _run_ai_judge(rows, source, thumbnail_text, locked_title, content_context, h
             "semantic_duplicate": duplicate,
             "duplicate_of": duplicate_of,
             "redundancy_reason": (
-                str(judge.get("redundancy_reason", ""))[:1000] or "None"
+                str(evaluation.get("redundancy_reason", ""))[:1000] or "None"
             ) if duplicate else "None",
-            "feedback": "Single Judge: " + str(judge.get("feedback", ""))[:1000],
+            "feedback": "Candidate Evaluator: " + str(evaluation.get("feedback", ""))[:1000],
             "hard_gate_pass": passed_hard_gates,
             "passed_hard_gates": passed_hard_gates,
             "score_pass": scores["total"] >= AUTO_PASS_MIN_SCORE,
-            "judge_reviews": {
-                "single_judge": {
-                    "manufacturer": judge_meta.get("manufacturer"),
-                    "model_id": judge_meta.get("model_id"),
-                    "scores": judge["scores"],
-                    "hard_gates": judge["hard_gates"],
-                    "semantic_duplicate": judge.get("semantic_duplicate", False),
+            "candidate_evaluator_review": {
+                "candidate_evaluator": {
+                    "manufacturer": evaluator_meta.get("manufacturer"),
+                    "model_id": evaluator_meta.get("model_id"),
+                    "scores": evaluation["scores"],
+                    "hard_gates": evaluation["hard_gates"],
+                    "semantic_duplicate": evaluation.get("semantic_duplicate", False),
                 },
-                "legacy_judge_b_mirror": True,
             },
         })
     return {
         "evaluations": {item["candidate_id"]: item for item in combined},
-        "judge_assignments": {
-            "single_judge": {
-                "manufacturer": judge_meta.get("manufacturer"),
-                "model_id": judge_meta.get("model_id"),
+        "candidate_evaluator_assignments": {
+            "candidate_evaluator": {
+                "manufacturer": evaluator_meta.get("manufacturer"),
+                "model_id": evaluator_meta.get("model_id"),
             },
-            "legacy_judge_b_mirror": True,
         },
     }
 
@@ -1828,7 +1826,7 @@ def run_pipeline() -> dict[str, Any]:
         "candidates": [],
         "final_selection": {"direct": None, "curiosity": None},
         "final_candidates": [],
-        "judge_assignments": {},
+        "candidate_evaluator_assignments": {},
         "human_review_queue": [],
         "generation_failed": [],
         "model_call_history": history,
@@ -1866,16 +1864,16 @@ def run_pipeline() -> dict[str, Any]:
     if count <= 4:
         source["archetypes"] = []
 
-        def rerun_category_synthesizer() -> None:
+        def rerun_template_synthesizer() -> None:
             refreshed, _ = call_role(
                 "template_synthesizer",
-                category_synthesizer_prompt(
+                template_synthesizer_prompt(
                     source["category_name"],
                     source.get("category_description", ""),
                     source.get("target_audience", "General US YouTube Shorts audience"),
                     current_year=resolve_current_year(source),
                 ),
-                validate_category_synthesizer_output,
+                validate_template_synthesizer_output,
                 0.2,
                 800,
                 history,
@@ -1883,7 +1881,7 @@ def run_pipeline() -> dict[str, Any]:
             # Store the refreshed archetypes before the sequential Generator calls begin.
             source["archetypes"][:] = refreshed
 
-        rerun_category_synthesizer()
+        rerun_template_synthesizer()
 
     checkpoint_lock = threading.RLock()
     def checkpoint():
@@ -1929,7 +1927,7 @@ def run_pipeline() -> dict[str, Any]:
         generated = []
         generation_errors = []
         if len(generator_roles) == 2:
-            sequential_rows, sequential_errors = _run_generators_sequential(
+            sequential_rows, sequential_errors = _run_title_copy_generators_sequential(
                 source, source["archetypes"], generation_feedback,
                 locked_title, attempt, next_order, history,
             )
@@ -1950,7 +1948,7 @@ def run_pipeline() -> dict[str, Any]:
         else:
             role = generator_roles[0]
             try:
-                rows = _run_generator(
+                rows = _run_title_copy_generator(
                     role, source, source["archetypes"], generation_feedback,
                     locked_title, attempt, next_order, history,
                 )
@@ -1983,7 +1981,7 @@ def run_pipeline() -> dict[str, Any]:
                 "Generate six new, distinct titles and avoid forbidden or overlapping wording."
             )
             try:
-                retry_rows = _run_generator(
+                retry_rows = _run_title_copy_generator(
                     retry_role, source, source["archetypes"], retry_feedback,
                     locked_title, attempt, next_order, history,
                 )
@@ -2096,35 +2094,35 @@ def run_pipeline() -> dict[str, Any]:
 
         state.record_candidate_count(len(selected))
         try:
-            edited = _run_ai_editor(
+            edited = _run_title_copy_refiner(
                 selected, feedback, history, resolve_current_year(source),
                 tone_tag=source.get("tone_tag", "category-appropriate conversational"),
             )
-            edited, post_editor_rejections = validate_post_editor_candidates(
+            edited, post_refiner_rejections = validate_post_refiner_candidates(
                 edited, thumbnail_text, locked_title
             )
             if not edited:
                 data["attempts"].append({
                     "attempt": attempt,
-                    "status": "post_editor_all_candidates_rejected",
+                    "status": "post_refiner_all_candidates_rejected",
                     "generated_count": len(generated),
-                    "post_editor_rejections": post_editor_rejections,
+                    "post_refiner_rejections": post_refiner_rejections,
                 })
                 checkpoint()
                 if attempt >= MAX_ATTEMPTS:
                     break
                 state.consume_attempt()
-                feedback = "Editor output violated title constraints. Regenerate distinct candidates and preserve the locked title."
+                feedback = "Title & Copy Refiner output violated title constraints. Regenerate distinct candidates and preserve the locked title."
                 continue
-            judge_result = _run_ai_judge(edited, source, thumbnail_text, locked_title, content_context, history)
-            evaluations = judge_result["evaluations"]
-            data["judge_assignments"] = judge_result.get("judge_assignments", {})
+            candidate_evaluator_result = _run_candidate_evaluator(edited, source, thumbnail_text, locked_title, content_context, history)
+            evaluations = candidate_evaluator_result["evaluations"]
+            data["candidate_evaluator_assignments"] = candidate_evaluator_result.get("candidate_evaluator_assignments", {})
         except RoleExecutionError:
             raise
         except Exception as exc:
             data["attempts"].append({
                 "attempt": attempt,
-                "status": "editor_or_judge_failed",
+                "status": "refiner_or_evaluator_failed",
                 "error": f"{type(exc).__name__}: {str(exc)[:700]}",
             })
             checkpoint()
@@ -2171,7 +2169,7 @@ def run_pipeline() -> dict[str, Any]:
 
         # Candidate Evaluator scores and de-duplicates; Python retains one best candidate per title type.
 
-        # Preserve the existing single Editor revision when candidates remain below the required thresholds.
+        # Preserve the existing single Title & Copy Refiner revision when candidates remain below the required thresholds.
         revision_targets = [
             row for row in evaluated
             if (
@@ -2184,7 +2182,7 @@ def run_pipeline() -> dict[str, Any]:
                 and 70 <= row["evaluation"]["scores"]["total"] <= 84
             )
         ]
-        revision_consumed = bool(revision_targets and state.allow_editor_revision())
+        revision_consumed = bool(revision_targets and state.allow_refiner_revision())
         if revision_consumed:
             try:
                 revision_feedback = "\n".join(
@@ -2192,16 +2190,16 @@ def run_pipeline() -> dict[str, Any]:
                     f"{row['evaluation']['feedback']}"
                     for row in revision_targets
                 )
-                revised = _run_ai_editor(
+                revised = _run_title_copy_refiner(
                     revision_targets, revision_feedback, history, resolve_current_year(source),
                     tone_tag=source.get("tone_tag", "category-appropriate conversational"),
                 )
-                revised, revision_rejections = validate_post_editor_candidates(
+                revised, revision_rejections = validate_post_refiner_candidates(
                     revised, thumbnail_text, locked_title
                 )
                 if not revised:
                     raise ValueError(
-                        "Editor revision candidates failed post-Editor deterministic/semantic validation: "
+                        "Title & Copy Refiner revision candidates failed post-Refiner deterministic/semantic validation: "
                         + json.dumps(revision_rejections, ensure_ascii=False)
                     )
                 replacements = {row["candidate_id"]: row for row in revised}
@@ -2210,33 +2208,33 @@ def run_pipeline() -> dict[str, Any]:
                 )
                 if rejected_revision_ids:
                     data["review_warnings"].append(
-                        "Editor revision validation rejected candidate IDs "
+                        "Title & Copy Refiner revision validation rejected candidate IDs "
                         + ", ".join(rejected_revision_ids)
-                        + "; their last valid pre-revision titles were retained and re-judged "
+                        + "; their last valid pre-revision titles were retained and re-evaluated "
                         "in the complete candidate pool."
                     )
 
-                # A rejected Editor variant is not a reason to discard its previously
-                # validated candidate. Keep that original title in the full Judge pool.
+                # A rejected Title & Copy Refiner variant is not a reason to discard its previously
+                # validated candidate. Keep that original title in the full Candidate Evaluator pool.
                 # Successful replacements and retained originals are then evaluated together.
-                judge_rows = []
+                evaluator_rows = []
                 for original_row in evaluated:
-                    judge_row = dict(original_row)
+                    evaluator_row = dict(original_row)
                     replacement = replacements.get(original_row["candidate_id"])
                     if replacement is not None:
-                        judge_row.update(replacement)
-                    judge_rows.append(judge_row)
+                        evaluator_row.update(replacement)
+                    evaluator_rows.append(evaluator_row)
 
-                revised_judge_result = _run_ai_judge(
-                    judge_rows, source, thumbnail_text, locked_title, content_context, history
+                revised_candidate_evaluator_result = _run_candidate_evaluator(
+                    evaluator_rows, source, thumbnail_text, locked_title, content_context, history
                 )
-                revised_evaluations = revised_judge_result["evaluations"]
-                data["judge_assignments"] = revised_judge_result.get("judge_assignments", data.get("judge_assignments", {}))
+                revised_evaluations = revised_candidate_evaluator_result["evaluations"]
+                data["candidate_evaluator_assignments"] = revised_candidate_evaluator_result.get("candidate_evaluator_assignments", data.get("candidate_evaluator_assignments", {}))
 
                 # Stage every revised title and full-pool evaluation before mutating
                 # evaluated/data, so an exception cannot leave a partially applied revision.
                 staged_updates = []
-                for row in judge_rows:
+                for row in evaluator_rows:
                     candidate_id = row["candidate_id"]
                     new_eval = revised_evaluations[candidate_id]
                     new_gate = thumbnail_gate(
@@ -2274,7 +2272,7 @@ def run_pipeline() -> dict[str, Any]:
                 raise
             except Exception as exc:
                 data["review_warnings"].append(
-                    f"Integrated Editor revision failed and original candidate versions were retained: {type(exc).__name__}: {exc}"
+                    f"Integrated Title & Copy Refiner revision failed and original candidate versions were retained: {type(exc).__name__}: {exc}"
                 )
 
             # Revised candidates continue through the same per-type state machine.
@@ -2491,34 +2489,32 @@ def run_pipeline() -> dict[str, Any]:
     def resolved_model(role):
         return latest_by_role.get(role) or {}
 
-    gen_a_model = resolved_model("direct_title_copy_generator")
-    gen_b_model = resolved_model("curiosity_title_copy_generator")
-    editor_model = resolved_model("title_copy_refiner")
-    judge_model = resolved_model("candidate_evaluator")
-    judge_b_model = judge_model
+    direct_generator_model = resolved_model("direct_title_copy_generator")
+    curiosity_generator_model = resolved_model("curiosity_title_copy_generator")
+    refiner_model = resolved_model("title_copy_refiner")
+    candidate_evaluator_model = resolved_model("candidate_evaluator")
     shared_model = {
-        "manufacturer": editor_model.get("manufacturer") or "Google",
-        "model_id": editor_model.get("model_id") or _gemma_model_entry()[0],
+        "manufacturer": refiner_model.get("manufacturer") or "Google",
+        "model_id": refiner_model.get("model_id") or _gemma_model_entry()[0],
     }
-    data["manufacturer_separation"] = {
+    data["role_model_provenance"] = {
         "mode": "single_model",
         "single_model_mode": True,
         "shared_model": shared_model,
-        "generator": sorted({
+        "title_copy_generators": sorted({
             value for value in (
-                gen_a_model.get("manufacturer"),
-                gen_b_model.get("manufacturer"),
+                direct_generator_model.get("manufacturer"),
+                curiosity_generator_model.get("manufacturer"),
             ) if value
         }),
-        "generator_independent": False,
-        "editor": editor_model.get("manufacturer") or "Google",
-        "judge_a": {"manufacturer": judge_model.get("manufacturer"), "model_id": judge_model.get("model_id")},
-        "judge_b": {"manufacturer": judge_b_model.get("manufacturer"), "model_id": judge_b_model.get("model_id")},
-        "judges_independent": False,
+        "title_copy_generators_independent": False,
+        "title_copy_refiner": refiner_model.get("manufacturer") or "Google",
+        "candidate_evaluator": {"manufacturer": candidate_evaluator_model.get("manufacturer"), "model_id": candidate_evaluator_model.get("model_id")},
+        "candidate_evaluator_independent": False,
         "valid": True,
         "independence_note": (
-            "All Step 02 roles use the same Gemma-4-E4B-it model. A single Judge evaluation is used; "
-            "the former duplicate Judge B call was removed for runtime efficiency."
+            "All Step 02 roles use the same Gemma-4-E4B-it model. A single Candidate Evaluator evaluation is used; "
+            "Candidate Evaluator is one logical role executed with the shared Gemma-4-E4B-it model."
         ),
     }
     data["status"] = (
