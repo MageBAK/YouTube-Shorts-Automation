@@ -140,7 +140,7 @@ def validate_inputs() -> tuple[list[str], list[tuple[str, str]], dict[str, Any],
             raise FileNotFoundError(f"Step 06 background image is missing or invalid: {filename}")
 
     if settings.get("schema_version") != 1:
-        raise ValueError("Step_07_Music_Generator.json must have schema_version=1.")
+        raise ValueError("Step_07_Music_Generator_Config.json must have schema_version=1.")
     if not VOICE_PATH.is_file() or VOICE_PATH.stat().st_size < 1024:
         raise FileNotFoundError("Approved Step 05 voiceover MP3 is missing or incomplete.")
     duration = audio_duration(VOICE_PATH)
