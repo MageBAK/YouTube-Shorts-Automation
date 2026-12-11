@@ -2288,7 +2288,7 @@ def run_pipeline() -> dict[str, Any]:
 
     if data["status"] == "selected":
         # Keep the handoff artifact minimal; full evaluation remains in memory.
-        atomic_save_json(OUTPUT, data["final_selection"], compact=True)
+        atomic_save_json(OUTPUT, [data["final_selection"]["title"], data["final_selection"]["thumbnail_text"]], compact=True)
     else:
         checkpoint()
     return data
