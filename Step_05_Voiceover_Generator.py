@@ -53,12 +53,13 @@ def load_settings() -> dict[str, Any]:
     return settings
 
 
-def validate_approved_subtitles(payload: dict[str, Any]) -> list[dict[str, Any]]:
-    if payload.get("status") != "approved":
-        raise ValueError("Step_04_Subtitle_Builder.json status must be approved before Step 05.")
-    approval = payload.get("approval")
-    if not isinstance(approval, dict) or approval.get("status") != "approved":
-        raise ValueError("Step_04_Subtitle_Builder.json approval.status must be approved before Step 05.")
+def validate_approved_subtitles(payload: dict[str, Any], require_approval: bool = True) -> list[dict[str, Any]]:
+    if require_approval:
+        if payload.get("status") != "approved":
+            raise ValueError("Step_04_Subtitle_Builder.json status must be approved before Step 05.")
+        approval = payload.get("approval")
+        if not isinstance(approval, dict) or approval.get("status") != "approved":
+            raise ValueError("Step_04_Subtitle_Builder.json approval.status must be approved before Step 05.")
     blocks = payload.get("blocks")
     if not isinstance(blocks, list) or not blocks:
         raise ValueError("Approved Step_04_Subtitle_Builder.json must contain at least one block.")
@@ -143,7 +144,7 @@ def build_expression_instruction(
 ) -> dict[str, str]:
     label, direction = classify_expression(scene_id, scene_narration, settings)
     segments = context["story_order"]
-    segment_ids = list(context["segments"])
+    segment_ids = ["hook", *[f"scene_{index:02d}" for index in range(1, len(context["segments"]) - 1)], "ending"]
     current_index = segment_ids.index(scene_id)
     previous_context = segments[current_index - 1] if current_index > 0 else "Opening of the story."
     next_context = segments[current_index + 1] if current_index + 1 < len(segments) else "End of the story."
@@ -345,7 +346,7 @@ async def generate(
     payload = load_json(subtitle_path)
     if not isinstance(payload, dict):
         raise ValueError("Step 04 subtitle file must contain a JSON object.")
-    blocks = validate_approved_subtitles(payload)
+    blocks = validate_approved_subtitles(payload, require_approval=not preview_only)
     context = load_story_context(blocks)
     expressions = build_scene_expressions(context, settings)
     if preview_only:
