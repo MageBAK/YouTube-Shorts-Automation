@@ -163,8 +163,10 @@ def image_features(filename: str) -> dict[str, float]:
     }
 
 
-def scene_emotion(narration: str, direction: dict[str, Any], visual: dict[str, float]) -> dict[str, Any]:
+def scene_emotion(narration: str, direction: dict[str, Any], visual: dict[str, float], subtitle_text: str) -> dict[str, Any]:
     tokens = words(narration)
+    subtitle_tokens = words(subtitle_text)
+    subtitle_emphasis = min(1.0, (subtitle_text.count("!") * 0.20) + (subtitle_text.count("?") * 0.08) + (sum(1 for token in subtitle_text.split() if token.isupper() and len(token) > 2) * 0.06))
     positives = sum(token in POSITIVE_WORDS for token in tokens)
     tensions = sum(token in TENSION_WORDS for token in tokens)
     actions = sum(token in ACTION_WORDS for token in tokens)
@@ -180,7 +182,7 @@ def scene_emotion(narration: str, direction: dict[str, Any], visual: dict[str, f
     curiosity_bias = curiosities + sum(word in direction_text for word in ("curious", "wonder", "intrigue", "playful", "mysterious"))
     visual_energy = 0.22 * visual["contrast"] + 0.12 * visual["saturation"] + 0.08 * (1.0 - visual["brightness"])
     semantic_energy = min(1.0, 0.16 + 0.11 * tension_bias + 0.10 * action_bias + 0.07 * curiosity_bias)
-    energy = max(0.12, min(0.96, 0.62 * semantic_energy + 0.38 * visual_energy))
+    energy = max(0.12, min(0.96, 0.58 * semantic_energy + 0.34 * visual_energy + 0.08 * subtitle_emphasis))
     mood = "uplifting" if positive_bias > tension_bias + 1 else (
         "tense" if tension_bias >= positive_bias and tension_bias >= curiosity_bias else
         "curious" if curiosity_bias > 0 else "reflective"
@@ -196,20 +198,27 @@ def scene_emotion(narration: str, direction: dict[str, Any], visual: dict[str, f
         "emotion": str(direction.get("emotion", "neutral"))[:120],
         "delivery": str(direction.get("delivery", "natural"))[:160],
         "pace": str(direction.get("pace", "moderate"))[:120],
+        "subtitle_word_count": len(subtitle_tokens),
+        "subtitle_emphasis": round(subtitle_emphasis, 3),
+        "subtitle_text": subtitle_text[:1200],
     }
 
 
-def build_composition(script: list[str], plan: dict[str, Any], backgrounds: dict[str, Any],
-                      duration: float, settings: dict[str, Any]) -> dict[str, Any]:
+def build_composition(script: list[str], subtitles: list[tuple[str, str]], plan: dict[str, Any],
+                      backgrounds: dict[str, Any], duration: float, settings: dict[str, Any]) -> dict[str, Any]:
     segments = {"hook": script[0].strip()}
     for index, narration in enumerate(script[1:-1], 1):
         segments[f"scene_{index:02d}"] = narration.strip()
     segments["ending"] = script[-1].strip()
     image_map = {str(row[0]): str(row[1]) for row in backgrounds["images"] if isinstance(row, list) and len(row) == 2}
+    subtitle_map: dict[str, list[str]] = {}
+    for scene_id, caption in subtitles:
+        subtitle_map.setdefault(scene_id, []).append(caption)
     analyses: list[dict[str, Any]] = []
     for scene_id, narration in segments.items():
         visual = image_features(image_map[scene_id])
-        analysis = scene_emotion(narration, plan["scenes"][scene_id], visual)
+        subtitle_text = " ".join(subtitle_map.get(scene_id, []))
+        analysis = scene_emotion(narration, plan["scenes"][scene_id], visual, subtitle_text)
         analysis.update({
             "scene_id": scene_id,
             "narration_word_count": len(words(narration)),
@@ -251,11 +260,12 @@ def build_composition(script: list[str], plan: dict[str, Any], backgrounds: dict
     else:
         progression = (0, 5, 2, 6)
 
-    total_words = sum(max(1, item["narration_word_count"]) for item in analyses)
+    total_words = sum(max(1.0, item["narration_word_count"] + item["subtitle_word_count"] * 0.20) for item in analyses)
     cursor = 0.0
     timeline = []
     for index, item in enumerate(analyses):
-        scene_duration = duration * max(1, item["narration_word_count"]) / total_words
+        scene_weight = max(1.0, item["narration_word_count"] + item["subtitle_word_count"] * 0.20)
+        scene_duration = duration * scene_weight / total_words
         start = cursor
         cursor = duration if index == len(analyses) - 1 else cursor + scene_duration
         degree_offset = (0 if item["mood"] == "uplifting" else
@@ -372,7 +382,7 @@ def main() -> None:
     if not args.force and (OUTPUT_AUDIO.exists() or OUTPUT_MANIFEST.exists()):
         raise FileExistsError("Step 07 output already exists. Use --force only for intentional regeneration.")
     settings = read_json(SETTINGS_PATH)
-    arrangement = build_composition(script, plan, backgrounds, duration, settings)
+    arrangement = build_composition(script, subtitles, plan, backgrounds, duration, settings)
     OUTPUT_AUDIO.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".step07-music-", dir=ROOT) as temp_dir:
         staged_audio = Path(temp_dir) / OUTPUT_AUDIO.name
