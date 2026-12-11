@@ -19,8 +19,6 @@ from PIL import Image, ImageEnhance, ImageOps
 ROOT = Path(__file__).resolve().parent
 SCRIPT_PATH = ROOT / "Step_03_Script_Generation.json"
 SUBTITLES_PATH = ROOT / "Step_04_Subtitle_Builder.json"
-AUDIO_PATH = ROOT / "Step_05_Voiceover_Generator.mp3"
-SRT_PATH = ROOT / "Step_05_Voiceover_Generator.srt"
 OUTPUT_PATH = ROOT / "Step_06_Background_Images.json"
 IMAGE_PREFIX = "Step_06_Background_Images"
 MODEL_ID = "stable-diffusion-xl-turbo-1.0-anyshape-onnxstream"
@@ -110,8 +108,9 @@ def generate_one(
     scene_id: str,
     narration: str,
     output_path: Path,
+    attempt: int = 1,
 ) -> None:
-    seed = zlib.crc32(scene_id.encode("utf-8")) & 0x7FFFFFFF
+    seed = (zlib.crc32(scene_id.encode("utf-8")) + attempt) & 0x7FFFFFFF
     prompt = (
         f"{narration}, cinematic documentary still, realistic natural lighting, "
         "vertical portrait composition, one coherent scene, no text, no captions, "
@@ -192,29 +191,27 @@ def parse_json_object(text: str) -> dict[str, Any]:
 def review_prompt(scenes: list[tuple[str, str]]) -> str:
     context = [{"scene_id": scene_id, "narration": narration} for scene_id, narration in scenes]
     return (
-        "You are the final multimodal quality reviewer for a YouTube Shorts background set. "
-        "Inputs include one full voiceover audio file and one generated background image per scene. "
-        "The images are provided in the exact order listed below. Listen to the audio and inspect "
-        "each image. Check that each image clearly fits its scene narration, the complete image "
-        "sequence follows the narration, no image contradicts the spoken content, images are usable "
-        "as vertical backgrounds, and the voiceover is audible and intelligible. Do not require "
-        "literal objects that the narration does not establish. Return one JSON object only with "
-        "overall_status PASS or FAIL, overall_score integer 0-100, audio_status PASS or FAIL, "
-        "overall_reason, and scene_reviews containing exactly one item per listed scene with "
-        "scene_id, status PASS or FAIL, score integer 0-100, and reason. PASS requires every "
-        "scene to pass, audio to pass, and overall_score >= 80. Otherwise return FAIL. "
-        "Be conservative and give short concrete reasons. Scene context and image order: "
+        "You are the final image quality reviewer for a YouTube Shorts background set. "
+        "The generated images are provided in the exact scene order listed below. Inspect each image. "
+        "Check that each image clearly fits its scene narration, the complete image sequence follows "
+        "the narration, no image contradicts the spoken content, and each image is usable as a vertical "
+        "background. Do not review audio. Do not require literal objects that the narration does not "
+        "establish. Return one JSON object only with overall_status PASS or FAIL, overall_score integer "
+        "0-100, overall_reason, and scene_reviews containing exactly one item per listed scene with "
+        "scene_id, status PASS or FAIL, score integer 0-100, and reason. PASS requires every scene "
+        "to pass and overall_score >= 80. Otherwise return FAIL. Be conservative and give short "
+        "concrete reasons. Scene context and image order: "
         + json.dumps(context, ensure_ascii=False, separators=(",", ":"))
     )
 
 
 def review_candidate(
-    binary: Path, model_path: Path, mmproj_path: Path, wav_path: Path,
+    binary: Path, model_path: Path, mmproj_path: Path,
     image_paths: list[Path], scenes: list[tuple[str, str]],
 ) -> dict[str, Any]:
     command = [
         str(binary), "--model", str(model_path), "--mmproj", str(mmproj_path),
-        "--audio", str(wav_path), "--image", ",".join(str(path) for path in image_paths),
+        "--image", ",".join(str(path) for path in image_paths),
         "--prompt", review_prompt(scenes), "--ctx-size", "32768",
         "--threads", str(max(1, min(4, os.cpu_count() or 1))),
         "--n-predict", "900", "--temp", "0", "--reasoning", "off",
@@ -227,7 +224,7 @@ def review_candidate(
     )
     if completed.returncode != 0:
         detail = (completed.stdout or "")[-5000:]
-        raise RuntimeError(f"Gemma 4 verification failed (exit {completed.returncode}).\n{detail}")
+        raise RuntimeError(f"Gemma 4 image verification failed (exit {completed.returncode}).\\n{detail}")
     report = parse_json_object(completed.stdout or "")
     ids = [scene_id for scene_id, _ in scenes]
     raw_reviews = report.get("scene_reviews")
@@ -258,42 +255,20 @@ def review_candidate(
     if not isinstance(raw_total, int) or isinstance(raw_total, bool):
         raw_total = round(sum(item["score"] for item in scene_reviews) / max(1, len(scene_reviews)))
     total = max(0, min(100, raw_total))
-    audio_status = str(report.get("audio_status") or "FAIL").upper()
     all_pass = len(by_id) == len(ids) and all(
         item["status"] == "PASS" and item["score"] >= PASS_SCORE for item in scene_reviews
     )
     status = str(report.get("overall_status") or "FAIL").upper()
-    if not (
-        status == "PASS" and audio_status == "PASS" and all_pass
-        and total >= PASS_SCORE
-    ):
+    if not (status == "PASS" and all_pass and total >= PASS_SCORE):
         status = "FAIL"
     return {
         "status": status, "score": total,
-        "audio_status": audio_status if audio_status in {"PASS", "FAIL"} else "FAIL",
         "reason": str(report.get("overall_reason") or "No overall reason returned.")[:800],
         "scene_reviews": scene_reviews,
     }
 
 
-def convert_audio(ffmpeg: str, source: Path, destination: Path) -> None:
-    completed = subprocess.run(
-        [ffmpeg, "-v", "error", "-y", "-i", str(source), "-vn",
-         "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(destination)],
-        cwd=ROOT, text=True, stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT, check=False,
-    )
-    if completed.returncode != 0 or not destination.is_file() or destination.stat().st_size < 1000:
-        detail = (completed.stdout or "")[-3000:]
-        raise RuntimeError(f"Could not prepare Step 05 voiceover for Gemma 4 review.\n{detail}")
-
-
 def generate(force: bool = False) -> None:
-    if not AUDIO_PATH.is_file() or AUDIO_PATH.stat().st_size < 500:
-        raise FileNotFoundError("Step 05 voiceover MP3 is missing or incomplete.")
-    if not SRT_PATH.is_file() or SRT_PATH.stat().st_size < 20:
-        raise FileNotFoundError("Step 05 voiceover SRT is missing or incomplete.")
-
     scenes = scene_rows()
     configured = {
         "ONNXSTREAM_BIN": os.environ.get("ONNXSTREAM_BIN", "").strip(),
@@ -320,9 +295,6 @@ def generate(force: bool = False) -> None:
     attempt_history: list[dict[str, Any]] = []
     with tempfile.TemporaryDirectory(prefix=".step06-backgrounds-", dir=ROOT) as temp_name:
         staging = Path(temp_name)
-        wav_path = staging / "voiceover_review.wav"
-        convert_audio(os.environ.get("FFMPEG_PATH", "").strip() or "ffmpeg", AUDIO_PATH, wav_path)
-
         for attempt in range(1, MAX_ATTEMPTS + 1):
             candidate_dir = staging / f"attempt_{attempt:02d}"
             candidate_dir.mkdir()
@@ -348,11 +320,11 @@ def generate(force: bool = False) -> None:
                 print(f"[Step 06][Verify] Gemma 4 reviewing attempt {attempt}/{MAX_ATTEMPTS}.", flush=True)
                 review = review_candidate(
                     paths["LLAMA_MTMD_CLI"], paths["STEP06_GEMMA_MODEL"],
-                    paths["STEP06_GEMMA_MMPROJ"], wav_path, candidate_images, scenes,
+                    paths["STEP06_GEMMA_MMPROJ"], candidate_images, scenes,
                 )
             except Exception as exc:
                 review = {
-                    "status": "FAIL", "score": 0, "audio_status": "FAIL",
+                    "status": "FAIL", "score": 0,
                     "reason": f"Generation or verification error: {type(exc).__name__}: {exc}"[:800],
                     "scene_reviews": [],
                 }
@@ -360,7 +332,7 @@ def generate(force: bool = False) -> None:
             elapsed = time.monotonic() - attempt_started
             print(
                 f"[Step 06][Verify] attempt {attempt}: {review['status']} "
-                f"(score={review['score']}, audio={review['audio_status']}, {elapsed:.1f}s)",
+                f"(score={review['score']}, {elapsed:.1f}s)",
                 flush=True,
             )
             print(f"[Step 06][Verify] reason: {review['reason']}", flush=True)
@@ -414,7 +386,6 @@ def generate(force: bool = False) -> None:
             [scene_id, image_names[index]]
             for index, (scene_id, _) in enumerate(scenes)
         ]
-        chosen["audio_file"] = AUDIO_PATH.name
         selected_dir = best_dir if chosen["status"] == "BEST_EFFORT" else (
             staging / f"attempt_{chosen['selected_attempt']:02d}"
         )
