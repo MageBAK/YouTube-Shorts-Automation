@@ -1,0 +1,111 @@
+name: Step 06 | Final Review
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: step-06-final-review-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  final-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Prepare Repository Workspace
+        uses: actions/checkout@v7
+        with:
+          ref: \${{ github.ref_name }}
+
+      - name: Prepare Python Runtime
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Restore Qwen3 Review Model Cache Quietly
+        id: review-cache
+        uses: ./.github/actions/quiet-cache
+        with:
+          operation: restore
+          path: \${{ runner.temp }}/step06-hf-cache
+          key: qwen3-asr-1.7b-forced-aligner-0.6b-\${{ runner.os }}-v1
+
+      - name: Install Audio and ASR Runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+          python -m pip install --quiet --disable-pip-version-check -e ".[step06]"
+
+      - name: Download Qwen3 Review Models Quietly
+        if: steps.review-cache.outputs.cache-hit != 'true'
+        env:
+          HF_TOKEN: \${{ secrets.HF_TOKEN }}
+          HF_HOME: \${{ runner.temp }}/step06-hf-cache
+          HF_HUB_DISABLE_PROGRESS_BARS: "1"
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HF_HOME"
+          LOG="\${RUNNER_TEMP}/step06-model-download.log"
+          if ! python - <<'PY' >"$LOG" 2>&1
+          import os
+          from huggingface_hub import snapshot_download
+          token = os.environ.get("HF_TOKEN") or None
+          snapshot_download(repo_id="Qwen/Qwen3-ASR-1.7B", token=token)
+          snapshot_download(repo_id="Qwen/Qwen3-ForcedAligner-0.6B", token=token)
+          PY
+          then
+            cat "$LOG"
+            exit 1
+          fi
+          rm -f "$LOG"
+
+      - name: Save Qwen3 Review Model Cache Quietly
+        if: steps.review-cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/quiet-cache
+        with:
+          operation: save
+          path: \${{ runner.temp }}/step06-hf-cache
+          key: qwen3-asr-1.7b-forced-aligner-0.6b-\${{ runner.os }}-v1
+
+      - name: Configure Quiet Model Runtime
+        shell: bash
+        run: |
+          echo "HF_HOME=\${RUNNER_TEMP}/step06-hf-cache" >> "$GITHUB_ENV"
+          echo "HF_HUB_DISABLE_PROGRESS_BARS=1" >> "$GITHUB_ENV"
+          echo "TOKENIZERS_PARALLELISM=false" >> "$GITHUB_ENV"
+          echo "TRANSFORMERS_VERBOSITY=error" >> "$GITHUB_ENV"
+          echo "OMP_NUM_THREADS=$(nproc)" >> "$GITHUB_ENV"
+          echo "MKL_NUM_THREADS=$(nproc)" >> "$GITHUB_ENV"
+
+      - name: Validate Step 03–05 Review Inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          script = json.loads(Path("Step_03_Script_Generation.json").read_text(encoding="utf-8"))
+          subtitles = json.loads(Path("Step_04_Subtitle_Builder.json").read_text(encoding="utf-8"))
+          if not isinstance(script,list) or len(script)<7 or any(not isinstance(x,str) or not x.strip() for x in script):
+              raise SystemExit("Step 03 script is invalid.")
+          if not isinstance(subtitles,list) or not subtitles or any(
+              not isinstance(row,list) or len(row)!=2 or not isinstance(row[0],str)
+              or not isinstance(row[1],str) or not row[1].strip() for row in subtitles):
+              raise SystemExit("Step 04 must remain an ordered [scene_id, text] array.")
+          if not Path("Step_05_Voiceover_Generator.mp3").is_file():
+              raise SystemExit("Step 05 MP3 is missing.")
+          if not Path("Step_05_Voiceover_Generator.srt").is_file():
+              raise SystemExit("Step 05 SRT is missing.")
+          PY
+
+      - name: Run Sequential ASR and Forced Alignment Review
+        shell: bash
+        run: |
+          set -euo pipefail
+          python Step_06_Final_Review.py
