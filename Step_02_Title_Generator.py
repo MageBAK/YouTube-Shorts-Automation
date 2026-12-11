@@ -19,11 +19,11 @@ from typing import Any, Iterable
 # Input discovery supports the Step 01 sample at repository root and legacy dated data runs.
 _RUN_NAME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})_(\d{3,})$")
 _STEP01_OUTPUT_NAME = "Step_01_Collect_Candidates.json"
-_LEGACY_STEP01_OUTPUT_NAME = "Step_01_YT_Most_Population.json"
+LEGACY_STEP01_INPUT_FILENAME = "Step_01_YT_Most_Population.json"  # Read-only compatibility for existing run artifacts.
 _THINK_TAG_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
 _WHITESPACE_RE = re.compile(r"\s+")
 _PUNCTUATION_RE = re.compile(r"[^\w\s]", re.UNICODE)
-_LENGTH_TOKEN_RE = re.compile(r"[$€£¥]?\w+(?:[.,]\d+)?(?:[+#%]+)?", re.UNICODE)
+_SIMILARITY_WORD_TOKEN_RE = re.compile(r"[$€£¥]?\w+(?:[.,]\d+)?(?:[+#%]+)?", re.UNICODE)
 _ASCII_WORD_RE = re.compile(r"[A-Za-z0-9]+")
 _THUMBNAIL_WORD_RE = re.compile(r"[A-Za-z0-9]+(?:['’][A-Za-z0-9]+)?")
 _JSON_FENCE_OPEN_RE = re.compile(r"^\x60{3}(?:json)?\s*", re.IGNORECASE)
@@ -34,7 +34,7 @@ def current_run_dir(data_root):
     candidates = [
         path for path in data_root.iterdir()
         if path.is_dir() and _RUN_NAME_RE.fullmatch(path.name)
-        and ((path / _STEP01_OUTPUT_NAME).is_file() or (path / _LEGACY_STEP01_OUTPUT_NAME).is_file())
+        and ((path / _STEP01_OUTPUT_NAME).is_file() or (path / LEGACY_STEP01_INPUT_FILENAME).is_file())
     ] if data_root.exists() else []
     if not candidates:
         raise FileNotFoundError("No Step 01 input JSON was found. Place Step_01_Collect_Candidates.json beside this script, or in a dated data/YYYY-MM-DD_NNN run folder.")
@@ -304,15 +304,15 @@ Thumbnail text: prefer 2–4 words and 12–22 characters; hard maximum 5 words,
 Current year: {year}. Tone: {tone_tag}.
 Feedback: {feedback or "None"}
 Candidates: {json.dumps(brief, ensure_ascii=False)}
-Return JSON only: {{"titles":[{{"candidate_id":"...","title":"...","thumbnail_text":"..."}}]}}"""
+Return JSON only: {{"candidates":[{{"candidate_id":"...","title":"...","thumbnail_text":"..."}}]}}"""
 
 
 def validate_title_copy_refiner_output(payload, rows):
-    if not isinstance(payload, dict) or not isinstance(payload.get("titles"), list):
-        raise ValueError("Title & Copy Refiner response must contain a titles list")
+    if not isinstance(payload, dict) or not isinstance(payload.get("candidates"), list):
+        raise ValueError("Title & Copy Refiner response must contain a candidates list")
     expected = {row["candidate_id"] for row in rows}
     edits = {}
-    for item in payload["titles"]:
+    for item in payload["candidates"]:
         if not isinstance(item, dict):
             raise ValueError("Refiner returned a non-object candidate")
         candidate_id = item.get("candidate_id")
@@ -337,7 +337,6 @@ def validate_title_copy_refiner_output(payload, rows):
     return edits
 
 # --- Python and prompt validation helpers ---
-# AI Filter removed: semantic duplicate review is integrated into the single Candidate Evaluator call.
 
 # --- Title and thumbnail pair generators ---
 def _title_copy_generator_prompt(data, feedback="", locked="", archetypes=None, title_type="direct"):
@@ -421,8 +420,8 @@ AI_SCORE_LIMITS = {
 
 
 def candidate_evaluator_prompt(
-    rows, category_name, source_titles, thumbnail_text="", locked_title="",
-    content_context="", comparison_rows=None, source_evidence=None,
+    rows, category_name, source_titles, locked_title="",
+    comparison_rows=None, source_evidence=None,
 ):
     evidence_brief = [
         {
@@ -483,8 +482,6 @@ Return JSON only:
 def validate_candidate_evaluator_output(
     payload: dict[str, Any],
     rows,
-    content_context: str | None = None,
-    thumbnail_text: str | None = None,
     comparison_rows=None,
 ):
     if not isinstance(payload, dict) or not isinstance(payload.get("evaluations"), list):
@@ -653,7 +650,7 @@ def _stem_token(word: str) -> str:
 def title_tokens(value: str) -> set[str]:
     normalized = unicodedata.normalize("NFKC", str(value)).casefold()
     # Keep Unicode words and meaningful title markers such as $100, 100%, and C++.
-    tokens = _LENGTH_TOKEN_RE.findall(normalized)
+    tokens = _SIMILARITY_WORD_TOKEN_RE.findall(normalized)
     return {
         _stem_token(word)
         for word in tokens
@@ -727,7 +724,6 @@ THUMBNAIL_OVERLAP_STOP_WORDS = frozenset({
 
 def apply_python_rules(
     rows: Iterable[dict[str, Any]],
-    thumbnail_text: str = "",
     locked_title: str = "",
     forbidden_terms: Iterable[str] = DEFAULT_FORBIDDEN_TERMS,
     thumbnail_jaccard_limit: float = 0.50,
@@ -744,7 +740,7 @@ def apply_python_rules(
             reasons.append("forbidden_term")
         if locked_title and normalize_title(title) == normalize_title(locked_title):
             reasons.append("locked_title_exact_duplicate")
-        candidate_thumbnail = str(row.get("thumbnail_text") or thumbnail_text or "").strip()
+        candidate_thumbnail = str(row.get("thumbnail_text") or "").strip()
         row["thumbnail_text"] = candidate_thumbnail
         reasons.extend(thumbnail_copy_violations(candidate_thumbnail))
         if candidate_thumbnail and jaccard_similarity(title, candidate_thumbnail) >= thumbnail_jaccard_limit:
@@ -891,27 +887,27 @@ class PipelineState:
 # Step 02 operational configuration (embedded; keep this file self-contained).
 
 RUN_DIR: Path | None = None
-VIDEOS: Path | None = None
+STEP01_CANDIDATES_PATH: Path | None = None
 OUTPUT: Path | None = None
 
 
 def configure_run_paths() -> None:
-    global RUN_DIR, VIDEOS, OUTPUT
+    global RUN_DIR, STEP01_CANDIDATES_PATH, OUTPUT
     explicit_input = os.getenv("STEP02_INPUT_PATH", "").strip()
     if explicit_input:
-        VIDEOS = Path(explicit_input).expanduser().resolve()
-        if not VIDEOS.is_file():
-            raise FileNotFoundError(f"STEP02_INPUT_PATH does not exist: {VIDEOS}")
-        RUN_DIR = VIDEOS.parent
+        STEP01_CANDIDATES_PATH = Path(explicit_input).expanduser().resolve()
+        if not STEP01_CANDIDATES_PATH.is_file():
+            raise FileNotFoundError(f"STEP02_INPUT_PATH does not exist: {STEP01_CANDIDATES_PATH}")
+        RUN_DIR = STEP01_CANDIDATES_PATH.parent
     else:
         root_input = ROOT / _STEP01_OUTPUT_NAME
         if root_input.is_file():
-            VIDEOS = root_input
+            STEP01_CANDIDATES_PATH = root_input
             RUN_DIR = ROOT
         else:
             RUN_DIR = current_run_dir(ROOT / "data")
             preferred = RUN_DIR / _STEP01_OUTPUT_NAME
-            VIDEOS = preferred if preferred.is_file() else RUN_DIR / _LEGACY_STEP01_OUTPUT_NAME
+            STEP01_CANDIDATES_PATH = preferred if preferred.is_file() else RUN_DIR / LEGACY_STEP01_INPUT_FILENAME
     explicit_output = os.getenv("STEP02_OUTPUT_PATH", "").strip()
     default_output_name = f"{Path(__file__).stem}.json"
     OUTPUT = Path(explicit_output).expanduser().resolve() if explicit_output else RUN_DIR / default_output_name
@@ -1030,14 +1026,14 @@ def parse_json(raw: str) -> dict[str, Any]:
         raise ValueError("Model response must be a JSON object")
     return value
 
-def trend_data(videos: dict[str, Any]) -> dict[str, Any]:
+def trend_data(source_payload: dict[str, Any]) -> dict[str, Any]:
     """Prepare Step 01 title/description pairs as compact trend evidence."""
-    outer = videos
-    videos = outer.get("data") if isinstance(outer.get("data"), dict) else outer
-    collected_at = parse_datetime(videos.get("collected_at")) or datetime.now(timezone.utc)
-    raw_rows = videos.get("data", [])
+    outer = source_payload
+    source_data = outer.get("data") if isinstance(outer.get("data"), dict) else outer
+    collected_at = parse_datetime(source_data.get("collected_at")) or datetime.now(timezone.utc)
+    raw_rows = source_data.get("data", [])
     if not isinstance(raw_rows, list):
-        raw_rows = videos.get("videos", [])
+        raw_rows = source_data.get("videos", [])
     rows = []
     for row in raw_rows:
         if isinstance(row, list) and len(row) >= 2:
@@ -1049,10 +1045,10 @@ def trend_data(videos: dict[str, Any]) -> dict[str, Any]:
             continue
         if isinstance(title, str) and title.strip():
             rows.append({"title": title.strip(), "description": str(description or "").strip()})
-    if not rows and isinstance(videos.get("title"), list):
+    if not rows and isinstance(source_data.get("title"), list):
         # Backward compatibility for older Step 01 files with parallel arrays.
-        titles_in = videos.get("title", [])
-        descriptions_in = videos.get("description", [])
+        titles_in = source_data.get("title", [])
+        descriptions_in = source_data.get("description", [])
         descriptions_in = descriptions_in if isinstance(descriptions_in, list) else []
         rows = [
             {"title": title.strip(), "description": str(descriptions_in[index] or "").strip()}
@@ -1068,10 +1064,10 @@ def trend_data(videos: dict[str, Any]) -> dict[str, Any]:
             item["description"] = row["description"][:500]
         evidence.append(item)
     return {
-        "collected_at": videos.get("collected_at"),
-        "videoCategoryId": str(outer.get("videoCategoryId") or videos.get("videoCategoryId") or ""),
-        "category_name": str(outer.get("category_name") or videos.get("category_name") or "General"),
-        "region_code": str(outer.get("region_code") or videos.get("region_code") or "US"),
+        "collected_at": source_data.get("collected_at"),
+        "videoCategoryId": str(outer.get("videoCategoryId") or source_data.get("videoCategoryId") or ""),
+        "category_name": str(outer.get("category_name") or source_data.get("category_name") or "General"),
+        "region_code": str(outer.get("region_code") or source_data.get("region_code") or "US"),
         "window_hours": 60,
         "count_60h": len(rows),
         "raw_titles": titles,
@@ -1237,7 +1233,6 @@ def thumbnail_gate(
         return {
             "status": "pending",
             "reason": "thumbnail_text_missing",
-            "cosine_similarity": None,
             "jaccard_similarity": None,
         }
     jac = jaccard_similarity(title, thumbnail_text)
@@ -1250,7 +1245,6 @@ def thumbnail_gate(
     return {
         "status": status,
         "reason": reason,
-        "cosine_similarity": None,
         "jaccard_similarity": round(jac, 4),
     }
 
@@ -1292,7 +1286,7 @@ def _run_title_copy_generator(role, source, archetypes, feedback, locked_title, 
     pairs, _ = call_role(
         role,
         prompt_factory,
-        lambda payload: validate_six_titles(payload),
+        lambda payload: validate_six_title_copy_pairs(payload),
         temperature,
         900,
         history,
@@ -1383,7 +1377,7 @@ def thumbnail_copy_violations(text: str) -> list[str]:
     return reasons
 
 
-def validate_six_titles(payload):
+def validate_six_title_copy_pairs(payload):
     candidates = payload.get("candidates")
     if not isinstance(candidates, list) or len(candidates) != 6:
         raise ValueError("Each title-and-copy generator must return exactly six pairs")
@@ -1427,9 +1421,9 @@ def _title_copy_refiner_response_schema() -> dict[str, Any]:
     return {
         "type": "object",
         "additionalProperties": False,
-        "required": ["titles"],
+        "required": ["candidates"],
         "properties": {
-            "titles": {
+            "candidates": {
                 "type": "array",
                 "minItems": 1,
                 "maxItems": 12,
@@ -1483,11 +1477,10 @@ def _run_title_copy_refiner(rows, feedback, history, current_year=None, tone_tag
     return updated
 
 
-def validate_post_refiner_candidates(rows, thumbnail_text, locked_title):
+def validate_post_refiner_candidates(rows, locked_title):
     """Reapply deterministic Python rules after every Title & Copy Refiner pass."""
     accepted, rule_rejections = apply_python_rules(
         rows,
-        thumbnail_text=thumbnail_text,
         locked_title=locked_title,
     )
     return accepted, rule_rejections
@@ -1632,22 +1625,18 @@ def _candidate_evaluator_response_schema() -> dict[str, Any]:
 
 
 def _evaluate_candidate_evaluator_batch(
-    batch_rows, source, thumbnail_text, locked_title, content_context,
-    history, role_id, comparison_rows,
+    batch_rows, source, locked_title, history, role_id, comparison_rows,
 ):
     prompt = candidate_evaluator_prompt(
         batch_rows,
         source["category_name"],
         [item["title"] for item in source["titles"]],
-        thumbnail_text,
         locked_title,
-        content_context,
         comparison_rows=comparison_rows,
         source_evidence=source.get("trend_evidence", []),
     )
     validator = lambda payload: validate_candidate_evaluator_output(
-        payload, batch_rows, content_context, thumbnail_text,
-        comparison_rows=comparison_rows,
+        payload, batch_rows, comparison_rows=comparison_rows,
     )
     return call_role(
         role_id, prompt, validator, 0.1, 850, history,
@@ -1655,14 +1644,13 @@ def _evaluate_candidate_evaluator_batch(
     )
 
 
-def _run_candidate_evaluator(rows, source, thumbnail_text, locked_title, content_context, history):
+def _run_candidate_evaluator(rows, source, locked_title, history):
     batch_size = 6
     candidate_evaluations = []
     def evaluate_with_fallback(batch):
         try:
             result, _ = _evaluate_candidate_evaluator_batch(
-                batch, source, thumbnail_text, locked_title, content_context,
-                history, "candidate_evaluator", rows,
+                batch, source, locked_title, history, "candidate_evaluator", rows,
             )
             candidate_evaluations.extend(result["evaluations"])
         except CandidateEvaluatorExecutionError as exc:
@@ -1759,7 +1747,7 @@ def _run_candidate_evaluator(rows, source, thumbnail_text, locked_title, content
     }
 
 def run_pipeline() -> dict[str, Any]:
-    videos = load_json(VIDEOS)
+    videos = load_json(STEP01_CANDIDATES_PATH)
 
     source = trend_data(videos)
     source["tone_tag"] = str(videos.get("tone_tag") or "category-appropriate conversational").strip()
@@ -1826,7 +1814,7 @@ def run_pipeline() -> dict[str, Any]:
 
     checkpoint()
     thumbnail_text = str(videos.get("thumbnail_text") or "").strip()
-    content_context = videos.get("content_context") or videos.get("script_content") or ""
+    content_context = videos.get("content_context") or source_data.get("script_content") or ""
     content_context = content_context if isinstance(content_context, str) else ""
 
     state = PipelineState()
@@ -1899,7 +1887,6 @@ def run_pipeline() -> dict[str, Any]:
 
         rule_accepted, rule_rejected = apply_python_rules(
             generated,
-            thumbnail_text=thumbnail_text,
             locked_title=locked_title,
         )
         # Immediately retry only the title type with zero candidates passing Python rules.
@@ -1923,7 +1910,6 @@ def run_pipeline() -> dict[str, Any]:
                 data["candidates"].extend(dict(row) for row in retry_rows)
                 retry_accepted, retry_rejections = apply_python_rules(
                     retry_rows,
-                    thumbnail_text=thumbnail_text,
                     locked_title=locked_title,
                 )
                 rule_accepted.extend(retry_accepted)
@@ -2032,7 +2018,7 @@ def run_pipeline() -> dict[str, Any]:
                 tone_tag=source.get("tone_tag", "category-appropriate conversational"),
             )
             edited, post_refiner_rejections = validate_post_refiner_candidates(
-                edited, thumbnail_text, locked_title
+                edited, locked_title
             )
             if not edited:
                 data["attempts"].append({
@@ -2047,7 +2033,7 @@ def run_pipeline() -> dict[str, Any]:
                 state.consume_attempt()
                 feedback = "Title & Copy Refiner output violated title constraints. Regenerate distinct candidates and preserve the locked title."
                 continue
-            candidate_evaluator_result = _run_candidate_evaluator(edited, source, thumbnail_text, locked_title, content_context, history)
+            candidate_evaluator_result = _run_candidate_evaluator(edited, source, locked_title, history)
             evaluations = candidate_evaluator_result["evaluations"]
         except RoleExecutionError:
             raise
@@ -2127,7 +2113,7 @@ def run_pipeline() -> dict[str, Any]:
                     tone_tag=source.get("tone_tag", "category-appropriate conversational"),
                 )
                 revised, revision_rejections = validate_post_refiner_candidates(
-                    revised, thumbnail_text, locked_title
+                    revised, locked_title
                 )
                 if not revised:
                     raise ValueError(
@@ -2158,7 +2144,7 @@ def run_pipeline() -> dict[str, Any]:
                     evaluator_rows.append(evaluator_row)
 
                 revised_candidate_evaluator_result = _run_candidate_evaluator(
-                    evaluator_rows, source, thumbnail_text, locked_title, content_context, history
+                    evaluator_rows, source, locked_title, history
                 )
                 revised_evaluations = revised_candidate_evaluator_result["evaluations"]
 
@@ -2288,7 +2274,11 @@ def run_pipeline() -> dict[str, Any]:
 
     if data["status"] == "selected":
         # Keep the handoff artifact minimal; full evaluation remains in memory.
-        atomic_save_json(OUTPUT, [data["final_selection"]["title"], data["final_selection"]["thumbnail_text"]], compact=True)
+        atomic_save_json(
+            OUTPUT,
+            [data["final_selection"]["title"], data["final_selection"]["thumbnail_text"]],
+            compact=True,
+        )
     else:
         checkpoint()
     return data
