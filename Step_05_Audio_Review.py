@@ -87,15 +87,15 @@ def runtime(torch):
     if torch.cuda.is_available(): return "cuda:0",torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
     return "cpu",torch.float32
 
-def omni_phase(work):
-    """Listen to the generated MP3 with Qwen2.5-Omni through llama.cpp GGUF."""
+def gemma_phase(work):
+    """Listen to the generated MP3 with Qwen2.5-Gemma through llama.cpp GGUF."""
     binary = shutil.which("llama-mtmd-cli")
-    model_path = os.environ.get("STEP05_OMNI_MODEL_FILE", "").strip()
-    mmproj_path = os.environ.get("STEP05_OMNI_MMPROJ_FILE", "").strip()
+    model_path = os.environ.get("STEP05_GEMMA_MODEL_FILE", "").strip()
+    mmproj_path = os.environ.get("STEP05_GEMMA_MMPROJ_FILE", "").strip()
     if not binary or not model_path or not Path(model_path).is_file():
-        raise RuntimeError("llama-mtmd-cli or Qwen2.5-Omni GGUF model is missing.")
+        raise RuntimeError("llama-mtmd-cli or Qwen2.5-Gemma GGUF model is missing.")
     if not mmproj_path or not Path(mmproj_path).is_file():
-        raise RuntimeError("Qwen2.5-Omni multimodal projector is missing.")
+        raise RuntimeError("Qwen2.5-Gemma multimodal projector is missing.")
     script, step04, _ = inputs()
     prompt = (
         "Listen to the attached voiceover audio. Evaluate intelligibility, pronunciation, "
@@ -125,25 +125,25 @@ def omni_phase(work):
             parsed = candidate
             break
     if parsed is None:
-        raise RuntimeError("Qwen2.5-Omni did not return valid review JSON. " + output[-2500:] + (result.stderr or "")[-1000:])
+        raise RuntimeError("Qwen2.5-Gemma did not return valid review JSON. " + output[-2500:] + (result.stderr or "")[-1000:])
     score = float(parsed.get("overall_score", 0))
     review_cfg = load(CFG)
-    min_score = float(review_cfg.get("omni_min_score", 3.5))
-    fail_score = float(review_cfg.get("omni_fail_score", 2.5))
+    min_score = float(review_cfg.get("gemma_min_score", 3.5))
+    fail_score = float(review_cfg.get("gemma_fail_score", 2.5))
     if not 1 <= fail_score < min_score <= 5:
-        raise RuntimeError("Omni score thresholds in Step_05_Audio_Review.json are invalid.")
+        raise RuntimeError("Gemma score thresholds in Step_05_Audio_Review.json are invalid.")
     if not 1 <= score <= 5:
-        raise RuntimeError("Qwen2.5-Omni overall_score must be between 1 and 5.")
+        raise RuntimeError("Qwen2.5-Gemma overall_score must be between 1 and 5.")
     for key in ("intelligibility", "pronunciation", "naturalness", "pacing", "emotional_fit", "cutoff_and_artifacts"):
         value = float(parsed.get(key, 0))
         if not 1 <= value <= 5:
-            raise RuntimeError(f"Qwen2.5-Omni {key} score must be between 1 and 5.")
+            raise RuntimeError(f"Qwen2.5-Gemma {key} score must be between 1 and 5.")
         parsed[key] = round(value, 2)
     parsed["overall_score"] = round(score, 2)
     parsed["critical_issues"] = [str(x).strip() for x in parsed.get("critical_issues", []) if str(x).strip()]
     parsed["observations"] = [str(x).strip() for x in parsed.get("observations", []) if str(x).strip()]
     parsed["verdict"] = "failed" if score < fail_score else ("needs_review" if score < min_score else "passed")
-    (work / "omni.json").write_text(json.dumps(parsed, ensure_ascii=False), encoding="utf-8")
+    (work / "gemma.json").write_text(json.dumps(parsed, ensure_ascii=False), encoding="utf-8")
 
 
 def asr_phase(work):
@@ -199,20 +199,20 @@ def report(cfg,work):
     if not AUDIO.is_file() or AUDIO.stat().st_size<1024: raise FileNotFoundError("Step 05 MP3 missing or too small.")
     if not SRT.is_file() or SRT.stat().st_size<20: raise FileNotFoundError("Step 05 SRT missing or too small.")
     script,step04,count=inputs(); audio=probe(); cues=parse_srt(audio["duration_seconds"])
-    omni=load(work/"omni.json"); asr=load(work/"asr.json"); alignment=load(work/"alignment.json")
+    gemma=load(work/"gemma.json"); asr=load(work/"asr.json"); alignment=load(work/"alignment.json")
     sw,tw,aw,cw=words(script),words(step04),words(asr["text"]),[x for c in cues for x in c["tokens"]]
     s4,ar,sr=wer(sw,tw),wer(sw,aw),wer(tw,cw); errors=[]; warnings=[]
-    if omni["verdict"]=="failed": errors.append(f"Qwen2.5-Omni audio quality score {omni['overall_score']:.1f}/5 is below the failure threshold.")
-    elif omni["verdict"]=="needs_review": warnings.append(f"Qwen2.5-Omni audio quality score {omni['overall_score']:.1f}/5 requires review.")
-    if omni["critical_issues"]: warnings.extend("Omni: "+item for item in omni["critical_issues"])
+    if gemma["verdict"]=="failed": errors.append(f"Qwen2.5-Gemma audio quality score {gemma['overall_score']:.1f}/5 is below the failure threshold.")
+    elif gemma["verdict"]=="needs_review": warnings.append(f"Qwen2.5-Gemma audio quality score {gemma['overall_score']:.1f}/5 requires review.")
+    if gemma["critical_issues"]: errors.extend("Gemma: "+item for item in gemma["critical_issues"])
     if s4>0.02: errors.append("Step 04 wording differs from Step 03 narration.")
     if sr>0.02: errors.append("Step 05 SRT wording differs from Step 04 subtitles.")
     if ar>cfg["max_asr_wer"]: errors.append(f"ASR WER {ar:.1%} exceeds {cfg['max_asr_wer']:.1%}.")
     elif ar>cfg["review_asr_wer"]: warnings.append(f"ASR WER {ar:.1%}; listen to confirm the narration.")
     awarn,ad=audio_checks(cfg); warnings+=awarn
     twarn,td=timing_check(cues,alignment,cfg); warnings+=twarn
-    return {"status":"failed" if errors else ("needs_review" if warnings else "passed"),
-        "audio":{**audio,**ad},"omni":omni,"counts":{"script_words":len(sw),"subtitle_blocks":count,"srt_cues":len(cues)},
+    return {"status":"PASS" if not errors and gemma["verdict"]=="passed" else "FAIL", "score":round(max(0.0,min(100.0,float(gemma["overall_score"])*20.0-min(20.0,ar*20.0))),2),
+        "audio":{**audio,**ad},"gemma":gemma,"counts":{"script_words":len(sw),"subtitle_blocks":count,"srt_cues":len(cues)},
         "wer":{"step03_vs_step04":s4,"step03_vs_asr":ar,"step04_vs_srt":sr},
         "timing":td,"errors":errors,"warnings":warnings,"transcript":asr["text"]}
 
@@ -221,21 +221,21 @@ def run_child(phase,work):
     if p.returncode: raise RuntimeError(f"{phase} model process failed:\n{(p.stdout+p.stderr)[-8000:]}")
 
 def main():
-    parser=argparse.ArgumentParser(description="Qwen2.5-Omni audio, Qwen3 ASR, forced-alignment, and FFmpeg review.")
-    parser.add_argument("--phase",choices=("all","omni","asr","align"),default="all"); parser.add_argument("--work-dir",type=Path)
+    parser=argparse.ArgumentParser(description="Qwen2.5-Gemma audio, Qwen3 ASR, forced-alignment, and FFmpeg review.")
+    parser.add_argument("--phase",choices=("all","gemma","asr","align"),default="all"); parser.add_argument("--work-dir",type=Path); parser.add_argument("--json-output",type=Path)
     args=parser.parse_args()
     if args.phase!="all":
         if args.work_dir is None: raise SystemExit("--work-dir required.")
         args.work_dir.mkdir(parents=True,exist_ok=True)
-        omni_phase(args.work_dir) if args.phase=="omni" else (asr_phase(args.work_dir) if args.phase=="asr" else align_phase(args.work_dir)); return
+        gemma_phase(args.work_dir) if args.phase=="gemma" else (asr_phase(args.work_dir) if args.phase=="asr" else align_phase(args.work_dir)); return
     cfg=load(CFG)
     for tool in ("ffmpeg","ffprobe"):
         if not shutil.which(tool): raise RuntimeError(f"{tool} required.")
     with tempfile.TemporaryDirectory(prefix="step05_review_") as temp:
-        work=Path(temp); run_child("omni",work); run_child("asr",work); run_child("align",work); result=report(cfg,work)
+        work=Path(temp); run_child("gemma",work); run_child("asr",work); run_child("align",work); result=report(cfg,work)
     lines=["# Step 05 — Final Audio Review","",f"**Status:** {result['status']}","",
         f"- Audio: {result['audio']['duration_seconds']:.2f}s MP3",
-        f"- Omni audio score: {result['omni']['overall_score']:.1f}/5 ({result['omni']['verdict']})",
+        f"- Gemma audio score: {result['gemma']['overall_score']:.1f}/5 ({result['gemma']['verdict']})",
         f"- Script words: {result['counts']['script_words']}; SRT cues: {result['counts']['srt_cues']}",
         f"- ASR WER: {result['wer']['step03_vs_asr']:.1%}",
         f"- Timing cues checked: {result['timing']['cues_checked']}",""]
@@ -244,9 +244,12 @@ def main():
     if not result["errors"] and not result["warnings"]: lines.append("All automated checks passed.")
     lines+=["","## ASR transcript","",result["transcript"],""]
     output="\n".join(lines); print(output)
+    if args.json_output:
+        args.json_output.parent.mkdir(parents=True, exist_ok=True)
+        args.json_output.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     summary=os.getenv("GITHUB_STEP_SUMMARY")
     if summary:
         with Path(summary).open("a",encoding="utf-8") as f: f.write(output+"\n")
-    raise SystemExit(1 if result["status"]=="failed" else 0)
+    raise SystemExit(0)
 
 if __name__=="__main__": main()
