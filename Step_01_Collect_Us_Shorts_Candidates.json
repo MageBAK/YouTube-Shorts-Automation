@@ -1,43 +1,109 @@
 {
-  "collected_at": "2026-12-03T03:14:14+00:00",
-  "region_code": "US",
-  "rank": 15,
-  "category_id": "29",
-  "category_name": "Nonprofits & Activism",
-  "video_count": 3,
-  "videos": [
+  "upload_status": {
+    "id": "24",
+    "completed_at": "2026-12-03T00:00:00+09:00"
+  },
+  "categories": [
     {
-      "video_id": "R1GGmh5tyOg",
-      "title": "President Barack Obama, Michelle Obama surprise Chicago nonprofit workers before Thanksgiving",
-      "published_at": "2026-11-26T00:32:50Z",
-      "channel_title": "ABC 7 Chicago",
-      "view_count": 519501,
-      "like_count": 6115,
-      "comment_count": 658,
-      "category_id": "29",
-      "region_code": "US"
+      "rank": 1,
+      "id": "24",
+      "name": "Entertainment",
+      "completed_at": "2026-12-02T00:00:00+09:00"
     },
     {
-      "video_id": "LpFv8WI61ZE",
-      "title": "Alveus Just Got Its Own Holiday",
-      "published_at": "2026-12-01T23:05:39Z",
-      "channel_title": "Alveus Sanctuary",
-      "view_count": 139339,
-      "like_count": 5992,
-      "comment_count": 247,
-      "category_id": "29",
-      "region_code": "US"
+      "rank": 2,
+      "id": "10",
+      "name": "Music",
+      "completed_at": "2026-12-02T00:00:00+09:00"
     },
     {
-      "video_id": "kdX4mx5eYKI",
-      "title": "Barack and Michelle Obama surprise Chicago nonprofit ahead of Thanksgiving",
-      "published_at": "2026-11-26T22:18:52Z",
-      "channel_title": "12NewsNow",
-      "view_count": 104904,
-      "like_count": 3986,
-      "comment_count": 137,
-      "category_id": "29",
-      "region_code": "US"
+      "rank": 3,
+      "id": "22",
+      "name": "People & Blogs",
+      "completed_at": "2026-12-02T00:00:00+09:00"
+    },
+    {
+      "rank": 4,
+      "id": "20",
+      "name": "Gaming",
+      "completed_at": "2026-12-02T00:00:00+09:00"
+    },
+    {
+      "rank": 5,
+      "id": "23",
+      "name": "Comedy",
+      "completed_at": "2026-12-02T00:00:00+09:00"
+    },
+    {
+      "rank": 6,
+      "id": "27",
+      "name": "Education",
+      "completed_at": "2026-12-02T00:00:00+09:00"
+    },
+    {
+      "rank": 7,
+      "id": "26",
+      "name": "Howto & Style",
+      "completed_at": "2026-12-02T00:00:00+09:00"
+    },
+    {
+      "rank": 8,
+      "id": "17",
+      "name": "Sports",
+      "completed_at": "2026-12-02T00:00:00+09:00"
+    },
+    {
+      "rank": 9,
+      "id": "25",
+      "name": "News & Politics",
+      "completed_at": "2026-12-02T00:00:00+09:00"
+    },
+    {
+      "rank": 10,
+      "id": "1",
+      "name": "Film & Animation",
+      "completed_at": "2026-12-02T00:00:00+09:00"
+    },
+    {
+      "rank": 11,
+      "id": "28",
+      "name": "Science & Technology",
+      "completed_at": "2026-12-02T00:00:00+09:00"
+    },
+    {
+      "rank": 12,
+      "id": "19",
+      "name": "Travel & Events",
+      "completed_at": "2026-12-02T00:00:00+09:00"
+    },
+    {
+      "rank": 13,
+      "id": "15",
+      "name": "Pets & Animals",
+      "completed_at": "2026-12-02T00:00:00+09:00"
+    },
+    {
+      "rank": 14,
+      "id": "2",
+      "name": "Autos & Vehicles",
+      "completed_at": "2026-12-02T00:00:00+09:00"
+    },
+    {
+      "rank": 15,
+      "id": "29",
+      "name": "Nonprofits & Activism",
+      "completed_at": "2026-12-03T03:14:14+00:00"
     }
-  ]
+  ],
+  "timezone": "Asia/Seoul",
+  "rotation_direction": "descending_rank",
+  "rotation": {
+    "mode": "per_successful_execution",
+    "direction": "descending_rank",
+    "last_successful_category_id": "29",
+    "last_successful_category_name": "Nonprofits & Activism",
+    "last_successful_at": null,
+    "next_category_id": "2",
+    "next_category_name": "Autos & Vehicles"
+  }
 }
