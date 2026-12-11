@@ -73,7 +73,7 @@ DEFAULT_OUTPUT = ROOT_DIR / STEP01_RESULT_NAME
 
 def load_step01_settings(root_dir: Path = ROOT_DIR) -> tuple[dict[str, Any], Path]:
     """Load settings and category rotation state from the shared Step 01 JSON."""
-    state_path = root_dir / STEP01_OUTPUT_NAME
+    state_path = root_dir / STEP01_RESULT_NAME
     state: dict[str, Any] = {}
     if state_path.is_file():
         value = json.loads(state_path.read_text(encoding="utf-8"))
@@ -366,8 +366,26 @@ def select_next_category(
 ) -> dict[str, Any]:
     """Select the first category ID under the oldest date key in the JSON."""
     if not categories:
-        raise ValueError("No category IDs are available in the Step 01 JSON.")
-    return categories[0]
+        raise ValueError("No category IDs are available in the Step 99 JSON.")
+
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    date_keys = sorted(
+        key for key, value in payload.items()
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(key)) and isinstance(value, list)
+    ) if isinstance(payload, dict) else []
+    if not date_keys:
+        raise ValueError("Step 99 JSON has no date-keyed category ID arrays.")
+
+    ids = [str(value) for value in payload[date_keys[0]]]
+    previous_id = str(payload.get("category_id") or "")
+    if previous_id in ids:
+        next_id = ids[(ids.index(previous_id) + 1) % len(ids)]
+    else:
+        next_id = ids[0]
+    return next(
+        (item for item in categories if str(item["id"]) == next_id and item["complete"] == date_keys[0]),
+        categories[0],
+    )
 
 
 def record_successful_category(
@@ -402,9 +420,16 @@ def save_collection(
     minimum_results: int = 5,
 ) -> None:
     stats = search_stats or {}
-    # Save candidates separately so the date-keyed category ID source stays untouched.
+    # Preserve the date-keyed target list while writing the latest candidate data.
     output_path = Path(output_path)
-    payload = {
+    payload: dict[str, Any] = {}
+    if output_path.is_file():
+        previous = json.loads(output_path.read_text(encoding="utf-8"))
+        if isinstance(previous, dict):
+            for key, value in previous.items():
+                if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(key)) and isinstance(value, list):
+                    payload[key] = value
+    payload.update({
         "status": "collected",
         "collected_at": collected_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "region_code": region_code,
@@ -413,7 +438,7 @@ def save_collection(
         "window_hours": int(stats.get("window_hours", 24)),
         "video_count": len(videos),
         "videos": videos,
-    }
+    })
     atomic_write_json(output_path, payload)
 
 def main() -> None:
