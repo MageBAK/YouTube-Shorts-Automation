@@ -25,15 +25,15 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install OnnxStream build tools and image processing
+      - name: Install OnnxStream build tools
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install --yes --no-install-recommends build-essential cmake git libcurl4-openssl-dev ffmpeg
+          sudo apt-get install --yes --no-install-recommends build-essential cmake git libcurl4-openssl-dev
           python -m pip install --quiet --disable-pip-version-check -e ".[step06]"
 
-      - name: Validate Step 03–05 inputs
+      - name: Validate Step 03–04 inputs
         shell: bash
         run: |
           set -euo pipefail
@@ -43,8 +43,6 @@ jobs:
 
           script = json.loads(Path("Step_03_Script_Generation.json").read_text(encoding="utf-8"))
           subtitles = json.loads(Path("Step_04_Subtitle_Builder.json").read_text(encoding="utf-8"))
-          audio = Path("Step_05_Voiceover_Generator.mp3")
-          srt = Path("Step_05_Voiceover_Generator.srt")
           if not isinstance(script, list) or len(script) < 7 or any(
               not isinstance(item, str) or not item.strip() for item in script
           ):
@@ -58,10 +56,6 @@ jobs:
               for row in subtitles
           ):
               raise SystemExit("Every Step 04 row must contain a scene ID and subtitle text.")
-          if not audio.is_file() or audio.stat().st_size < 500:
-              raise SystemExit("Step 05 MP3 is missing or incomplete.")
-          if not srt.is_file() or srt.stat().st_size < 20:
-              raise SystemExit("Step 05 SRT is missing or incomplete.")
           print(f"Inputs ready: {len(script)} narration items, {len(subtitles)} subtitle rows.")
           PY
 
@@ -145,7 +139,6 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import os
-          import shutil
           from pathlib import Path
 
           model_dir = Path(os.environ["RUNNER_TEMP"]) / "step06-gemma"
@@ -160,15 +153,10 @@ jobs:
                   raise SystemExit(f"Gemma 4 cache asset is missing or empty: {path.name}")
               resolved[variable] = str(path)
 
-          ffmpeg = shutil.which("ffmpeg")
-          if not ffmpeg or not Path(ffmpeg).is_file():
-              raise SystemExit("FFmpeg executable is unavailable.")
-
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
               for variable, path in resolved.items():
                   env.write(f"{variable}={path}\n")
-              env.write(f"FFMPEG_PATH={ffmpeg}\n")
-          print("Step 06 Gemma model, mmproj, and FFmpeg paths validated.")
+          print("Step 06 Gemma model and mmproj paths validated.")
           PY
 
       - name: Generate and verify scene backgrounds
