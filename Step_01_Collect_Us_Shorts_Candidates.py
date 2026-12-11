@@ -41,7 +41,7 @@ def load_step01_settings(root_dir: Path = ROOT_DIR) -> tuple[dict[str, Any], Pat
         configured = common.get("steps", {}).get("step_01", {}) if isinstance(common, dict) else {}
         if isinstance(configured, dict):
             step01.update(configured)
-    # Category rotation and collection results intentionally share this one JSON.
+    # Category IDs come from Step 99; the latest collected ID is stored in the candidate output.
     return step01, state_path
 
 
@@ -349,7 +349,6 @@ def select_next_category(
 
 def save_collection(
     output_path,
-    region_code,
     selected,
     videos,
     *,
@@ -389,8 +388,7 @@ def main() -> None:
         selected = select_next_category(categories, categories_file, args.output)
 
     videoCategoryId = str(selected["id"])
-    source_data_path = ROOT_DIR / STEP01_OUTPUT_NAME
-    if video_category_id_exists(source_data_path, videoCategoryId):
+    if video_category_id_exists(args.output, videoCategoryId):
         print(f"DATA_EXISTS: videoCategoryId={videoCategoryId}; stopping without API lookup.")
         return
 
@@ -406,13 +404,9 @@ def main() -> None:
         max_results=args.max_results,
     )
 
-    if args.output is None:
-        args.output = ROOT_DIR / STEP01_OUTPUT_NAME
-
     collected_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     save_collection(
         args.output,
-        args.region_code,
         selected,
         videos,
         collected_at=collected_at,
