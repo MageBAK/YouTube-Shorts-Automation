@@ -1,4 +1,4 @@
-"""Step 01: Search recent US YouTube Shorts candidates with YouTube Data API v3.
+"""Candidate Collection: Search recent US YouTube Shorts with YouTube Data API v3.
 
 Required GitHub Actions secrets:
 - YOUTUBE_API_KEY
@@ -51,7 +51,7 @@ CATEGORY_NAMES = {
 # ============================================================
 
 def load_step01_settings(root_dir: Path = ROOT_DIR) -> tuple[dict[str, Any], Path]:
-    """Load Step 01 settings and the category list path."""
+    """Load Candidate Collection settings and the category list path."""
     state_path = root_dir / STEP99_UPLOAD_COMPLETED_FILENAME
     step01: dict[str, Any] = {"region_code": "US", "max_results": 50}
     common_path = root_dir / "config" / "Common.json"
@@ -313,7 +313,7 @@ def save_collection(
 def main() -> None:
     step01_settings, categories_file = load_step01_settings()
     parser = argparse.ArgumentParser(
-        description="Collect US YouTube Shorts candidates published within the latest 60 hours."
+        description="Candidate Collection: collect US YouTube Shorts published within the latest 60 hours."
     )
     parser.add_argument("--category-id", help="Optional explicit YouTube video category ID")
     parser.add_argument("--region-code", default=step01_settings.get("region_code", "US"))
