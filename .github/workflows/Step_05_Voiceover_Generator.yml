@@ -149,7 +149,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install --yes --no-install-recommends build-essential cmake git libcurl4-openssl-dev
           git clone --depth 1 https://github.com/ggml-org/llama.cpp.git "${RUNNER_TEMP}/llama.cpp"
-          cmake -S "${RUNNER_TEMP}/llama.cpp" -B "${RUNNER_TEMP}/llama.cpp/build" -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DGGML_OPENMP=ON
+          cmake -S "${RUNNER_TEMP}/llama.cpp" -B "${RUNNER_TEMP}/llama.cpp/build" -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=ON -DGGML_OPENMP=ON
           cmake --build "${RUNNER_TEMP}/llama.cpp/build" --config Release --target llama-mtmd-cli -j2
           test -x "${RUNNER_TEMP}/llama.cpp/build/bin/llama-mtmd-cli"
           echo "${RUNNER_TEMP}/llama.cpp/build/bin" >> "$GITHUB_PATH"
