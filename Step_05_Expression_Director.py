@@ -73,7 +73,7 @@ def run_gemma(prompt: str) -> dict[str, Any]:
             candidate, _ = decoder.raw_decode(output[match.start():])
         except json.JSONDecodeError:
             continue
-        if isinstance(candidate, dict):
+        if isinstance(candidate, dict) and "speaker" in candidate and "scenes" in candidate:
             return candidate
     raise RuntimeError("Gemma did not return valid JSON: " + output[-3000:] + (result.stderr or "")[-1000:])
 
