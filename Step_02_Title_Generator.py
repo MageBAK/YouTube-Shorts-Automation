@@ -753,7 +753,7 @@ def apply_python_rules(
         copy_terms = [word.casefold() for word in _ASCII_WORD_RE.findall(candidate_thumbnail)]
 
         title_content = [word for word in title_terms if word not in THUMBNAIL_OVERLAP_STOP_WORDS]
-        copy_content = [word for word in copy_terms if word not in stop_words]
+        copy_content = [word for word in copy_terms if word not in THUMBNAIL_OVERLAP_STOP_WORDS]
         title_pairs = set(zip(title_content, title_content[1:]))
         copy_pairs = set(zip(copy_content, copy_content[1:]))
         if title_pairs & copy_pairs:
