@@ -90,7 +90,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m pip install --quiet --disable-pip-version-check -e ".[step05]"
+          python - <<'PY'
+          import subprocess
+          import sys
+          import tomllib
+
+          with open("pyproject.toml", "rb") as config_file:
+              dependencies = tomllib.load(config_file)["project"]["optional-dependencies"]["step05"]
+          if not dependencies:
+              raise SystemExit("The Step 05 optional dependency group is empty.")
+          subprocess.check_call([
+              sys.executable, "-m", "pip", "install", "--quiet",
+              "--disable-pip-version-check", *dependencies,
+          ])
+          PY
 
       - name: Compile Step 05 Python Sources
         shell: bash
@@ -198,28 +211,35 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import os
+          from pathlib import Path
           from huggingface_hub import hf_hub_download
 
           repo = "bartowski/google_gemma-4-E4B-it-GGUF"
           token = os.environ.get("HF_TOKEN") or None
-          model = hf_hub_download(
-              repo_id=repo,
-              filename="google_gemma-4-E4B-it-Q4_K_M.gguf",
-              token=token,
-              local_files_only=True,
-          )
-          mmproj = hf_hub_download(
-              repo_id=repo,
-              filename="mmproj-google_gemma-4-E4B-it-bf16.gguf",
-              token=token,
-              local_files_only=True,
-          )
-          if not os.path.isfile(model) or not os.path.isfile(mmproj):
-              raise SystemExit("Gemma 4 model or mmproj is missing from the restored cache.")
-          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-              env.write(f"STEP05_GEMMA_MODEL_FILE={model}\n")
-              env.write(f"STEP05_GEMMA_MMPROJ_FILE={mmproj}\n")
-          print("Gemma 4 review model paths configured from cache.")
+          files = {
+              "STEP05_GEMMA_MODEL_FILE": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+              "STEP05_GEMMA_MMPROJ_FILE": "mmproj-google_gemma-4-E4B-it-bf16.gguf",
+          }
+          resolved = {}
+          for variable, filename in files.items():
+              path = Path(hf_hub_download(
+                  repo_id=repo,
+                  filename=filename,
+                  token=token,
+                  local_files_only=True,
+              )).resolve()
+              if not path.is_file() or path.stat().st_size == 0:
+                  raise SystemExit(f"Cached Gemma asset is missing or empty: {filename}")
+              resolved[variable] = str(path)
+
+          github_env = os.environ.get("GITHUB_ENV")
+          if not github_env:
+              raise SystemExit("GITHUB_ENV is unavailable; cannot export Gemma model paths.")
+          with open(github_env, "a", encoding="utf-8") as env:
+              for variable, path in resolved.items():
+                  env.write(f"{variable}={path}\n")
+          print("Gemma 4 model and mmproj paths registered for all following steps.")
+          PY
           PY
 
       - name: Generate, Verify, and Retry Voiceover
