@@ -116,9 +116,12 @@ jobs:
               raise SystemExit("Step 01 result is missing videoCategoryId.")
           if not str(result.get("category_name", "")).strip():
               raise SystemExit("Step 01 result is missing category_name.")
-          titles = result.get("title")
-          if not isinstance(titles, list) or any(not isinstance(title, str) for title in titles):
-              raise SystemExit("Step 01 result title must be an array of strings.")
+          rows = result.get("data")
+          if not isinstance(rows, list) or any(
+              not isinstance(row, list) or len(row) != 2 or not all(isinstance(value, str) for value in row)
+              for row in rows
+          ):
+              raise SystemExit("Step 01 result data must be an array of [title, description] string pairs.")
           PY
           echo "STEP02_INPUT_PATH=$GITHUB_WORKSPACE/$INPUT_PATH" >> "$GITHUB_ENV"
           echo "STEP02_OUTPUT_PATH=$GITHUB_WORKSPACE/Step_02_Title_Generator.json" >> "$GITHUB_ENV"
