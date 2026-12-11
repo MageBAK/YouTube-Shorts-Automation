@@ -2266,16 +2266,8 @@ def run_pipeline() -> dict[str, Any]:
         evaluation = winner["evaluation"]
         gates = evaluation["hard_gates"]
         data["final_selection"] = {
-            "candidate_id": winner["candidate_id"],
             "title": winner["title"],
-            "title_type": winner["type"],
             "thumbnail_text": winner.get("thumbnail_text", ""),
-            "score": evaluation["scores"]["total"],
-            "pending_gates": [
-                gate for gate in ("content_alignment", "thumbnail_non_overlap")
-                if gates.get(gate) == "pending"
-            ],
-            "selection_method": "highest_ai_evaluated_score",
         }
         data["status"] = "selected"
         print(
