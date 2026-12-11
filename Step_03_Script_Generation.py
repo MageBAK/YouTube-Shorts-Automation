@@ -1235,7 +1235,7 @@ Use plain, conversational ideas rather than abstract essay concepts. Avoid repea
 Only use what the approved title and thumbnail support. Do not invent scenes, events, locations, statistics, quotations, motives, or sources.
 Do not write dialogue or full narration.
 Return ONLY JSON:
-{{"story_angle":"...","core_promise":"...","audience_takeaway":"...","beats":[{{"beat_id":"beat_01","purpose":"...","key_point":"..."}}],"fact_safety_notes":["..."]}}""
+{{"story_angle":"...","core_promise":"...","audience_takeaway":"...","beats":[{{"beat_id":"beat_01","purpose":"...","key_point":"..."}}],"fact_safety_notes":["..."]}}"""
 
 def validate_story_architecture(payload):
     beats=payload.get("beats")
@@ -1421,7 +1421,7 @@ Return JSON only:
 Script JSON:
 {json.dumps(script, ensure_ascii=False)}
 Spoken narration:
-{" ".join(scene["narration"] for scene in script.get("scenes", []))}""
+{" ".join(scene["narration"] for scene in script.get("scenes", []))}"""
 
 def validate_quality_review(payload,allow_revise=True):
     decision=str(payload.get("decision","")).strip().upper()
