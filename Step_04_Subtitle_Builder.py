@@ -220,7 +220,11 @@ def rebalance_blocks(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if len(current_words) > 1 and len(current["text"]) > 8:
             continue
         previous_words = list(previous["words"])
-        if len(previous_words) < 2 or is_sentence_end(previous_words[-1]):
+        if (
+            len(previous_words) < 2
+            or is_sentence_end(previous_words[-1])
+            or is_soft_pause(previous_words[-1])
+        ):
             continue
 
         for move_count in range(1, len(previous_words)):
@@ -245,7 +249,11 @@ def rebalance_blocks(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
             continue
         current_words = list(current["words"])
         following_words = list(following["words"])
-        if len(current_words) < 2 or is_sentence_end(current_words[-1]):
+        if (
+            len(current_words) < 2
+            or is_sentence_end(current_words[-1])
+            or is_soft_pause(current_words[-1])
+        ):
             continue
 
         move_count = 0
