@@ -113,6 +113,9 @@ def _start_gemma_server() -> str:
         port = max(1, min(65535, int(os.getenv("STEP02_LLAMA_PORT", "8080"))))
         context_size = max(2048, int(os.getenv("STEP02_CONTEXT_SIZE", "8192")))
         threads = max(1, int(os.getenv("STEP02_THREADS", str(os.cpu_count() or 4))))
+        flash_attention = os.getenv("STEP02_FLASH_ATTN", "auto").strip().lower()
+        if flash_attention not in {"on", "off", "auto"}:
+            raise ValueError("STEP02_FLASH_ATTN must be one of: on, off, auto.")
         server_dir = Path(server_path).resolve().parent if os.sep in server_path else None
         env = os.environ.copy()
         if server_dir and server_dir.is_dir():
@@ -130,6 +133,7 @@ def _start_gemma_server() -> str:
             "--threads-batch", str(threads),
             "--batch-size", "2048",
             "--ubatch-size", "512",
+            "--flash-attn", flash_attention,
             "--cache-prompt",
             "--parallel", "1",
             "--n-gpu-layers", "0",
@@ -320,6 +324,7 @@ def validate_ai_editor_output(payload, rows):
             raise ValueError("Refiner returned an empty title")
         if not isinstance(thumbnail_text, str) or not thumbnail_text.strip():
             raise ValueError("Refiner returned empty thumbnail text")
+        thumbnail_text = _normalize_thumbnail_copy(thumbnail_text)
         issues = thumbnail_copy_violations(thumbnail_text)
         if issues:
             raise ValueError("Invalid refined thumbnail text: " + ", ".join(issues))
@@ -336,18 +341,17 @@ def validate_ai_editor_output(payload, rows):
 
 # --- Title and thumbnail pair generators ---
 def _generator_prompt(data, feedback="", locked="", archetypes=None, title_type="direct"):
-    titles = [row.get("title", "") for row in data.get("titles", []) if row.get("title")][:15]
+    titles = [row.get("title", "") for row in data.get("titles", []) if row.get("title")][:10]
     evidence = [
         {
             "rank": item.get("rank"),
             "title": str(item.get("title", ""))[:180],
-            "description": str(item.get("description", ""))[:240],
+            "description": str(item.get("description", ""))[:140],
         }
-        for item in data.get("trend_evidence", [])[:15]
+        for item in data.get("trend_evidence", [])[:10]
         if isinstance(item, dict) and item.get("title")
     ]
     patterns = archetypes or data.get("archetypes", [])
-    trend_text = json.dumps(titles, ensure_ascii=False)
     evidence_text = json.dumps(evidence, ensure_ascii=False)
     pattern_text = json.dumps(patterns, ensure_ascii=False)
     forbidden_text = ", ".join(f'"{term}"' for term in DEFAULT_FORBIDDEN_TERMS)
@@ -377,8 +381,7 @@ def _generator_prompt(data, feedback="", locked="", archetypes=None, title_type=
     return f"""Step 02 shared generation context
 Category: {data.get('category_name', 'General')}
 Current year: {year}
-Step 1 source titles (top 15): {trend_text}
-Paired title/description evidence (top 15): {evidence_text}
+Paired title/description evidence (top 10): {evidence_text}
 Category archetypes: {pattern_text}
 Shared rules:
 - Use natural US English; do not invent facts, dates, people, or events. Each description applies only to its paired title.
@@ -425,9 +428,9 @@ def ai_judge_prompt(
         {
             "rank": item.get("rank"),
             "title": str(item.get("title", ""))[:180],
-            "description": str(item.get("description", ""))[:240],
+            "description": str(item.get("description", ""))[:140],
         }
-        for item in (source_evidence or [])[:15]
+        for item in (source_evidence or [])[:10]
         if isinstance(item, dict) and item.get("title")
     ]
     brief = [
@@ -442,7 +445,7 @@ def ai_judge_prompt(
     return f"""Role: Candidate Evaluator
 Evaluate every English title and thumbnail-text pair for category: {category_name}.
 Step 1 titles and uploader descriptions are source evidence. Each description applies only to its paired title; do not combine facts across sources.
-Available Step 1 title/description evidence (top 15): {json.dumps(evidence_brief, ensure_ascii=False)}
+Available Step 1 title/description evidence (top 10): {json.dumps(evidence_brief, ensure_ascii=False)}
 Use only the available Step 1 evidence and category context; do not claim this verifies the actual video.
 Each candidate includes its own thumbnail_text. Evaluate the pair together.
 Locked title to avoid: {locked_title or "None"}
@@ -468,7 +471,6 @@ Semantic duplicate review (integrated into this single Judge call):
 Do not select one overall winner and do not auto-approve. Python retains up to five eligible candidates for manual approval.
 Calculate each candidate total exactly: raw_total = six AI dimension scores + supplied Python length_score; available_max = 100 minus points excluded for pending dimensions; normalized total = round(raw_total / available_max * 100).
 Every candidate in the current batch must receive exactly one evaluation. Do not output evaluations for comparison-list entries outside this batch.
-Source trend titles: {json.dumps(source_titles, ensure_ascii=False)}
 Global candidates for duplicate comparison: {json.dumps(comparison_brief, ensure_ascii=False)}
 Candidates to evaluate in this batch: {json.dumps(brief, ensure_ascii=False)}
 Return JSON only:
@@ -1354,6 +1356,38 @@ def _run_generators_sequential(
     return generated, errors
 
 
+def _normalize_thumbnail_copy(text: str) -> str:
+    """Reflow copy onto at most two 14-character lines without removing words."""
+    if not isinstance(text, str):
+        return ""
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    normalized = normalized.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\r", "\n")
+    cleaned = _WHITESPACE_RE.sub(" ", normalized).strip()
+    if not cleaned:
+        return ""
+    words = cleaned.split(" ")
+    if len(words) > 5 or any(len(word) > 14 for word in words):
+        return cleaned
+
+    lines: list[str] = []
+    current = ""
+    for word in words:
+        candidate = f"{current} {word}".strip() if current else word
+        if len(candidate) <= 14:
+            current = candidate
+            continue
+        if current:
+            lines.append(current)
+        if len(lines) >= 2:
+            return cleaned
+        current = word
+    if current:
+        lines.append(current)
+    if len(lines) > 2:
+        return cleaned
+    return "\n".join(lines)
+
+
 def thumbnail_copy_violations(text: str) -> list[str]:
     if not isinstance(text, str) or not text.strip():
         return ["thumbnail_empty"]
@@ -1388,7 +1422,7 @@ def validate_six_titles(payload):
         if not isinstance(thumbnail_text, str) or not thumbnail_text.strip():
             raise ValueError("Generator returned empty thumbnail text")
         title = _WHITESPACE_RE.sub(" ", title).strip()
-        thumbnail_text = thumbnail_text.replace("\r\n", "\n").replace("\r", "\n").strip()
+        thumbnail_text = _normalize_thumbnail_copy(thumbnail_text)
         issues = thumbnail_copy_violations(thumbnail_text)
         if issues:
             raise ValueError("Invalid thumbnail text: " + ", ".join(issues))
