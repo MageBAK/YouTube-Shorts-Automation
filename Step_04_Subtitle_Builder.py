@@ -23,6 +23,11 @@ MIN_DURATION_SECONDS = 35
 MAX_DURATION_SECONDS = 55
 MAX_LINE_CHARS = 22
 MAX_LINES = 2
+WEAK_END_WORDS = {
+    "a", "an", "the", "and", "or", "but", "if", "as", "at", "by",
+    "for", "from", "in", "into", "of", "on", "onto", "to", "with",
+    "that", "which", "who", "whose", "when", "while", "because",
+}
 ABBREVIATIONS = {
     "mr.", "mrs.", "ms.", "dr.", "prof.", "sr.", "jr.",
     "vs.", "etc.", "u.s.", "u.k.", "e.g.", "i.e.", "a.m.", "p.m.",
@@ -183,8 +188,85 @@ def is_sentence_end(word: str) -> bool:
 
 
 def is_soft_pause(word: str) -> bool:
-    """Recognize comma and semicolon pauses for natural subtitle boundaries."""
-    return word.rstrip(CLOSING_QUOTES).endswith((",", ";"))
+    """Recognize clause punctuation for natural subtitle boundaries."""
+    return word.rstrip(CLOSING_QUOTES).endswith((",", ";", ":", "—", "–"))
+
+
+def is_weak_boundary_word(word: str) -> bool:
+    """Return whether a word is an awkward function-word block ending."""
+    core = re.sub(r"^[^\\w']+|[^\\w']+$", "", word).lower()
+    return core in WEAK_END_WORDS
+
+
+def refresh_block(block: dict[str, Any], words: list[str]) -> None:
+    """Update all derived display fields after moving words between blocks."""
+    lines = wrap_words(words)
+    block["words"] = list(words)
+    block["text"] = " ".join(words)
+    block["layout"]["lines"] = lines
+    block["layout"]["line_count"] = len(lines)
+    block["layout"]["max_line_chars"] = max(map(len, lines))
+
+
+def rebalance_blocks(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Avoid orphan blocks and weak-word endings without crossing scene boundaries."""
+    # First, repair one-word / very short blocks by moving a short tail from
+    # the previous block. Move the fewest words that leave a natural boundary.
+    for index in range(1, len(blocks)):
+        previous, current = blocks[index - 1], blocks[index]
+        if previous["scene_id"] != current["scene_id"]:
+            continue
+        current_words = list(current["words"])
+        if len(current_words) > 1 and len(current["text"]) > 8:
+            continue
+        previous_words = list(previous["words"])
+        if len(previous_words) < 2 or is_sentence_end(previous_words[-1]):
+            continue
+
+        for move_count in range(1, len(previous_words)):
+            new_previous = previous_words[:-move_count]
+            new_current = previous_words[-move_count:] + current_words
+            if is_weak_boundary_word(new_previous[-1]):
+                continue
+            try:
+                wrap_words(new_previous)
+                wrap_words(new_current)
+            except ValueError:
+                continue
+            refresh_block(previous, new_previous)
+            refresh_block(current, new_current)
+            break
+
+    # Then move trailing function words forward when the next block can
+    # absorb them, keeping both blocks within the two-line display limit.
+    for index in range(len(blocks) - 1):
+        current, following = blocks[index], blocks[index + 1]
+        if current["scene_id"] != following["scene_id"]:
+            continue
+        current_words = list(current["words"])
+        following_words = list(following["words"])
+        if len(current_words) < 2 or is_sentence_end(current_words[-1]):
+            continue
+
+        move_count = 0
+        for word in reversed(current_words):
+            if not is_weak_boundary_word(word):
+                break
+            move_count += 1
+        if not move_count or move_count >= len(current_words):
+            continue
+
+        new_current = current_words[:-move_count]
+        new_following = current_words[-move_count:] + following_words
+        try:
+            wrap_words(new_current)
+            wrap_words(new_following)
+        except ValueError:
+            continue
+        refresh_block(current, new_current)
+        refresh_block(following, new_following)
+
+    return blocks
 
 
 def build_scene_blocks(
@@ -193,7 +275,10 @@ def build_scene_blocks(
     first_block_order: int,
 ) -> list[dict[str, Any]]:
     """Split one scene into readable subtitle blocks."""
-    words = scene["narration"].split()
+    # Separate em/en dashes embedded between words so they can form readable
+    # clause boundaries instead of becoming oversized compound tokens.
+    narration = re.sub(r"(?<=\\w)[—–](?=\\w)", " — ", scene["narration"])
+    words = narration.split()
     blocks: list[dict[str, Any]] = []
     current_words: list[str] = []
 
@@ -258,7 +343,7 @@ def build_subtitle_blocks(script: dict[str, Any]) -> list[dict[str, Any]]:
         blocks.extend(scene_blocks)
     if not blocks:
         raise ValueError("No subtitle blocks were generated from the Step 03 script.")
-    return blocks
+    return rebalance_blocks(blocks)
 
 
 def build_output(script: dict[str, Any], input_path: Path) -> dict[str, Any]:
