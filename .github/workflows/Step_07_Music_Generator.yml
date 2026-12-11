@@ -20,6 +20,22 @@ jobs:
         with:
           ref: ${{ github.ref_name }}
 
+      - name: Select Latest Run Folder
+        id: run_date
+        shell: bash
+        run: |
+          set -euo pipefail
+          RUN_DATE="$(find "$GITHUB_WORKSPACE" -mindepth 2 -maxdepth 2 -type f -name Step_01_Collect_Candidates.json -print | awk -F/ '{print $(NF-1)}' | grep -E '^[0-9]{8}[[:space:]]*$' | sort | tail -n 1)"
+          if [ -z "$RUN_DATE" ]; then
+            echo "::error::No YYYYMMDD run folder with Step_01_Collect_Candidates.json was found."
+            exit 1
+          fi
+          RUN_DATA_DIR="$GITHUB_WORKSPACE/$RUN_DATE"
+          echo "run_date=$RUN_DATE" >> "$GITHUB_OUTPUT"
+          echo "run_data_dir=$RUN_DATA_DIR" >> "$GITHUB_OUTPUT"
+          echo "RUN_DATE=$RUN_DATE" >> "$GITHUB_ENV"
+          echo "RUN_DATA_DIR=$RUN_DATA_DIR" >> "$GITHUB_ENV"
+
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
@@ -39,22 +55,24 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
 
+          run_dir = Path(os.environ["RUN_DATA_DIR"])
           required = [
-              "Step_03_Script_Generation.json",
-              "Step_04_Subtitle_Builder.json",
-              "Step_05_Voiceover_Generator.mp3",
-              "Step_05_Expression_Plan.json",
-              "Step_06_Background_Images.json",
-              "Step_07_Music_Generator_Config.json",
+              run_dir / "Step_03_Script_Generation.json",
+              run_dir / "Step_04_Subtitle_Builder.json",
+              run_dir / "Step_05_Voiceover_Generator.mp3",
+              run_dir / "Step_05_Expression_Plan.json",
+              run_dir / "Step_06_Background_Images.json",
+              Path("Step_07_Music_Generator_Config.json"),
           ]
-          missing = [name for name in required if not Path(name).is_file()]
+          missing = [str(path) for path in required if not path.is_file()]
           if missing:
               raise SystemExit("Missing required inputs: " + ", ".join(missing))
-          script = json.loads(Path(required[0]).read_text(encoding="utf-8"))
-          plan = json.loads(Path(required[3]).read_text(encoding="utf-8"))
-          images = json.loads(Path(required[4]).read_text(encoding="utf-8"))
+          script = json.loads(required[0].read_text(encoding="utf-8"))
+          plan = json.loads(required[3].read_text(encoding="utf-8"))
+          images = json.loads(required[4].read_text(encoding="utf-8"))
           if not isinstance(script, list) or len(script) < 7:
               raise SystemExit("Step 03 must contain hook, five or more scenes, and ending.")
           if plan.get("schema_version") != 1 or not plan.get("scenes"):
@@ -70,8 +88,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m py_compile Step_07_Music_Generator.py
-          python Step_07_Music_Generator.py --force
+          python -m py_compile source/Step_07_Music_Generator.py
+          python source/Step_07_Music_Generator.py --force
 
       - name: Validate generated music and manifest
         shell: bash
@@ -79,10 +97,12 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import json, wave
+          import os
           from pathlib import Path
 
-          audio = Path("Step_07_Music_Generator.wav")
-          manifest = json.loads(Path("Step_07_Music_Generator.json").read_text(encoding="utf-8"))
+          run_dir = Path(os.environ["RUN_DATA_DIR"])
+          audio = run_dir / "Step_07_Music_Generator.wav"
+          manifest = json.loads((run_dir / "Step_07_Music_Generator.json").read_text(encoding="utf-8"))
           if not audio.is_file() or audio.stat().st_size < 1024:
               raise SystemExit("Generated music WAV is missing or incomplete.")
           with wave.open(str(audio), "rb") as handle:
@@ -112,7 +132,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- Step_07_Music_Generator.wav Step_07_Music_Generator.json
+          git add -- "$RUN_DATE/Step_07_Music_Generator.wav" "$RUN_DATE/Step_07_Music_Generator.json"
           if git diff --cached --quiet; then
             echo "No new Step 07 output was produced."
             exit 1
