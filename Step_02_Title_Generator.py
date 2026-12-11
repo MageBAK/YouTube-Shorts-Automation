@@ -1275,11 +1275,6 @@ def _apply_path_b_fallback(data: dict[str, Any], locked: dict[str, dict[str, Any
                 "pending_gates": pending_gates,
             })
     data["final_selection"] = final_selection
-    data["generation_failed"] = [
-        {"type": title_type, "reason": "path_b_no_automatic_output"}
-        for title_type in ("direct", "curiosity")
-        if title_type not in locked
-    ]
     data["human_review_queue"] = review_queue
 
 
@@ -1687,12 +1682,9 @@ def _evaluate_candidate_evaluator_batch(
 def _run_candidate_evaluator(rows, source, thumbnail_text, locked_title, content_context, history):
     batch_size = 6
     candidate_evaluations = []
-    evaluator_meta = {}
-
     def evaluate_with_fallback(batch):
-        nonlocal evaluator_meta
         try:
-            result, evaluator_meta = _evaluate_candidate_evaluator_batch(
+            result, _ = _evaluate_candidate_evaluator_batch(
                 batch, source, thumbnail_text, locked_title, content_context,
                 history, "candidate_evaluator", rows,
             )
@@ -1785,24 +1777,9 @@ def _run_candidate_evaluator(rows, source, thumbnail_text, locked_title, content
             "hard_gate_pass": passed_hard_gates,
             "passed_hard_gates": passed_hard_gates,
             "score_pass": scores["total"] >= AUTO_PASS_MIN_SCORE,
-            "candidate_evaluator_review": {
-                "candidate_evaluator": {
-                    "manufacturer": evaluator_meta.get("manufacturer"),
-                    "model_id": evaluator_meta.get("model_id"),
-                    "scores": evaluation["scores"],
-                    "hard_gates": evaluation["hard_gates"],
-                    "semantic_duplicate": evaluation.get("semantic_duplicate", False),
-                },
-            },
         })
     return {
         "evaluations": {item["candidate_id"]: item for item in combined},
-        "candidate_evaluator_assignments": {
-            "candidate_evaluator": {
-                "manufacturer": evaluator_meta.get("manufacturer"),
-                "model_id": evaluator_meta.get("model_id"),
-            },
-        },
     }
 
 def run_pipeline() -> dict[str, Any]:
@@ -1825,10 +1802,7 @@ def run_pipeline() -> dict[str, Any]:
         "candidates": [],
         "final_selection": {"direct": None, "curiosity": None},
         "final_candidates": [],
-        "candidate_evaluator_assignments": {},
         "human_review_queue": [],
-        "generation_failed": [],
-        "model_call_history": history,
         "approval": {
             "status": "pending",
             "approval_method": None,
@@ -1839,11 +1813,6 @@ def run_pipeline() -> dict[str, Any]:
             "selected_title_type": None,
             "pending_gates": [],
         },
-        "instructions": (
-             "Review final_candidates (up to five) and human_review_queue. Select exactly one by candidate ID, "
-            "record pending_gates in the exact listed order and a reviewer_note. If Content Alignment is pending, include content, source, evidence, script, 대본, 내용, or 근거; if thumbnail_non_overlap is pending, include thumbnail or 썸네일. Set approval_method=manual. Step 03 requires approval.status=approved."
-        ),
-        "review_warnings": [],
     }
 
     source["titles"] = source.get("raw_titles", [])
@@ -1889,7 +1858,6 @@ def run_pipeline() -> dict[str, Any]:
                 key: value for key, value in source.items()
                 if key not in {"raw_titles", "titles", "trend_evidence"}
             }
-            data["model_call_history"] = history
             atomic_save_json(OUTPUT, data)
 
     checkpoint()
@@ -2117,7 +2085,6 @@ def run_pipeline() -> dict[str, Any]:
                 continue
             candidate_evaluator_result = _run_candidate_evaluator(edited, source, thumbnail_text, locked_title, content_context, history)
             evaluations = candidate_evaluator_result["evaluations"]
-            data["candidate_evaluator_assignments"] = candidate_evaluator_result.get("candidate_evaluator_assignments", {})
         except RoleExecutionError:
             raise
         except Exception as exc:
@@ -2208,11 +2175,11 @@ def run_pipeline() -> dict[str, Any]:
                     {row["candidate_id"] for row in revision_targets} - set(replacements)
                 )
                 if rejected_revision_ids:
-                    data["review_warnings"].append(
-                        "Title & Copy Refiner revision validation rejected candidate IDs "
+                    print(
+                        "[Step 02] Refiner revision rejected candidate IDs "
                         + ", ".join(rejected_revision_ids)
-                        + "; their last valid pre-revision titles were retained and re-evaluated "
-                        "in the complete candidate pool."
+                        + "; retained the last valid versions for evaluation.",
+                        flush=True,
                     )
 
                 # A rejected Title & Copy Refiner variant is not a reason to discard its previously
@@ -2230,7 +2197,6 @@ def run_pipeline() -> dict[str, Any]:
                     evaluator_rows, source, thumbnail_text, locked_title, content_context, history
                 )
                 revised_evaluations = revised_candidate_evaluator_result["evaluations"]
-                data["candidate_evaluator_assignments"] = revised_candidate_evaluator_result.get("candidate_evaluator_assignments", data.get("candidate_evaluator_assignments", {}))
 
                 # Stage every revised title and full-pool evaluation before mutating
                 # evaluated/data, so an exception cannot leave a partially applied revision.
@@ -2272,8 +2238,9 @@ def run_pipeline() -> dict[str, Any]:
             except RoleExecutionError:
                 raise
             except Exception as exc:
-                data["review_warnings"].append(
-                    f"Integrated Title & Copy Refiner revision failed and original candidate versions were retained: {type(exc).__name__}: {exc}"
+                print(
+                    f"[Step 02] Refiner revision failed; keeping original candidates: {type(exc).__name__}: {exc}",
+                    flush=True,
                 )
 
             # Revised candidates continue through the same per-type state machine.
@@ -2385,15 +2352,7 @@ def run_pipeline() -> dict[str, Any]:
                     ],
                 })
             else:
-                data["generation_failed"].append({
-                    "type": title_type,
-                    "best_candidate": {
-                        "candidate_id": best["candidate_id"],
-                        "title": best["title"],
-                        "thumbnail_text": best["thumbnail_text"],
-                        "score": best["evaluation"]["scores"]["total"],
-                    } if best else None,
-                })
+                print(f"[Step 02] No eligible candidate for {title_type} in this round.", flush=True)
 
     # Retain up to five highest-ranked candidates for explicit operator approval.
     final_pool = []
@@ -2478,16 +2437,15 @@ def run_pipeline() -> dict[str, Any]:
     data["final_candidates"] = final_candidates
 
     if not content_context.strip():
-        data["review_warnings"].append(
-            "Content Alignment cannot be fully verified: Step 01 input contains no script/content_context. "
-            "Candidate Evaluator marks this Hard Gate pending."
+        print(
+            "[Step 02] Content Alignment cannot be verified without script/content_context; the gate remains pending.",
+            flush=True,
         )
     data["status"] = (
         "awaiting_manual_review"
         if data["final_candidates"] or data["human_review_queue"] or any(data["final_selection"].values())
         else "generation_failed"
     )
-    data["model_call_history"] = history
     checkpoint()
     return data
 
