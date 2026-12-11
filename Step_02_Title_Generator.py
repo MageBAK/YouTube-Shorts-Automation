@@ -6,6 +6,7 @@ import atexit
 import json
 import os
 import re
+import statistics
 import subprocess
 import sys
 import threading
@@ -357,6 +358,7 @@ def _title_copy_generator_prompt(data, feedback="", locked="", archetypes=None, 
             "v": item.get("views"),
             "l": item.get("likes"),
             "lr": item.get("like_rate"),
+            "vph": item.get("views_per_hour"),
         }
         for item in data.get("trend_evidence", [])[:10]
         if isinstance(item, dict) and item.get("title")
@@ -391,14 +393,15 @@ def _title_copy_generator_prompt(data, feedback="", locked="", archetypes=None, 
     return f"""Step 02 shared generation context
 Category: {data.get('category_name', 'General')}
 Current year: {year}
-Step 1 evidence (top 10 sorted by views, then like rate; r=rank, t=title, c=clean context with uploader text and tags, v=views, l=likes, lr=like/view ratio): {evidence_text}
+Step 1 evidence (top 10 sorted by views/hour, then views and like rate; r=rank, t=title, c=clean context with uploader text and tags, v=views, l=likes, lr=like/view ratio, vph=views/hour): {evidence_text}
+Observed category-neutral title patterns: {json.dumps(data.get("hook_patterns", {}), ensure_ascii=False, separators=(",", ":"))}
 Category archetypes: {pattern_text}
 Shared rules:
 - Use natural US English. Never invent events, relationships, motives, dates, or people. Each context belongs only to its paired title; it combines cleaned uploader text and tags, which are unverified hints.
 - Keep titles clear, natural, and within visual width 48–58.
 - Thumbnail: 2–4 words preferred, 5 maximum; 12–22 characters preferred, 26 maximum; 1–2 lines, 14 characters maximum per line. It must read as a complete, natural English phrase, not a clipped fragment.
 - Make thumbnail copy complement the title; avoid repeating key wording or two consecutive content words.
-- Use archetypes as reusable structures, not factual claims. The evidence is sorted with views as the primary signal and like/view ratio as a secondary engagement signal. Use both only to weigh which title structures drew stronger response; they never establish video content. Tags are weak topic hints, not proof.
+- Use archetypes as reusable structures, not factual claims. Evidence is sorted by views per hour, with views and like/view ratio as secondary signals. Use the performance metrics and aggregate hook-pattern summary only to weigh which title structures drew stronger response; they never establish video content. Tags are weak topic hints, not proof.
 - No hashtags, numeric prefixes, unsupported claims, or excessive clickbait.
 - Forbidden terms: {forbidden_text}.
 {mix}
@@ -432,7 +435,7 @@ AI_SCORE_LIMITS = {
 
 def candidate_evaluator_prompt(
     rows, category_name, source_titles, locked_title="",
-    comparison_rows=None, source_evidence=None,
+    comparison_rows=None, source_evidence=None, pattern_summary=None,
 ):
     evidence_brief = [
         {
@@ -458,8 +461,9 @@ def candidate_evaluator_prompt(
     return f"""Role: Candidate Evaluator
 Evaluate every English title and thumbnail-text pair for category: {category_name}.
 Step 1 titles and paired contexts are source evidence. Context combines cleaned uploader text and tags; both are unverified metadata and must not be blended across videos.
-Available Step 1 evidence (top 10 sorted by views, then like rate; r=rank, t=title, c=context, v=views, l=likes, lr=like/view ratio): {json.dumps(evidence_brief, ensure_ascii=False, separators=(",", ":"))}
-Use paired Step 1 text and category context for content alignment. Views are the primary popularity signal and like/view ratio is a secondary engagement signal; use both to calibrate click_potential against observed title patterns, never as evidence of video content. This metadata does not verify the actual video.
+Available Step 1 evidence (top 10 sorted by views/hour, then views and like rate; r=rank, t=title, c=context, v=views, l=likes, lr=like/view ratio, vph=views/hour): {json.dumps(evidence_brief, ensure_ascii=False, separators=(",", ":"))}
+Observed category-neutral title patterns: {json.dumps(pattern_summary or {}, ensure_ascii=False, separators=(",", ":"))}
+Use paired Step 1 text and category context for content alignment. Views per hour are the primary ranking signal, with views and like/view ratio as secondary engagement signals; use them and aggregate title-pattern frequencies to calibrate click_potential, never as evidence of video content. This metadata does not verify the actual video.
 Each candidate includes its own thumbnail_text. Evaluate the pair together.
 Locked title to avoid: {locked_title or "None"}
 
@@ -1040,6 +1044,40 @@ def parse_json(raw: str) -> dict[str, Any]:
         raise ValueError("Model response must be a JSON object")
     return value
 
+def title_pattern_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Summarize broad, category-neutral title hooks and visual emphasis."""
+    total = len(rows)
+    definitions = {
+        "condition_situation": re.compile(r"^\s*(?:when\b|if\b|pov\b|imagine\b)", re.IGNORECASE),
+        "question_curiosity": re.compile(r"\?|^\s*(?:why\b|what\b|who\b|where\b|can\b|did\b|does\b)", re.IGNORECASE),
+        "how_to_information": re.compile(r"^\s*(?:how\s+to\b|tips?\b|\d+\s+(?:ways|things|steps|facts)\b|the\s+secret\b)", re.IGNORECASE),
+        "contrast_reversal": re.compile(r"\b(?:vs\.?|versus|before\s+(?:and|&)\s+after|expectation\s+vs\.?\s+reality|until)\b", re.IGNORECASE),
+    }
+    counts = {name: 0 for name in definitions}
+    counts["visual_emphasis"] = 0
+    for row in rows:
+        title = str(row.get("title", ""))
+        for name, pattern in definitions.items():
+            if pattern.search(title):
+                counts[name] += 1
+        has_caps = bool(re.search(r"\b[A-Z]{2,}\b", title))
+        has_symbol = any(
+            unicodedata.category(char) in {"So", "Sk"} and ord(char) > 0x2000
+            for char in title
+        )
+        if has_caps or has_symbol:
+            counts["visual_emphasis"] += 1
+    return {
+        "sample_count": total,
+        "counts": counts,
+        "percentages": {
+            name: round(count / total * 100, 1) if total else 0.0
+            for name, count in counts.items()
+        },
+        "note": "Patterns may overlap; descriptive corpus statistics, not a quality judgment.",
+    }
+
+
 def trend_data(source_payload: dict[str, Any]) -> dict[str, Any]:
     """Prepare Step 01 title/context and popularity fields as compact trend evidence."""
     outer = source_payload
@@ -1061,10 +1099,12 @@ def trend_data(source_payload: dict[str, Any]) -> dict[str, Any]:
     for row in raw_rows:
         if isinstance(row, list) and len(row) >= 2:
             title, context = row[0], row[1]
+            published_at = None
             views, likes = None, None
         elif isinstance(row, dict):
             title = row.get("title")
             context = row.get("context", row.get("description", ""))
+            published_at = row.get("published_at", row.get("publishedAt"))
             views = optional_count(row.get("views"))
             likes = optional_count(row.get("likes"))
         else:
@@ -1073,6 +1113,7 @@ def trend_data(source_payload: dict[str, Any]) -> dict[str, Any]:
             rows.append({
                 "title": _WHITESPACE_RE.sub(" ", title).strip(),
                 "context": _WHITESPACE_RE.sub(" ", str(context or "")).strip()[:640],
+                "published_at": published_at if isinstance(published_at, str) else None,
                 "views": views,
                 "likes": likes,
             })
@@ -1088,6 +1129,7 @@ def trend_data(source_payload: dict[str, Any]) -> dict[str, Any]:
                 "context": _WHITESPACE_RE.sub(
                     " ", str(contexts_in[index] if index < len(contexts_in) else "")
                 ).strip()[:640],
+                "published_at": None,
                 "views": None,
                 "likes": None,
             }
@@ -1096,16 +1138,57 @@ def trend_data(source_payload: dict[str, Any]) -> dict[str, Any]:
         ][:50]
 
     rows = rows[:50]
+    collected_at = parse_datetime(source_data.get("collected_at"))
     for row in rows:
+        published_at = parse_datetime(row.get("published_at"))
+        age_hours = (
+            max((collected_at - published_at).total_seconds() / 3600, 1 / 60)
+            if collected_at is not None and published_at is not None
+            else None
+        )
+        row["views_per_hour"] = (
+            row["views"] / age_hours
+            if row["views"] is not None and age_hours is not None
+            else None
+        )
         row["like_rate"] = (
             row["likes"] / row["views"]
             if row["views"] is not None and row["views"] > 0 and row["likes"] is not None
             else None
         )
 
-    if any(row["views"] is not None or row["likes"] is not None for row in rows):
-        # Views are the primary popularity signal. Like rate breaks view-count ties;
-        # missing counts remain last and low engagement alone never removes a source.
+    engagement_rates = [row["like_rate"] for row in rows if row["like_rate"] is not None]
+    median_like_rate = statistics.median(engagement_rates) if engagement_rates else None
+    low_engagement_cutoff = median_like_rate * 0.1 if median_like_rate else None
+    low_engagement_removed = []
+    if len(engagement_rates) >= 10 and low_engagement_cutoff is not None:
+        retained = []
+        for row in rows:
+            if row["like_rate"] is not None and row["like_rate"] < low_engagement_cutoff:
+                low_engagement_removed.append({
+                    "title": row["title"],
+                    "views": row["views"],
+                    "likes": row["likes"],
+                    "like_rate": row["like_rate"],
+                    "reason": "like_rate_below_10_percent_of_category_median",
+                })
+            else:
+                retained.append(row)
+        rows = retained
+
+    has_vph = any(row["views_per_hour"] is not None for row in rows)
+    if has_vph:
+        rows.sort(
+            key=lambda row: (
+                row["views_per_hour"] if row["views_per_hour"] is not None else -1,
+                row["views"] if row["views"] is not None else -1,
+                row["like_rate"] if row["like_rate"] is not None else -1,
+                row["likes"] if row["likes"] is not None else -1,
+            ),
+            reverse=True,
+        )
+        ranking_method = "views_per_hour_then_views_then_like_rate"
+    elif any(row["views"] is not None or row["likes"] is not None for row in rows):
         rows.sort(
             key=lambda row: (
                 row["views"] if row["views"] is not None else -1,
@@ -1114,6 +1197,21 @@ def trend_data(source_payload: dict[str, Any]) -> dict[str, Any]:
             ),
             reverse=True,
         )
+        ranking_method = "views_then_like_rate_fallback"
+    else:
+        ranking_method = "step01_order_fallback"
+
+    hook_patterns = title_pattern_summary(rows)
+    preprocessing = {
+        "input_count": len(raw_rows) if isinstance(raw_rows, list) else 0,
+        "valid_count": len(rows) + len(low_engagement_removed),
+        "low_engagement_removed_count": len(low_engagement_removed),
+        "low_engagement_cutoff": low_engagement_cutoff,
+        "category_median_like_rate": median_like_rate,
+        "low_engagement_removed": low_engagement_removed,
+        "ranking_method": ranking_method,
+        "top_10_count": min(10, len(rows)),
+    }
 
     titles = [{"title": row["title"]} for row in rows]
     evidence = []
@@ -1125,6 +1223,8 @@ def trend_data(source_payload: dict[str, Any]) -> dict[str, Any]:
             "views": row["views"],
             "likes": row["likes"],
             "like_rate": row["like_rate"],
+            "views_per_hour": row["views_per_hour"],
+            "published_at": row["published_at"],
         }
         evidence.append(item)
     return {
@@ -1136,6 +1236,8 @@ def trend_data(source_payload: dict[str, Any]) -> dict[str, Any]:
         "count_60h": len(rows),
         "titles": titles,
         "trend_evidence": evidence,
+        "hook_patterns": hook_patterns,
+        "preprocessing": preprocessing,
     }
 
 def parse_datetime(value: Any) -> datetime | None:
@@ -1682,6 +1784,7 @@ def _evaluate_candidate_evaluator_batch(
         locked_title,
         comparison_rows=comparison_rows,
         source_evidence=source.get("trend_evidence", []),
+        pattern_summary=source.get("hook_patterns", {}),
     )
     validator = lambda payload: validate_candidate_evaluator_output(
         payload, batch_rows, comparison_rows=comparison_rows,
