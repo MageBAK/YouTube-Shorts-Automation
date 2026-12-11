@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Step 02: Shorts title pipeline with separate dual-Judge reviews using one Gemma-4-E4B-it model."""
+"""Step 02: Shorts title pipeline using one Gemma-4-E4B-it model and one Judge evaluation."""
 from __future__ import annotations
 
 import json
@@ -314,7 +314,7 @@ def validate_ai_editor_output(payload,rows):
     return edits
 
 # --- Python and prompt validation helpers ---
-# AI Filter removed: semantic duplicate review is integrated into independent Judge A and Judge B calls.
+# AI Filter removed: semantic duplicate review is integrated into the single Judge call.
 
 # --- Inlined from AI_Gen_A.py ---
 def generator_a_prompt(data, feedback="", locked="", archetypes=None):
@@ -440,7 +440,7 @@ Semantic duplicate review (integrated into this single Judge call):
 - Preserve distinct Direct and Curiosity options when both styles have eligible candidates.
 - Never invent similarity scores or claim evidence that was not supplied.
 
-Do not select one overall winner and do not auto-approve. Python combines both independent Judge reviews and retains up to five eligible candidates for manual approval.
+Do not select one overall winner and do not auto-approve. Python retains up to five eligible candidates for manual approval.
 Calculate each candidate total exactly: raw_total = six AI dimension scores + supplied Python length_score; available_max = 100 minus points excluded for pending dimensions; normalized total = round(raw_total / available_max * 100).
 Every candidate in the current batch must receive exactly one evaluation. Do not output evaluations for comparison-list entries outside this batch.
 Source trend titles: {json.dumps(source_titles, ensure_ascii=False)}
@@ -1139,7 +1139,7 @@ def call_role(
     """Execute a logical Step 02 role with the single fixed Gemma-4-E4B-it model."""
     failures = []
     last_error = ""
-    max_json_retries = 3 if role in {"ai_judge", "ai_judge_b"} else 2
+    max_json_retries = 3 if role == "ai_judge" else 2
     for retry_index in range(max_json_retries):
         request_prompt = prompt() if callable(prompt) else prompt
         if retry_index > 0 and last_error:
@@ -1163,7 +1163,7 @@ def call_role(
             if call_history is not None:
                 call_history.append(failure)
             message = f"Gemma-4-E4B-it could not execute {role}: {failure['error']}"
-            if role in {"ai_judge", "ai_judge_b"}:
+            if role == "ai_judge":
                 raise JudgeExecutionError(message) from exc
             raise RoleExecutionError(message) from exc
 
@@ -1199,7 +1199,7 @@ def call_role(
     message = f"Gemma-4-E4B-it returned no valid structured response for {role}: " + " | ".join(
         item["error"] for item in failures
     )
-    if role in {"ai_judge", "ai_judge_b"}:
+    if role == "ai_judge":
         raise JudgeExecutionError(message)
     raise RoleExecutionError(message)
 
@@ -1823,8 +1823,7 @@ def run_pipeline() -> dict[str, Any]:
                 800,
                 history,
             )
-            # Mutate in place so any active Generator A prompt reference sees
-            # the refreshed archetypes before generation resumes.
+            # Store the refreshed archetypes before the sequential Generator calls begin.
             source["archetypes"][:] = refreshed
 
         rerun_category_synthesizer()
@@ -1883,8 +1882,8 @@ def run_pipeline() -> dict[str, Any]:
                         "role": role,
                         "error": f"{type(error).__name__}: {str(error)[:500]}",
                     })
-            # Reserve four deterministic order slots for each generator, even
-            # when one role fails, so the next attempt cannot reuse an index.
+            # Reserve six deterministic order slots per generator (12 total),
+            # even when one role fails, so the next attempt cannot reuse an index.
             next_order += 12
         else:
             role = generator_roles[0]
@@ -2467,7 +2466,10 @@ def run_pipeline() -> dict[str, Any]:
 
 def output_path_label() -> str:
     if isinstance(OUTPUT, Path):
-        return OUTPUT.relative_to(ROOT).as_posix()
+        try:
+            return OUTPUT.relative_to(ROOT).as_posix()
+        except ValueError:
+            return str(OUTPUT)
     return f"{Path(__file__).stem}.json"
 
 
