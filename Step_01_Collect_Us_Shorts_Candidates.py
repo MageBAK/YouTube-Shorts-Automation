@@ -120,7 +120,7 @@ def load_category_data(path: Path) -> list[dict[str, Any]]:
     if isinstance(payload, dict):
         date_keys = sorted(
             key for key, value in payload.items()
-            if re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", str(key)) and isinstance(value, list)
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(key)) and isinstance(value, list)
         )
         if date_keys:
             names = {
