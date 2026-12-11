@@ -170,6 +170,26 @@ def load_category_data(path: Path) -> list[dict[str, Any]]:
         item.setdefault("rank", index)
     return categories
 
+
+def video_category_id_exists(path: Path, video_category_id: str | int) -> bool:
+    """Return True if the requested videoCategoryId already appears in Step 01 JSON."""
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    target = str(video_category_id)
+
+    def contains(value: Any) -> bool:
+        if isinstance(value, list):
+            return any(contains(item) for item in value)
+        if isinstance(value, dict):
+            for key, item in value.items():
+                if key in {"id", "category_id", "videoCategoryId"} and str(item) == target:
+                    return True
+                if contains(item):
+                    return True
+            return False
+        return isinstance(value, (int, str)) and str(value) == target
+
+    return contains(payload)
+
 # ============================================================
 # ③ 다음 수집 카테고리 선택
 #    - 직전 성공 실행 이후 내림차순 rank 순서로 다음 카테고리 선택
@@ -469,14 +489,20 @@ def main() -> None:
     else:
         selected = select_next_category(categories, categories_file)
 
+    videoCategoryId = str(selected["id"])
+    source_data_path = ROOT_DIR / STEP01_OUTPUT_NAME
+    if video_category_id_exists(source_data_path, videoCategoryId):
+        print(f"DATA_EXISTS: videoCategoryId={videoCategoryId}; stopping without API lookup.")
+        return
+
     print(
         f"NEXT_CATEGORY: category={selected['name']} "
-        f"id={selected['id']} rank={selected['rank']}"
+        f"videoCategoryId={videoCategoryId} rank={selected['rank']}"
     )
 
     # Fetch first: failed API calls must not leave an empty run directory behind.
     videos, search_stats = fetch_recent_shorts(
-        selected["id"],
+        videoCategoryId,
         region_code=args.region_code,
         max_results=args.max_results,
         minimum_results=minimum_results,
