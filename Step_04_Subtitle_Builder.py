@@ -424,7 +424,7 @@ def write_json(path: Path, payload: Any) -> None:
             temp_path = Path(handle.name)
             if isinstance(payload, list) and all(isinstance(row, list) for row in payload):
                 lines = [
-                    "  " + json.dumps(row, ensure_ascii=False, separators=(",", ": "))
+                    "  " + json.dumps(row, ensure_ascii=False, separators=(", ", ": "))
                     for row in payload
                 ]
                 handle.write("[\n" + ",\n".join(lines) + "\n]\n")
