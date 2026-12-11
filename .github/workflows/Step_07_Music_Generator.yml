@@ -1,0 +1,115 @@
+name: Step 07 | Music Generator
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: step-07-music-generator-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  music-generator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: \${{ github.ref_name }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install audio and image inspection tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+          python -m pip install --quiet --disable-pip-version-check Pillow
+
+      - name: Validate approved Steps 03–06 inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          required = [
+              "Step_03_Script_Generation.json",
+              "Step_04_Subtitle_Builder.json",
+              "Step_05_Voiceover_Generator.mp3",
+              "Step_05_Expression_Plan.json",
+              "Step_06_Background_Images.json",
+              "Step_07_Music_Generator.json",
+          ]
+          missing = [name for name in required if not Path(name).is_file()]
+          if missing:
+              raise SystemExit("Missing required inputs: " + ", ".join(missing))
+          script = json.loads(Path(required[0]).read_text(encoding="utf-8"))
+          plan = json.loads(Path(required[3]).read_text(encoding="utf-8"))
+          images = json.loads(Path(required[4]).read_text(encoding="utf-8"))
+          if not isinstance(script, list) or len(script) < 7:
+              raise SystemExit("Step 03 must contain hook, five or more scenes, and ending.")
+          if plan.get("schema_version") != 1 or not plan.get("scenes"):
+              raise SystemExit("Step 05 Gemma expression plan is invalid.")
+          if images.get("status") not in {"PASS", "BEST_EFFORT"}:
+              raise SystemExit("Step 06 image generation has not completed.")
+          if not Path(required[2]).is_file() or Path(required[2]).stat().st_size < 1024:
+              raise SystemExit("Step 05 voiceover is missing or incomplete.")
+          print("Step 07 inputs are present.")
+          PY
+
+      - name: Compile and generate scene-aware music
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m py_compile Step_07_Music_Generator.py
+          python Step_07_Music_Generator.py
+
+      - name: Validate generated music and manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, wave
+          from pathlib import Path
+
+          audio = Path("Step_07_Music_Generator.wav")
+          manifest = json.loads(Path("Step_07_Music_Generator.json").read_text(encoding="utf-8"))
+          if not audio.is_file() or audio.stat().st_size < 1024:
+              raise SystemExit("Generated music WAV is missing or incomplete.")
+          with wave.open(str(audio), "rb") as handle:
+              if handle.getnchannels() != 1 or handle.getsampwidth() != 2 or handle.getframerate() != 22050:
+                  raise SystemExit("Generated music WAV format is invalid.")
+              duration = handle.getnframes() / handle.getframerate()
+          if manifest.get("status") != "awaiting_manual_review":
+              raise SystemExit("Music manifest has an unexpected status.")
+          if abs(duration - manifest["music"]["duration_seconds"]) > 0.02:
+              raise SystemExit("Music duration does not match the manifest.")
+          if not manifest["music"].get("scene_arrangement"):
+              raise SystemExit("Scene-specific arrangement is missing.")
+          print(f"Music output valid: {duration:.2f}s, {len(manifest['music']['scene_arrangement'])} scenes.")
+          PY
+
+      - name: Save Step 07 music outputs
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- Step_07_Music_Generator.wav Step_07_Music_Generator.json
+          if git diff --cached --quiet; then
+            echo "No new Step 07 output was produced."
+            exit 1
+          fi
+          git commit --quiet -m "Save Step 07 music generator outputs"
+          git pull --quiet --rebase origin "$GITHUB_REF_NAME"
+          git push --quiet origin "HEAD:$GITHUB_REF_NAME"
