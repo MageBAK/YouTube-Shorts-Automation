@@ -1,3 +1,19 @@
 {
-  "2026-12-02": [{"name":"Entertainment","id":"24"},{"name":"Music","id":"10"},{"name":"People & Blogs","id":"22"},{"name":"Gaming","id":"20"},{"name":"Comedy","id":"23"},{"name":"Education","id":"27"},{"name":"Howto & Style","id":"26"},{"name":"Sports","id":"17"},{"name":"News & Politics","id":"25"},{"name":"Film & Animation","id":"1"},{"name":"Science & Technology","id":"28"},{"name":"Travel & Events","id":"19"},{"name":"Pets & Animals","id":"15"},{"name":"Autos & Vehicles","id":"2"},{"name":"Nonprofits & Activism","id":"29"}]
+  "2026-12-02": [
+    24,
+    10,
+    22,
+    20,
+    23,
+    27,
+    26,
+    17,
+    25,
+    1,
+    28,
+    19,
+    15,
+    2,
+    29
+  ]
 }
