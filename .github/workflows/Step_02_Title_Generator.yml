@@ -98,7 +98,7 @@ jobs:
         shell: bash
         run: |
           echo "STEP02_MODEL_PATH=${RUNNER_TEMP}/step02-model/google_gemma-4-E4B-it-Q4_K_M.gguf" >> "$GITHUB_ENV"
-          echo "STEP02_CONTEXT_SIZE=3072" >> "$GITHUB_ENV"
+          echo "STEP02_CONTEXT_SIZE=6144" >> "$GITHUB_ENV"
           echo "STEP02_THREADS=$(nproc)" >> "$GITHUB_ENV"
           echo "STEP02_SERVER_START_TIMEOUT=600" >> "$GITHUB_ENV"
           echo "STEP02_INFERENCE_TIMEOUT=1800" >> "$GITHUB_ENV"
@@ -133,6 +133,10 @@ jobs:
           PY
           echo "STEP02_INPUT_PATH=$GITHUB_WORKSPACE/$INPUT_PATH" >> "$GITHUB_ENV"
           echo "STEP02_OUTPUT_PATH=$GITHUB_WORKSPACE/Step_02_Title_Generator.json" >> "$GITHUB_ENV"
+
+      - name: Remove Stale Step 02 Output
+        shell: bash
+        run: rm -f Step_02_Title_Generator.json
 
       - name: Execute Five-Role Title Pipeline
         id: run_step02
