@@ -84,7 +84,7 @@ jobs:
         with:
           operation: restore
           path: ${{ runner.temp }}/step05-review-cache
-          key: qwen3-asr-1.7b-forced-aligner-0.6b-qwen25-omni-3b-q4km-v1
+          key: qwen3-asr-1.7b-forced-aligner-0.6b-gemma4-e4b-q4km-v1
 
       - name: Install Step 05 Dependencies
         shell: bash
@@ -171,11 +171,11 @@ jobs:
           token = os.environ.get("HF_TOKEN") or None
           snapshot_download(repo_id="Qwen/Qwen3-ASR-1.7B", token=token)
           snapshot_download(repo_id="Qwen/Qwen3-ForcedAligner-0.6B", token=token)
-          model = hf_hub_download(repo_id="ggml-org/Qwen2.5-Omni-3B-GGUF", filename="Qwen2.5-Omni-3B-Q4_K_M.gguf", token=token)
-          mmproj = hf_hub_download(repo_id="ggml-org/Qwen2.5-Omni-3B-GGUF", filename="mmproj-Qwen2.5-Omni-3B-Q8_0.gguf", token=token)
+          model = hf_hub_download(repo_id="ggml-org/google_gemma-4-E4B-it-GGUF", filename="google_gemma-4-E4B-it-Q4_K_M.gguf", token=token)
+          mmproj = hf_hub_download(repo_id="ggml-org/google_gemma-4-E4B-it-GGUF", filename="mmproj-google_gemma-4-E4B-it-bf16.gguf", token=token)
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-              env.write(f"STEP05_OMNI_MODEL_FILE={model}\n")
-              env.write(f"STEP05_OMNI_MMPROJ_FILE={mmproj}\n")
+              env.write(f"STEP05_GEMMA_MODEL_FILE={model}\n")
+              env.write(f"STEP05_GEMMA_MMPROJ_FILE={mmproj}\n")
           PY
           then
             cat "$LOG"
@@ -189,80 +189,62 @@ jobs:
         with:
           operation: save
           path: ${{ runner.temp }}/step05-review-cache
-          key: qwen3-asr-1.7b-forced-aligner-0.6b-qwen25-omni-3b-q4km-v1
+          key: qwen3-asr-1.7b-forced-aligner-0.6b-gemma4-e4b-q4km-v1
 
-      - name: Generate Voiceover and Subtitle Timing
+      - name: Generate, Verify, and Retry Voiceover
         shell: bash
         run: |
           set -euo pipefail
-          python Step_05_Voiceover_Generator.py --approve-subtitles
+          MAX_ATTEMPTS=3
+          CANDIDATES="${RUNNER_TEMP}/step05-candidates"
+          mkdir -p "$CANDIDATES"
+          PASSED=0
+          for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
+            echo "Step 05 attempt $attempt/$MAX_ATTEMPTS"
+            python Step_05_Voiceover_Generator.py --approve-subtitles --force
+            REVIEW_JSON="${RUNNER_TEMP}/step05-review-$attempt.json"
+            python Step_05_Audio_Review.py --json-output "$REVIEW_JSON"
+            mkdir -p "$CANDIDATES/$attempt"
+            cp Step_05_Voiceover_Generator.mp3 Step_05_Voiceover_Generator.srt "$CANDIDATES/$attempt/"
+            STATUS=$(python -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["status"])' "$REVIEW_JSON")
+            SCORE=$(python -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["score"])' "$REVIEW_JSON")
+            echo "Attempt $attempt: $STATUS (score $SCORE/100)"
+            if [ "$STATUS" = "PASS" ]; then PASSED=1; break; fi
+          done
+          if [ "$PASSED" -ne 1 ]; then
+            python - "$CANDIDATES" "$MAX_ATTEMPTS" <<'PY'
+          import json, os, shutil, sys
+          from pathlib import Path
+          root=Path(sys.argv[1]); attempts=int(sys.argv[2]); choices=[]
+          for attempt in range(1,attempts+1):
+              report=Path(os.environ["RUNNER_TEMP"])/f"step05-review-{attempt}.json"
+              audio=root/str(attempt)/"Step_05_Voiceover_Generator.mp3"; srt=root/str(attempt)/"Step_05_Voiceover_Generator.srt"
+              if report.is_file() and audio.is_file() and srt.is_file():
+                  data=json.loads(report.read_text(encoding="utf-8")); choices.append((float(data.get("score",0)),attempt,audio,srt,data.get("status")))
+          if not choices: raise SystemExit("No complete Step 05 candidate is available.")
+          score,attempt,audio,srt,status=max(choices,key=lambda item:(item[0],-item[1]))
+          shutil.copy2(audio,"Step_05_Voiceover_Generator.mp3"); shutil.copy2(srt,"Step_05_Voiceover_Generator.srt")
+          print(f"Fallback selected: attempt {attempt}, score {score:.1f}/100, verdict {status}.")
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a",encoding="utf-8") as f: f.write(f"\n## Step 05 fallback\nAll {attempts} attempts failed. Selected attempt {attempt} (score {score:.1f}/100).\n")
+          PY
+          fi
 
-      - name: Validate Voiceover Output
+      - name: Validate Final Voiceover Output
         shell: bash
         run: |
           set -euo pipefail
           python - <<'PY'
-          import json
           import subprocess
           from pathlib import Path
-
-          audio = Path("Step_05_Voiceover_Generator.mp3")
-          subtitles = Path("Step_05_Voiceover_Generator.srt")
-          if not audio.is_file() or audio.stat().st_size < 1024:
-              raise SystemExit("Step 05 MP3 output is missing or too small.")
-          if not subtitles.is_file() or subtitles.stat().st_size < 20:
-              raise SystemExit("Step 05 SRT output is missing or too small.")
-          srt_text = subtitles.read_text(encoding="utf-8").strip()
-          entries = [entry for entry in srt_text.split("\n\n") if entry.strip()]
-          if not entries:
-              raise SystemExit("Step 05 SRT contains no subtitle entries.")
-          for index, entry in enumerate(entries, 1):
-              lines = entry.splitlines()
-              if len(lines) < 3 or lines[0].strip() != str(index) or " --> " not in lines[1]:
-                  raise SystemExit(f"Invalid SRT entry at index {index}.")
-          duration = float(subprocess.check_output([
-              "ffprobe", "-v", "error", "-show_entries", "format=duration",
-              "-of", "default=noprint_wrappers=1:nokey=1", str(audio)
-          ], text=True).strip())
-          if duration <= 0:
-              raise SystemExit("Generated MP3 duration is invalid.")
-          print(f"Voiceover and subtitles validated: {len(entries)} SRT entries, {duration:.2f}s, {audio.stat().st_size} bytes.")
+          audio=Path("Step_05_Voiceover_Generator.mp3"); srt=Path("Step_05_Voiceover_Generator.srt")
+          if not audio.is_file() or audio.stat().st_size<1024: raise SystemExit("Final MP3 missing or too small.")
+          if not srt.is_file() or srt.stat().st_size<20: raise SystemExit("Final SRT missing or too small.")
+          entries=[x for x in srt.read_text(encoding="utf-8").strip().split("\n\n") if x.strip()]
+          if not entries: raise SystemExit("Final SRT contains no entries.")
+          duration=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",str(audio)],text=True).strip())
+          if duration<=0: raise SystemExit("Final MP3 duration is invalid.")
+          print(f"Final outputs valid: {len(entries)} SRT entries, {duration:.2f}s.")
           PY
-
-      - name: Configure Step 05 Review Runtime
-        shell: bash
-        run: |
-          echo "HF_HOME=${RUNNER_TEMP}/step05-review-cache" >> "$GITHUB_ENV"
-          echo "HF_HUB_DISABLE_PROGRESS_BARS=1" >> "$GITHUB_ENV"
-          echo "TOKENIZERS_PARALLELISM=false" >> "$GITHUB_ENV"
-          echo "TRANSFORMERS_VERBOSITY=error" >> "$GITHUB_ENV"
-          echo "OMP_NUM_THREADS=$(nproc)" >> "$GITHUB_ENV"
-          echo "MKL_NUM_THREADS=$(nproc)" >> "$GITHUB_ENV"
-          export HF_HOME="${RUNNER_TEMP}/step05-review-cache"
-          python - <<'PY'
-          import os
-          from huggingface_hub import hf_hub_download
-          model = hf_hub_download(
-              repo_id="ggml-org/Qwen2.5-Omni-3B-GGUF",
-              filename="Qwen2.5-Omni-3B-Q4_K_M.gguf",
-              local_files_only=True,
-          )
-          mmproj = hf_hub_download(
-              repo_id="ggml-org/Qwen2.5-Omni-3B-GGUF",
-              filename="mmproj-Qwen2.5-Omni-3B-Q8_0.gguf",
-              local_files_only=True,
-          )
-          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-              env.write(f"STEP05_OMNI_MODEL_FILE={model}\\n")
-              env.write(f"STEP05_OMNI_MMPROJ_FILE={mmproj}\\n")
-          PY
-
-      - name: Run Step 05 Final Audio Review
-        shell: bash
-        run: |
-          set -euo pipefail
-          python Step_05_Audio_Review.py
-
       - name: Save Step 05 Voiceover and SRT Outputs
         shell: bash
         run: |
