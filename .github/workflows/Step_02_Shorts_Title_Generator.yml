@@ -101,9 +101,9 @@ jobs:
       - name: Configure Step 01 input
         shell: bash
         run: |
-          INPUT_PATH="Step_01_Collect_Us_Shorts_Candidates.json"
+          INPUT_PATH="Step_99_Upload_Completed.json"
           if [ ! -f "$INPUT_PATH" ]; then
-            echo "::error::Required Step 01 input not found: $INPUT_PATH"
+            echo "::error::Required Step 99 candidate data not found: $INPUT_PATH"
             exit 1
           fi
           echo "STEP02_INPUT_PATH=$GITHUB_WORKSPACE/$INPUT_PATH" >> "$GITHUB_ENV"
