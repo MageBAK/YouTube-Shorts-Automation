@@ -97,8 +97,23 @@ def atomic_write_json(path: Path, payload: Any) -> None:
     temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
         with temporary.open("w", encoding="utf-8") as stream:
-            json.dump(payload, stream, ensure_ascii=False, indent=2)
-            stream.write("\n")
+            text = json.dumps(payload, ensure_ascii=False, indent=2)
+            videos = payload.get("data", {}).get("videos") if isinstance(payload, dict) and isinstance(payload.get("data"), dict) else None
+            if isinstance(videos, list):
+                lines = text.splitlines()
+                start = next((i for i, line in enumerate(lines) if line.strip() == '"videos": ['), None)
+                if start is not None:
+                    indent = lines[start][:len(lines[start]) - len(lines[start].lstrip())]
+                    end = next((i for i in range(start + 1, len(lines)) if lines[i] == indent + "]"), None)
+                    if end is not None:
+                        compact_rows = [
+                            indent + "  " + json.dumps(row, ensure_ascii=False, separators=(",", ":"))
+                            + ("," if index < len(videos) - 1 else "")
+                            for index, row in enumerate(videos)
+                        ]
+                        lines = lines[:start + 1] + compact_rows + lines[end:]
+                        text = "\n".join(lines)
+            stream.write(text + "\n")
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
