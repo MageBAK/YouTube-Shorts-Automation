@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -103,11 +104,22 @@ def load_story_context(blocks: list[dict[str, Any]]) -> dict[str, Any]:
     if missing:
         raise ValueError("Step 04 contains scene IDs not found in Step 03: " + ", ".join(missing))
 
+    story_order = [script_data[0].strip(), *scene_narrations, script_data[-1].strip()]
+    stop_words = {"about", "after", "again", "also", "from", "into", "just", "that", "their", "there", "these", "they", "this", "those", "with", "your"}
+    title_tokens = {word for word in re.findall(r"[a-z]{4,}", f"{title} {thumbnail_text}".lower()) if word not in stop_words}
+    script_tokens = {word for word in re.findall(r"[a-z]{4,}", " ".join(story_order).lower()) if word not in stop_words}
+    title_context_relevant = bool(title_tokens & script_tokens)
+    context_warning = "" if title_context_relevant else (
+        "Step 02 title/thumbnail has no meaningful word overlap with the Step 03 narration; "
+        "title metadata was excluded from expression instructions. Step 03 narration is authoritative."
+    )
     return {
         "title": title,
         "thumbnail_text": thumbnail_text,
         "segments": segments,
-        "story_order": [script_data[0].strip(), *scene_narrations, script_data[-1].strip()],
+        "story_order": story_order,
+        "title_context_relevant": title_context_relevant,
+        "context_warning": context_warning,
     }
 
 
@@ -151,7 +163,9 @@ def build_expression_instruction(
     instruction = (
         "Narrate in English for a US YouTube Shorts audience. Keep the same speaker identity and "
         "consistent vocal character throughout the video. "
-        f"Video title: {context['title']}. Thumbnail angle: {context['thumbnail_text']}. "
+        (f"Video title: {context['title']}. Thumbnail angle: {context['thumbnail_text']}. "
+         if context["title_context_relevant"] else
+         "Ignore Step 02 title/thumbnail metadata because it does not match the actual narration. ") +
         f"Current story moment: {scene_narration}. "
         f"Previous context: {previous_context}. Next context: {next_context}. "
         f"Acting direction: {direction} "
@@ -332,6 +346,8 @@ def preview_expressions(
     print(json.dumps({
         "title": context["title"],
         "thumbnail_text": context["thumbnail_text"],
+        "title_context_used_for_expression": context["title_context_relevant"],
+        "context_warning": context["context_warning"],
         "scene_expressions": used,
     }, ensure_ascii=False, indent=2))
 
@@ -432,6 +448,8 @@ async def generate(
             "subtitle_file": subtitle_path.name,
             "title": context["title"],
             "thumbnail_text": context["thumbnail_text"],
+            "title_context_used_for_expression": context["title_context_relevant"],
+            "context_warning": context["context_warning"],
         },
         "total_duration_seconds": round(total_duration, 3),
         "block_timeline": timeline,
