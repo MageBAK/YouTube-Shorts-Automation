@@ -62,16 +62,8 @@ jobs:
           chmod +x "$SERVER"
           echo "LLAMA_SERVER_PATH=$SERVER" >> "$GITHUB_ENV"
 
-      - name: Cache Gemma Script Generation Model
-        id: model-cache
-        uses: actions/cache@v6
-        with:
-          path: ${{ runner.temp }}/step02-model/google_gemma-4-E4B-it-Q4_K_M.gguf
-          key: gemma-4-e4b-it-q4km-bartowski-v1
-
-      - name: Download Gemma Script Generation Model
+      - name: Download Gemma Script Generation Model Quietly
         id: download-model
-        if: steps.model-cache.outputs.cache-hit != 'true'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_HUB_DISABLE_PROGRESS_BARS: "1"
@@ -81,7 +73,8 @@ jobs:
           set -euo pipefail
           mkdir -p "${RUNNER_TEMP}/step02-model"
           python -m pip install --quiet --disable-pip-version-check "huggingface_hub[hf_xet]"
-          python - <<'PY'
+          DOWNLOAD_LOG="${RUNNER_TEMP}/step03-model-download.log"
+          if ! python - <<'PY' >"$DOWNLOAD_LOG" 2>&1
           import os
           from huggingface_hub import hf_hub_download
           path = hf_hub_download(
@@ -91,6 +84,11 @@ jobs:
           )
           print(f"Downloaded Gemma model to {path}")
           PY
+          then
+            cat "$DOWNLOAD_LOG"
+            exit 1
+          fi
+          rm -f "$DOWNLOAD_LOG"
 
       - name: Configure Gemma Runtime Resources
         shell: bash
