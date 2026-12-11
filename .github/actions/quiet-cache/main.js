@@ -96,10 +96,10 @@ async function run() {
     try {
       const restoredKey = await cache.restoreCache([cachePath], key);
       setOutput("cache-hit", restoredKey === key ? "true" : "false");
-      core.info(restoredKey === key ? "Gemma model cache restored." : "Gemma model cache miss.");
+      core.info(restoredKey === key ? "Cache restored." : "Cache miss.");
     } catch (error) {
       setOutput("cache-hit", "false");
-      core.warning("Gemma model cache restore failed; downloading the model instead: " + String(error).slice(0, 800));
+      core.warning("Cache restore failed; continuing without the cache: " + String(error).slice(0, 800));
     }
     return;
   }
@@ -107,9 +107,9 @@ async function run() {
   if (operation === "save") {
     try {
       await cache.saveCache([cachePath], key);
-      core.info("Gemma model cache saved.");
+      core.info("Cache saved.");
     } catch (error) {
-      core.warning("Gemma model cache save failed; this run can continue: " + String(error).slice(0, 800));
+      core.warning("Cache save failed; this run can continue: " + String(error).slice(0, 800));
     }
     return;
   }
