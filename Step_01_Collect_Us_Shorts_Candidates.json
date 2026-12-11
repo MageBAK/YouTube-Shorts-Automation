@@ -105,5 +105,10 @@
     "last_successful_at": null,
     "next_category_id": "2",
     "next_category_name": "Autos & Vehicles"
+  },
+  "step01_settings": {
+    "region_code": "US",
+    "max_results": 50,
+    "minimum_valid_results_before_expansion": 5
   }
 }
