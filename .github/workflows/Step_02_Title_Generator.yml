@@ -1,4 +1,4 @@
-name: Step 02 | Title & Thumbnail Pipeline
+name: Step 02 Title Generator
 
 on:
   workflow_dispatch:
@@ -131,7 +131,6 @@ jobs:
       - name: Execute Five-Role Title Pipeline
         id: run_step02
         continue-on-error: true
-        env:
         run: python Step_02_Title_Generator.py
 
       - name: Report Pipeline Failure Details
