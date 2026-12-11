@@ -1,0 +1,37 @@
+{
+  "title": "Millionaire Living in Poverty",
+  "language": "en",
+  "target_duration_seconds": 45,
+  "hook": "Imagine this: boundless wealth existing within the tight confines of crushing poverty.",
+  "ending": "Where does true richness truly reside?",
+  "scenes": [
+    {
+      "scene_id": "scene_01",
+      "narration": "He navigates the crowded alleys, a figure of stark, undeniable contrast."
+    },
+    {
+      "scene_id": "scene_02",
+      "narration": "Yet, beneath this facade, rumors speak of an immense, untouchable fortune."
+    },
+    {
+      "scene_id": "scene_03",
+      "narration": "His daily existence is defined by the harsh grit and relentless struggle of the slum."
+    },
+    {
+      "scene_id": "scene_04",
+      "narration": "This impossible duality fuels a silent, consuming internal battle within him."
+    },
+    {
+      "scene_id": "scene_05",
+      "narration": "He pauses, gazing out over the chaos, confronting the vast chasm between his two realities."
+    },
+    {
+      "scene_id": "scene_06",
+      "narration": "The glittering promise of wealth clashes violently with the tangible weight of his impoverished surroundings."
+    },
+    {
+      "scene_id": "scene_07",
+      "narration": "Millionaire Living in Poverty. A stark look at Wealth in Slum."
+    }
+  ]
+}
