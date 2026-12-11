@@ -92,6 +92,12 @@ jobs:
           set -euo pipefail
           python -m pip install --quiet --disable-pip-version-check -e ".[step05]"
 
+      - name: Compile Step 05 Python Sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m py_compile Step_05_Voiceover_Generator.py Step_05_Audio_Review.py
+
       - name: Download Qwen3-TTS Model Quietly
         if: steps.model-cache.outputs.cache-hit != 'true'
         env:
