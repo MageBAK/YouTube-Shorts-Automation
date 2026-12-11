@@ -1,0 +1,52 @@
+name: Step 01 Collect Candidates
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: step-01-collect-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  collect-shorts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install YouTube API client
+        run: python -m pip install --quiet --disable-pip-version-check google-api-python-client
+
+      - name: Collect recent US Shorts candidates
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          PYTHONUNBUFFERED: "1"
+        run: python Step_01_Collect_Candidates.py
+
+      - name: Commit Step 01 query result
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUTPUT_PATH="Step_01_Collect_Candidates.json"
+          if [ -z "$(git status --porcelain -- "$OUTPUT_PATH")" ]; then
+            echo "No new collection data was written."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$OUTPUT_PATH"
+          git commit --quiet -m "Save Step 01 query result"
+          git pull --quiet --rebase origin "$GITHUB_REF_NAME"
+          git push --quiet origin "HEAD:$GITHUB_REF_NAME"
