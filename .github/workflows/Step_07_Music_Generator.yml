@@ -7,7 +7,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: step-07-music-generator-\${{ github.ref }}
+  group: step-07-music-generator-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -18,7 +18,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: \${{ github.ref_name }}
+          ref: ${{ github.ref_name }}
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -47,7 +47,7 @@ jobs:
               "Step_05_Voiceover_Generator.mp3",
               "Step_05_Expression_Plan.json",
               "Step_06_Background_Images.json",
-              "Step_07_Music_Generator.json",
+              "Step_07_Music_Generator_Config.json",
           ]
           missing = [name for name in required if not Path(name).is_file()]
           if missing:
