@@ -88,14 +88,14 @@ def runtime(torch):
     return "cpu",torch.float32
 
 def gemma_phase(work):
-    """Listen to the generated MP3 with Qwen2.5-Gemma through llama.cpp GGUF."""
+    """Listen to the generated MP3 with Gemma 4 E4B-it through llama.cpp GGUF."""
     binary = shutil.which("llama-mtmd-cli")
     model_path = os.environ.get("STEP05_GEMMA_MODEL_FILE", "").strip()
     mmproj_path = os.environ.get("STEP05_GEMMA_MMPROJ_FILE", "").strip()
     if not binary or not model_path or not Path(model_path).is_file():
-        raise RuntimeError("llama-mtmd-cli or Qwen2.5-Gemma GGUF model is missing.")
+        raise RuntimeError("llama-mtmd-cli or Gemma 4 E4B-it GGUF model is missing.")
     if not mmproj_path or not Path(mmproj_path).is_file():
-        raise RuntimeError("Qwen2.5-Gemma multimodal projector is missing.")
+        raise RuntimeError("Gemma 4 E4B-it multimodal projector is missing.")
     script, step04, _ = inputs()
     prompt = (
         "Listen to the attached voiceover audio. Evaluate intelligibility, pronunciation, "
@@ -125,7 +125,7 @@ def gemma_phase(work):
             parsed = candidate
             break
     if parsed is None:
-        raise RuntimeError("Qwen2.5-Gemma did not return valid review JSON. " + output[-2500:] + (result.stderr or "")[-1000:])
+        raise RuntimeError("Gemma 4 E4B-it did not return valid review JSON. " + output[-2500:] + (result.stderr or "")[-1000:])
     score = float(parsed.get("overall_score", 0))
     review_cfg = load(CFG)
     min_score = float(review_cfg.get("gemma_min_score", 3.5))
@@ -133,11 +133,11 @@ def gemma_phase(work):
     if not 1 <= fail_score < min_score <= 5:
         raise RuntimeError("Gemma score thresholds in Step_05_Audio_Review.json are invalid.")
     if not 1 <= score <= 5:
-        raise RuntimeError("Qwen2.5-Gemma overall_score must be between 1 and 5.")
+        raise RuntimeError("Gemma 4 E4B-it overall_score must be between 1 and 5.")
     for key in ("intelligibility", "pronunciation", "naturalness", "pacing", "emotional_fit", "cutoff_and_artifacts"):
         value = float(parsed.get(key, 0))
         if not 1 <= value <= 5:
-            raise RuntimeError(f"Qwen2.5-Gemma {key} score must be between 1 and 5.")
+            raise RuntimeError(f"Gemma 4 E4B-it {key} score must be between 1 and 5.")
         parsed[key] = round(value, 2)
     parsed["overall_score"] = round(score, 2)
     parsed["critical_issues"] = [str(x).strip() for x in parsed.get("critical_issues", []) if str(x).strip()]
@@ -202,8 +202,8 @@ def report(cfg,work):
     gemma=load(work/"gemma.json"); asr=load(work/"asr.json"); alignment=load(work/"alignment.json")
     sw,tw,aw,cw=words(script),words(step04),words(asr["text"]),[x for c in cues for x in c["tokens"]]
     s4,ar,sr=wer(sw,tw),wer(sw,aw),wer(tw,cw); errors=[]; warnings=[]
-    if gemma["verdict"]=="failed": errors.append(f"Qwen2.5-Gemma audio quality score {gemma['overall_score']:.1f}/5 is below the failure threshold.")
-    elif gemma["verdict"]=="needs_review": warnings.append(f"Qwen2.5-Gemma audio quality score {gemma['overall_score']:.1f}/5 requires review.")
+    if gemma["verdict"]=="failed": errors.append(f"Gemma 4 E4B-it audio quality score {gemma['overall_score']:.1f}/5 is below the failure threshold.")
+    elif gemma["verdict"]=="needs_review": warnings.append(f"Gemma 4 E4B-it audio quality score {gemma['overall_score']:.1f}/5 requires review.")
     if gemma["critical_issues"]: errors.extend("Gemma: "+item for item in gemma["critical_issues"])
     if s4>0.02: errors.append("Step 04 wording differs from Step 03 narration.")
     if sr>0.02: errors.append("Step 05 SRT wording differs from Step 04 subtitles.")
@@ -221,7 +221,7 @@ def run_child(phase,work):
     if p.returncode: raise RuntimeError(f"{phase} model process failed:\n{(p.stdout+p.stderr)[-8000:]}")
 
 def main():
-    parser=argparse.ArgumentParser(description="Qwen2.5-Gemma audio, Qwen3 ASR, forced-alignment, and FFmpeg review.")
+    parser=argparse.ArgumentParser(description="Gemma 4 E4B-it audio, Qwen3 ASR, forced-alignment, and FFmpeg review.")
     parser.add_argument("--phase",choices=("all","gemma","asr","align"),default="all"); parser.add_argument("--work-dir",type=Path); parser.add_argument("--json-output",type=Path)
     args=parser.parse_args()
     if args.phase!="all":
