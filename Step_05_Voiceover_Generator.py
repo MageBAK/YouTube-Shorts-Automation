@@ -33,6 +33,7 @@ AUDIO = ROOT / "Step_05_Voiceover_Generator.mp3"
 SRT = ROOT / "Step_05_Voiceover_Generator.srt"
 WORD = re.compile(r"[a-z0-9]+(?:['’][a-z0-9]+)?", re.I)
 TIME = re.compile(r"^(\d{2}):(\d{2}):(\d{2}),(\d{3}) --> (\d{2}):(\d{2}):(\d{2}),(\d{3})$")
+MAX_REVIEW_EXECUTION_ATTEMPTS = 2
 
 def read_json(path: Path) -> Any:
     if not path.is_file():
@@ -757,13 +758,35 @@ def gemma_phase(work):
             "variation and preserving intelligibility. Confirm the selected speaker remains "
             "consistent throughout the recording."
         )
+    wav_path = work / "review_input.wav"
+    conversion = subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-i", str(AUDIO), "-vn", "-ac", "1", "-ar", "16000",
+            "-c:a", "pcm_s16le", str(wav_path),
+        ],
+        capture_output=True, text=True, timeout=300,
+    )
+    if conversion.returncode != 0 or not wav_path.is_file() or wav_path.stat().st_size < 1000:
+        raise RuntimeError(
+            "Could not prepare 16 kHz mono WAV for Gemma review. "
+            + (conversion.stderr or conversion.stdout or "")[-2000:]
+        )
+
+    prompt = "<__media__>\n" + prompt
     command = [
-        binary, "-m", model_path, "--mmproj", mmproj_path, "--ctx-size", "8192",
+        binary, "-m", model_path, "--mmproj", mmproj_path, "--ctx-size", "4096",
         "--threads", str(max(2, min(os.cpu_count() or 2, 8))), "-ngl", "0",
         "--no-mmproj-offload", "--temp", "0.1", "--top-p", "0.8", "--top-k", "40",
-        "-n", "512", "--audio", str(AUDIO), "--prompt", prompt,
+        "-n", "512", "--audio", str(wav_path), "--prompt", prompt,
     ]
-    result = subprocess.run(command, check=True, capture_output=True, text=True, timeout=2400)
+    result = subprocess.run(command, check=False, capture_output=True, text=True, timeout=2400)
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"llama-mtmd-cli failed (exit {result.returncode}).\n"
+            f"STDERR: {(result.stderr or '')[-3000:]}\n"
+            f"STDOUT: {(result.stdout or '')[-1500:]}"
+        )
     output = result.stdout or ""
     parsed = None
     decoder = json.JSONDecoder()
@@ -934,13 +957,28 @@ async def run_pipeline(force: bool = False, approve_subtitles: bool = False, max
             srt_copy = work / f"attempt_{attempt}.srt"
             shutil.copy2(DEFAULT_AUDIO_PATH, audio_copy)
             shutil.copy2(DEFAULT_SUBTITLE_PATH, srt_copy)
-            try:
-                review = run_audio_review(plan_path)
-            except Exception as exc:
+            review = None
+            review_error = None
+            for review_attempt in range(1, MAX_REVIEW_EXECUTION_ATTEMPTS + 1):
+                try:
+                    review = run_audio_review(plan_path)
+                    break
+                except Exception as exc:
+                    review_error = exc
+                    print(
+                        f"[Step 05][Audio Review] execution failed "
+                        f"(review retry {review_attempt}/{MAX_REVIEW_EXECUTION_ATTEMPTS}): "
+                        f"{type(exc).__name__}: {exc}",
+                        flush=True,
+                    )
+            if review is None:
                 review = {
-                    "status": "FAIL", "score": 0,
-                    "errors": [f"Review execution failed: {type(exc).__name__}: {exc}"],
-                    "warnings": [],
+                    "status": "REVIEW_ERROR", "score": 0,
+                    "errors": [
+                        "Review execution failed after retries. "
+                        f"{type(review_error).__name__}: {review_error}"
+                    ],
+                    "warnings": ["Generated audio was retained; TTS was not regenerated because review execution failed."],
                 }
             score = float(review.get("score", 0))
             print(
@@ -959,6 +997,13 @@ async def run_pipeline(force: bool = False, approve_subtitles: bool = False, max
                 best = candidate
             if review.get("status") == "PASS":
                 passed = True
+                break
+            if review.get("status") == "REVIEW_ERROR":
+                print(
+                    "[Step 05][Audio Review] stopping without another TTS generation; "
+                    "the generated candidate will be retained.",
+                    flush=True,
+                )
                 break
 
         if not passed:
