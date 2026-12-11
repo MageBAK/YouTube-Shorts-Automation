@@ -346,6 +346,7 @@ Use the archetypes as structures, not as factual claims. Any factual implication
 Forbidden terms (strictly never use any of these words/phrases, case-insensitive): {forbidden_text}.
 Avoid numeric prefixes, explanations, hooks, hashtags, unsupported claims, vague fandom references, and excessive clickbait.
 Source titles: {trend_text}
+Ranked source evidence (lifetime average views/hour and engagement are signals, not interval growth): {evidence_text}
 Category archetypes: {pattern_text}
 {lock_rule}
 Previous feedback: {feedback or "None"}
@@ -383,6 +384,7 @@ Use the archetypes as structures, not as factual claims. Any factual implication
 Forbidden terms (strictly never use any of these words/phrases, case-insensitive): {forbidden_text}.
 Avoid numeric prefixes, explanations, hooks, hashtags, unsupported claims, vague fandom references, and excessive clickbait.
 Source titles: {trend_text}
+Ranked source evidence (lifetime average views/hour and engagement are signals, not interval growth): {evidence_text}
 Category archetypes: {pattern_text}
 {lock_rule}
 Previous feedback: {feedback or "None"}
