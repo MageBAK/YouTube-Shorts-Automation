@@ -10,7 +10,6 @@ import re
 import shutil
 import subprocess
 import tempfile
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -19,11 +18,8 @@ STEP02_PATH = ROOT / "Step_02_Title_Generator.json"
 STEP03_PATH = ROOT / "Step_03_Script_Generation.json"
 STEP04_PATH = ROOT / "Step_04_Subtitle_Builder.json"
 SETTINGS_PATH = ROOT / "Step_05_Voiceover_Generator.json"
-DEFAULT_AUDIO_PATH = ROOT / "Step_05_Voiceover.mp3"
-
-
-def timestamp() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+DEFAULT_AUDIO_PATH = ROOT / "Step_05_Voiceover_Generator.mp3"
+DEFAULT_SUBTITLE_PATH = ROOT / "Step_05_Voiceover_Generator.srt"
 
 
 def load_json(path: Path) -> Any:
@@ -48,9 +44,11 @@ def load_settings() -> dict[str, Any]:
     if not model_id or not language or not speaker:
         raise ValueError("Step 05 settings must define model_id, language, and speaker.")
     audio_name = str(settings.get("audio", {}).get("output_file") or DEFAULT_AUDIO_PATH.name)
-    audio_path = Path(audio_name)
-    if audio_path.is_absolute() or ".." in audio_path.parts or len(audio_path.parts) != 1:
-        raise ValueError("audio.output_file must be a filename located in the repository root.")
+    subtitle_name = str(settings.get("subtitles", {}).get("output_file") or DEFAULT_SUBTITLE_PATH.name)
+    for field, filename in (("audio.output_file", audio_name), ("subtitles.output_file", subtitle_name)):
+        output_path = Path(filename)
+        if output_path.is_absolute() or ".." in output_path.parts or len(output_path.parts) != 1:
+            raise ValueError(f"{field} must be a filename located in the repository root.")
     return settings
 
 
@@ -282,18 +280,41 @@ def commit_staged_outputs(staged_outputs: list[tuple[Path, Path]]) -> None:
             backup.unlink(missing_ok=True)
 
 
-def stage_json(path: Path, payload: dict[str, Any]) -> Path:
+def stage_text(path: Path, content: str) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(
-        mode="w", encoding="utf-8", dir=path.parent,
+        mode="w", encoding="utf-8", newline="\n", dir=path.parent,
         prefix=f".{path.name}.", suffix=".tmp", delete=False,
     ) as handle:
         staged_path = Path(handle.name)
-        json.dump(payload, handle, ensure_ascii=False, indent=2)
-        handle.write("\n")
+        handle.write(content)
         handle.flush()
         os.fsync(handle.fileno())
     return staged_path
+
+
+def format_srt_timestamp(seconds: float) -> str:
+    milliseconds = max(0, round(seconds * 1000))
+    hours, remainder = divmod(milliseconds, 3_600_000)
+    minutes, remainder = divmod(remainder, 60_000)
+    whole_seconds, millis = divmod(remainder, 1000)
+    return f"{hours:02d}:{minutes:02d}:{whole_seconds:02d},{millis:03d}"
+
+
+def build_srt(blocks: list[dict[str, Any]], timeline: list[dict[str, Any]]) -> str:
+    if len(blocks) != len(timeline):
+        raise ValueError("Subtitle block count does not match the generated audio timeline.")
+    entries: list[str] = []
+    for index, (block, timing) in enumerate(zip(blocks, timeline), 1):
+        start = float(timing["start_seconds"])
+        end = float(timing["end_seconds"])
+        if end <= start:
+            raise ValueError(f"Invalid SRT timing for {block['block_id']}.")
+        layout = block.get("layout")
+        lines = layout.get("lines") if isinstance(layout, dict) else None
+        caption = "\n".join(lines) if isinstance(lines, list) and lines else str(block["text"]).strip()
+        entries.append(f"{index}\n{format_srt_timestamp(start)} --> {format_srt_timestamp(end)}\n{caption}")
+    return "\n\n".join(entries) + "\n"
 
 
 def probe_duration(path: Path) -> float:
@@ -357,6 +378,7 @@ async def generate(
     preview_only: bool = False,
     subtitle_path: Path = STEP04_PATH,
     audio_path: Path | None = None,
+    srt_path: Path | None = None,
 ) -> None:
     settings = load_settings()
     payload = load_json(subtitle_path)
@@ -370,17 +392,9 @@ async def generate(
         return
 
     destination = audio_path or (ROOT / settings.get("audio", {}).get("output_file", DEFAULT_AUDIO_PATH.name))
-    has_existing_timeline = bool(payload.get("tts")) or any(
-        isinstance(block.get("timing"), dict)
-        and (block["timing"].get("start_seconds") is not None
-             or block["timing"].get("end_seconds") is not None)
-        for block in blocks
-    )
-    if (destination.exists() or has_existing_timeline) and not force:
-        raise RuntimeError(
-            "Existing TTS audio or timeline data was found. Archive it first; "
-            "use --force only for intentional regeneration."
-        )
+    subtitle_destination = ROOT / settings.get("subtitles", {}).get("output_file", DEFAULT_SUBTITLE_PATH.name)
+    if (destination.exists() or subtitle_destination.exists()) and not force:
+        raise RuntimeError("Existing Step 05 audio or subtitle output was found. Use --force only for intentional regeneration.")
 
     ffmpeg = shutil.which("ffmpeg")
     ffprobe = shutil.which("ffprobe")
@@ -400,7 +414,6 @@ async def generate(
         with tempfile.TemporaryDirectory(prefix="step05_qwen_tts_") as temporary:
             work_dir = Path(temporary)
             segment_paths: list[Path] = []
-            durations: list[float] = []
             timeline: list[dict[str, Any]] = []
             cursor = 0.0
             for index, block in enumerate(blocks, 1):
@@ -411,7 +424,6 @@ async def generate(
                 duration = synthesize_block(model, text, segment_path, settings, expression)
                 start = cursor
                 cursor += duration
-                durations.append(duration)
                 segment_paths.append(segment_path)
                 timeline.append({
                     "block_id": block["block_id"],
@@ -429,64 +441,20 @@ async def generate(
         staged_audio.unlink(missing_ok=True)
         raise
 
-    payload["status"] = "awaiting_manual_review"
-    payload["approval"] = {
-        "status": "pending",
-        "reviewed_at": None,
-        "reviewer_note": "",
-    }
-    payload["tts"] = {
-        "provider": "Qwen3-TTS",
-        "model_id": settings["model_id"],
-        "language": settings["language"],
-        "speaker": settings["speaker"],
-        "audio_file": str(destination.relative_to(ROOT)) if destination.is_relative_to(ROOT) else str(destination),
-        "audio_format": "mp3",
-        "source_context": {
-            "title_file": STEP02_PATH.name,
-            "script_file": STEP03_PATH.name,
-            "subtitle_file": subtitle_path.name,
-            "title": context["title"],
-            "thumbnail_text": context["thumbnail_text"],
-            "title_context_used_for_expression": context["title_context_relevant"],
-            "context_warning": context["context_warning"],
-        },
-        "total_duration_seconds": round(total_duration, 3),
-        "block_timeline": timeline,
-        "generated_at": timestamp(),
-    }
-    for block, item in zip(payload["blocks"], timeline):
-        block["timing"] = {
-            "start_seconds": item["start_seconds"],
-            "end_seconds": item["end_seconds"],
-        }
-        block["tts"] = {
-            "speaker": item["speaker"],
-            "expression": item["expression"],
-            "expression_instruction": item["expression_instruction"],
-        }
-    payload["instructions"] = (
-        "Review the Qwen3-TTS voiceover file and per-block expression/timing. "
-        "After review, set status and approval.status to approved before Step 06."
-    )
-
-    try:
-        staged_subtitles = stage_json(subtitle_path, payload)
-    except Exception:
-        staged_audio.unlink(missing_ok=True)
-        raise
+    srt_content = build_srt(blocks, timeline)
+    staged_srt = stage_text(subtitle_destination, srt_content)
     try:
         commit_staged_outputs([
             (staged_audio, destination),
-            (staged_subtitles, subtitle_path),
+            (staged_srt, subtitle_destination),
         ])
     finally:
-        staged_subtitles.unlink(missing_ok=True)
+        staged_srt.unlink(missing_ok=True)
         staged_audio.unlink(missing_ok=True)
 
     print(f"Created {len(blocks)} Qwen3-TTS voice segments; total duration {total_duration:.2f}s.")
     print(f"Audio: {destination}")
-    print(f"Timeline and expression metadata updated: {subtitle_path}")
+    print(f"Subtitles: {subtitle_destination}")
 
 
 def main() -> None:
@@ -495,7 +463,8 @@ def main() -> None:
     )
     parser.add_argument("--subtitle", type=Path, default=STEP04_PATH, help="Step 04 subtitle JSON.")
     parser.add_argument("--audio", type=Path, help="Override the MP3 output path.")
-    parser.add_argument("--force", action="store_true", help="Replace existing audio and timeline.")
+    parser.add_argument("--srt", type=Path, help="Override the SRT output path.")
+    parser.add_argument("--force", action="store_true", help="Replace existing audio and SRT outputs.")
     parser.add_argument(
         "--preview-expressions",
         action="store_true",
@@ -507,6 +476,7 @@ def main() -> None:
         preview_only=args.preview_expressions,
         subtitle_path=args.subtitle.resolve(),
         audio_path=args.audio.resolve() if args.audio else None,
+        srt_path=args.srt.resolve() if args.srt else None,
     ))
 
 
