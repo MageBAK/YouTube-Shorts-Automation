@@ -33,8 +33,9 @@ _DESCRIPTION_NOISE_START_RE = re.compile(
     r"(?:copyright\s+statement|all\s+film\s+clips|exclusive\s+property\s+of|"
     r"does\s+not\s+claim\s+any\s+ownership|for\s+entertainment\s+purposes\s+only|"
     r"do\s+not\s+repost|please\s+do\s+not\s+repost|"
-    r"don['’]?t\s+forget\s+to\s+subscribe|subscribe\s+to|"
-    r"follow\s+for\s+more|stay\s+tuned|more\s+content\s+coming)",
+    r"don['’]?t\s+forget\s+to\s+subscribe|subscribe(?:\s+to|\s+for\s+more)?|"
+    r"follow\s+for\s+more|stay\s+tuned|more\s+content\s+coming|"
+    r"welcome\s+to\s+this\s+new\s+little\s+corner|welcome\s+to\s+(?:my|our)\s+channel)",
     re.IGNORECASE,
 )
 _GENERIC_TAGS = {
