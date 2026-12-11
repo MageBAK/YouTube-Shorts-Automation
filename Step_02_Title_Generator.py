@@ -267,61 +267,61 @@ def validate_category_synthesizer_output(payload: dict[str, Any]) -> list[dict[s
         result.append({"archetype_id": archetype_id, **fields})
     return result
 
-# --- Inlined from AI_Editor.py ---
+# --- Title and thumbnail pair refiner ---
 def ai_editor_prompt(rows, feedback="", current_year: int | None = None, tone_tag="category-appropriate conversational"):
     year = current_year or datetime.now(timezone.utc).year
     brief = [
         {
-            "candidate_id": x["candidate_id"],
-            "title": x["title"],
-            "type": x["type"],
-            "current_visual_width": visual_width(x["title"]),
+            "candidate_id": row["candidate_id"],
+            "title": row["title"],
+            "thumbnail_text": row["thumbnail_text"],
+            "type": row["type"],
+            "current_visual_width": visual_width(row["title"]),
         }
-        for x in rows
+        for row in rows
     ]
     forbidden_text = ", ".join(f'"{term}"' for term in DEFAULT_FORBIDDEN_TERMS)
     return f"""Role: Title & Copy Refiner
-Refine English YouTube Shorts titles for conversational rhythm, mobile readability, and optimal length.
-Current year: {year}.\nTone tag: {tone_tag}. Match this tone in natural US English without exaggeration or unsupported claims.\nDo not use an earlier year as current framing. If a title contains a stale year, replace it with {year} only when the title is clearly about the current year; otherwise remove the year reference. Preserve a year only when it is explicitly required to identify an established historical event or is directly supported by the source material as part of the subject.
-Target length: aim for a visual_width between 48 and 58. For ordinary mixed-case English titles, this is approximately 48–58 characters including spaces, or about 8–11 words. The pipeline's visual_width metric is authoritative: consecutive ALL-CAPS ASCII letters count double when the run has at least two letters, and emoji count double.
-- If current_visual_width is under 48, expand the phrasing with concrete, truthful specificity, such as a clearer subject, scope, stakes, or context already supported by the title and available source information. Aim for 48–58.
-- If current_visual_width is over 58, tighten the phrasing to fit 48–58 without removing essential meaning.
-- If current_visual_width is already 48–58, preserve that range while improving rhythm and mobile readability.
-Do not shorten a title merely for compression. Do not add padding, repetition, unverified facts, exaggerated stakes, clickbait, or hype.
-Forbidden terms (strictly never use any of these words/phrases, case-insensitive): {forbidden_text}.
-Preserve the original meaning and type (direct vs curiosity).
-Return JSON only: {{"titles":[{{"candidate_id":"...","title":"..."}}]}}
+Refine each title and its paired thumbnail text in natural US English.
+Preserve each candidate's type and supported meaning. Do not add facts.
+Title target: visual width 48–58. Forbidden terms: {forbidden_text}.
+Thumbnail text: prefer 2–4 words and 12–22 characters; hard maximum 5 words, 26 characters, 2 lines, and 14 characters per line. Keep the thumbnail phrase complementary to its title; do not repeat two consecutive content words from the title.
+Current year: {year}. Tone: {tone_tag}.
 Feedback: {feedback or "None"}
-Titles: {json.dumps(brief, ensure_ascii=False)}"""
-def validate_ai_editor_output(payload,rows):
-    if not isinstance(payload,dict) or not isinstance(payload.get("titles"),list):
-        raise ValueError("Editor response must contain a titles list")
-    expected={x["candidate_id"] for x in rows}
-    edits={}
+Candidates: {json.dumps(brief, ensure_ascii=False)}
+Return JSON only: {{"titles":[{{"candidate_id":"...","title":"...","thumbnail_text":"..."}}]}}"""
+
+
+def validate_ai_editor_output(payload, rows):
+    if not isinstance(payload, dict) or not isinstance(payload.get("titles"), list):
+        raise ValueError("Title & Copy Refiner response must contain a titles list")
+    expected = {row["candidate_id"] for row in rows}
+    edits = {}
     for item in payload["titles"]:
-        if not isinstance(item,dict):
-            raise ValueError("Editor returned a non-object title")
-        candidate_id=item.get("candidate_id")
-        if candidate_id not in expected:
-            raise ValueError("Editor returned an unknown candidate")
-        if candidate_id in edits:
-            raise ValueError("Editor returned duplicate candidate edits")
-        title=item.get("title")
-        if not isinstance(title,str):
-            raise ValueError("Editor title must be a string")
-        title=re.sub(r"\s+"," ",title.strip())
-        if not title:
-            raise ValueError("Editor returned an empty title")
-        edits[candidate_id]=title
-    if set(edits)!=expected:
-        raise ValueError("Editor omitted one or more candidates")
+        if not isinstance(item, dict):
+            raise ValueError("Refiner returned a non-object candidate")
+        candidate_id = item.get("candidate_id")
+        if candidate_id not in expected or candidate_id in edits:
+            raise ValueError("Refiner returned an unknown or duplicate candidate")
+        title = item.get("title")
+        thumbnail_text = item.get("thumbnail_text")
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError("Refiner returned an empty title")
+        if not isinstance(thumbnail_text, str) or not thumbnail_text.strip():
+            raise ValueError("Refiner returned empty thumbnail text")
+        edits[candidate_id] = {
+            "title": re.sub(r"\s+", " ", title).strip(),
+            "thumbnail_text": thumbnail_text.strip(),
+        }
+    if set(edits) != expected:
+        raise ValueError("Refiner omitted one or more candidates")
     return edits
 
 # --- Python and prompt validation helpers ---
 # AI Filter removed: semantic duplicate review is integrated into the single Judge call.
 
-# --- Inlined from AI_Gen_A.py ---
-def generator_a_prompt(data, feedback="", locked="", archetypes=None):
+# --- Title and thumbnail pair generators ---
+def _generator_prompt(data, feedback="", locked="", archetypes=None, title_type="direct"):
     titles = [row.get("title", "") for row in data.get("titles", []) if row.get("title")]
     patterns = archetypes or data.get("archetypes", [])
     pattern_text = json.dumps(patterns, ensure_ascii=False)
@@ -335,65 +335,49 @@ def generator_a_prompt(data, feedback="", locked="", archetypes=None):
     if not titles:
         mix = "Use category knowledge and the five supplied archetypes only; do not invent trend examples."
     elif data.get("trend_percent", 0) == 0:
-        mix += " Treat the few source titles only as factual/topic anchors; do not imitate their trend structures or framing."
-    lock_rule = f"Do not use wording or meaning too close to this locked title: {locked}" if locked else "No title is locked."
+        mix += " Treat source titles only as topic anchors; do not imitate their framing."
+    locked_rule = f"Do not use wording or meaning too close to this locked title: {locked}" if locked else "No title is locked."
     year = resolve_current_year(data)
-    return f"""Create English-only US YouTube Shorts titles.
+    curiosity = title_type == "curiosity"
+    role = "Curiosity Title & Copy Generator" if curiosity else "Direct Title & Copy Generator"
+    angle = (
+        "Favor a truthful curiosity gap, twist, contrast, or story tension."
+        if curiosity else
+        "Favor concrete information, clarity, specificity, and immediate comprehension."
+    )
+    title_variation = (
+        "Use a different angle from the Direct Title & Copy Generator."
+        if curiosity else
+        "Use a direct, immediately understandable angle."
+    )
+    return f"""Role: {role}
+Create six distinct English title and thumbnail-copy pairs for US YouTube Shorts.
 Current year: {year}
 Category: {data.get('category_name', 'General')}
-Role: Direct Title & Copy Generator. Favor concrete information, clarity, specificity, and immediate comprehension.
-Timeliness requirement: The current year is {year}. Do not use any earlier year as current framing or imply that an old year is the present. Use a year only when it is explicitly present in the source titles as part of a specific historical event or subject; otherwise omit year references. Never invent a year.
-Length requirement: Each title MUST target visual_width 48–58. For ordinary mixed-case English Title Case, this is approximately 48–58 characters including spaces, or about 8–11 words. The pipeline metric is authoritative: consecutive ALL-CAPS ASCII letters count double when the run has at least two letters, and emoji count double. Titles with visual_width 47 or below are too short and lose length points; add a specific subject, scope, or concrete context supported by the source material so the title reaches 48–58. Do not pad with repetition or sacrifice clarity, accuracy, or natural phrasing.
+{angle} {title_variation}
+Use natural US English. Do not invent facts, dates, people, or events. Source titles and paired uploader descriptions are the only video evidence; use each description only with its paired title.
+Title target: visual width 48–58. Keep titles clear and natural; do not pad.
+Thumbnail-copy rules: 2–4 words preferred, maximum 5 words; 12–22 characters preferred, maximum 26; one or two lines; maximum 14 characters per line. Use a short, readable phrase that complements the title. Avoid repeating the title's key wording; never repeat two consecutive content words from the title.
 {mix}
-Generate exactly six distinct Direct title candidates.
-Use the archetypes as structures, not as factual claims. Any factual implication must be supported by the provided source titles/content.
-Forbidden terms (strictly never use any of these words/phrases, case-insensitive): {forbidden_text}.
-Avoid numeric prefixes, explanations, hooks, hashtags, unsupported claims, vague fandom references, and excessive clickbait.
-Source titles: {trend_text}
+Use the archetypes as reusable structures, not factual claims.
+Forbidden terms: {forbidden_text}.
+Do not use hashtags, numeric prefixes, unsupported claims, or excessive clickbait.
+Step 1 source titles: {trend_text}
 Step 1 title/description evidence: {evidence_text}
 Category archetypes: {pattern_text}
-{lock_rule}
+{locked_rule}
 Previous feedback: {feedback or "None"}
-Return JSON only: {{"titles":["title 1","title 2","title 3","title 4","title 5","title 6"]}}
+Return JSON only: {{"candidates":[{{"title":"...","thumbnail_text":"..."}}, ... exactly 6 items]}}
 """
 
-# --- Inlined from AI_Gen_B.py ---
+
+def generator_a_prompt(data, feedback="", locked="", archetypes=None):
+    return _generator_prompt(data, feedback, locked, archetypes, "direct")
+
+
 def generator_b_prompt(data, feedback="", locked="", archetypes=None):
-    titles = [row.get("title", "") for row in data.get("titles", []) if row.get("title")]
-    patterns = archetypes or data.get("archetypes", [])
-    pattern_text = json.dumps(patterns, ensure_ascii=False)
-    trend_text = json.dumps(titles, ensure_ascii=False)
-    evidence_text = json.dumps(data.get("trend_evidence", []), ensure_ascii=False)
-    forbidden_text = ", ".join(f'"{term}"' for term in DEFAULT_FORBIDDEN_TERMS)
-    mix = (
-        f"Use the required mix: {data.get('trend_percent', 0)}% observed trend structures and "
-        f"{data.get('general_pattern_percent', 100)}% category patterns."
-    )
-    if not titles:
-        mix = "Use category knowledge and the five supplied archetypes only; do not invent trend examples."
-    elif data.get("trend_percent", 0) == 0:
-        mix += " Treat the few source titles only as factual/topic anchors; do not imitate their trend structures or framing."
-    lock_rule = f"Do not use wording or meaning too close to this locked title: {locked}" if locked else "No title is locked."
-    year = resolve_current_year(data)
-    return f"""Create English-only US YouTube Shorts titles.
-Current year: {year}
-Category: {data.get('category_name', 'General')}
-Role: Curiosity Title & Copy Generator. Favor a truthful curiosity gap, twist, contrast, or story tension.
-Timeliness requirement: The current year is {year}. Do not use any earlier year as current framing or imply that an old year is the present. Use a year only when it is explicitly present in the source titles as part of a specific historical event or subject; otherwise omit year references. Never invent a year.
-Length requirement: Each title MUST target visual_width 48–58. For ordinary mixed-case English Title Case, this is approximately 48–58 characters including spaces, or about 8–11 words. The pipeline metric is authoritative: consecutive ALL-CAPS ASCII letters count double when the run has at least two letters, and emoji count double. Titles with visual_width 47 or below are too short and lose length points; build out the contrast, stakes, or specific scenario with details supported by the source material so the title reaches 48–58. Do not pad with repetition or sacrifice curiosity, clarity, accuracy, or natural phrasing.
-{mix}
-Generate exactly six distinct Curiosity title candidates.
-Create a different angle and wording from the Direct Title & Copy Generator. Curiosity must not become deception or an unsupported promise.
-Use the archetypes as structures, not as factual claims. Any factual implication must be supported by the provided source titles/content.
-Forbidden terms (strictly never use any of these words/phrases, case-insensitive): {forbidden_text}.
-Avoid numeric prefixes, explanations, hooks, hashtags, unsupported claims, vague fandom references, and excessive clickbait.
-Source titles: {trend_text}
-Ranked source evidence (lifetime average views/hour and engagement are signals, not interval growth): {evidence_text}
-Category archetypes: {pattern_text}
-{lock_rule}
-Previous feedback: {feedback or "None"}
-Return JSON only: {{"titles":["title 1","title 2","title 3","title 4","title 5","title 6"]}}
-"""
+    return _generator_prompt(data, feedback, locked, archetypes, "curiosity")
+
 
 # --- Inlined from AI_Judge.py ---
 AI_SCORE_LIMITS = {
@@ -411,25 +395,25 @@ def ai_judge_prompt(
     content_context="", comparison_rows=None, source_evidence=None,
 ):
     brief = [
-        {"candidate_id": row["candidate_id"], "title": row["title"], "type": row["type"],
+        {"candidate_id": row["candidate_id"], "title": row["title"], "thumbnail_text": row["thumbnail_text"], "type": row["type"],
          "visual_width": row["visual_width"], "length_score": row["length_score"]}
         for row in rows
     ]
     comparison_brief = [
-        {"candidate_id": row["candidate_id"], "title": row["title"], "type": row["type"]}
+        {"candidate_id": row["candidate_id"], "title": row["title"], "thumbnail_text": row.get("thumbnail_text", ""), "type": row["type"]}
         for row in (comparison_rows if comparison_rows is not None else rows)
     ]
     return f"""Role: Candidate Evaluator
-Evaluate every English YouTube Shorts title candidate for category: {category_name}.
+Evaluate every English title and thumbnail-text pair for category: {category_name}.
 Step 1 titles and uploader descriptions are source evidence. Each description applies only to its paired title; do not combine facts across sources.
 Available Step 1 title/description evidence: {json.dumps(source_evidence or [], ensure_ascii=False)}
 Use only the available Step 1 evidence and category context; do not claim this verifies the actual video.
-Thumbnail text: {thumbnail_text or "NOT PROVIDED"}
+Each candidate includes its own thumbnail_text. Evaluate the pair together.
 Locked title to avoid: {locked_title or "None"}
 
 Hard Gates:
 1. Content Alignment: assess consistency with the available Step 1 title/description evidence. Do not mark pending; reject concrete claims unsupported by that evidence.
-2. Thumbnail Non-overlap: assess semantic overlap with thumbnail wording. If NOT PROVIDED, mark "pending", score 0, and exclude 5 points from the denominator.
+2. Thumbnail Non-overlap: assess each candidate's title against its paired thumbnail_text. Mark pass only when they complement each other without repeating the same key phrase; otherwise fail. This gate cannot be pending.
 3. Expectation Matching: return expectation_score as a JSON integer from 1 to 5 only (never 0, null, a float, or a string); it passes only at >= 3. If uncertain, choose 1 (fail), never 0. The expectation_matching gate must agree with the score.
 
 Score dimensions (maximum 95; Python adds length up to 5):
@@ -453,7 +437,7 @@ Global candidates for duplicate comparison: {json.dumps(comparison_brief, ensure
 Candidates to evaluate in this batch: {json.dumps(brief, ensure_ascii=False)}
 Return JSON only:
 {{"evaluations":[{{"candidate_id":"...","scores":{{"content_alignment":0,"click_potential":0,"clarity":0,"novelty":0,"retention_potential":0,"thumbnail_synergy":0}},
-"hard_gates":{{"content_alignment":"pass|fail|pending","thumbnail_non_overlap":"pass|fail|pending","expectation_matching":"pass|fail","expectation_score":1}},
+"hard_gates":{{"content_alignment":"pass|fail|pending","thumbnail_non_overlap":"pass|fail","expectation_matching":"pass|fail","expectation_score":1}},
 "semantic_duplicate":false,"duplicate_of":null,"redundancy_reason":"None","feedback":"..."}}]}}
 """
 
@@ -494,10 +478,11 @@ def validate_ai_judge_output(
         if not isinstance(gates, dict):
             raise ValueError(f"Candidate Evaluator Hard Gates missing for {candidate_id}")
         content, thumbnail, expectation = gates.get("content_alignment"), gates.get("thumbnail_non_overlap"), gates.get("expectation_matching")
-        if content not in {"pass", "fail", "pending"} or thumbnail not in {"pass", "fail", "pending"}:
+        candidate_thumbnail = str(lookup[candidate_id].get("thumbnail_text") or "").strip()
+        if thumbnail_copy_violations(candidate_thumbnail):
+            raise ValueError(f"Invalid paired thumbnail text for {candidate_id}")
+        if content not in {"pass", "fail", "pending"} or thumbnail not in {"pass", "fail"}:
             raise ValueError(f"Invalid content/thumbnail gate for {candidate_id}")
-        if not str(thumbnail_text or "").strip():
-            thumbnail = "pending"
         if expectation not in {"pass", "fail"}:
             raise ValueError(f"Invalid expectation gate for {candidate_id}")
         raw_expectation_score = gates.get("expectation_score")
@@ -715,8 +700,20 @@ def apply_python_rules(
             reasons.append("forbidden_term")
         if locked_title and normalize_title(title) == normalize_title(locked_title):
             reasons.append("locked_title_exact_duplicate")
-        if thumbnail_text and jaccard_similarity(title, thumbnail_text) >= thumbnail_jaccard_limit:
+        candidate_thumbnail = str(row.get("thumbnail_text") or thumbnail_text or "").strip()
+        row["thumbnail_text"] = candidate_thumbnail
+        reasons.extend(thumbnail_copy_violations(candidate_thumbnail))
+        if candidate_thumbnail and jaccard_similarity(title, candidate_thumbnail) >= thumbnail_jaccard_limit:
             reasons.append("thumbnail_jaccard_ge_0_50")
+        title_terms = [word.casefold() for word in re.findall(r"[A-Za-z0-9]+", title)]
+        copy_terms = [word.casefold() for word in re.findall(r"[A-Za-z0-9]+", candidate_thumbnail)]
+        stop_words = {"a", "an", "the", "to", "of", "and", "or", "in", "on", "is", "it", "for", "with", "at", "by"}
+        title_content = [word for word in title_terms if word not in stop_words]
+        copy_content = [word for word in copy_terms if word not in stop_words]
+        title_pairs = set(zip(title_content, title_content[1:]))
+        copy_pairs = set(zip(copy_content, copy_content[1:]))
+        if title_pairs & copy_pairs:
+            reasons.append("thumbnail_repeats_two_consecutive_title_words")
         if reasons:
             rejected.append({"candidate_id": row.get("candidate_id"), "title": title, "reasons": reasons})
             continue
@@ -1210,6 +1207,7 @@ def _apply_path_b_fallback(data: dict[str, Any], locked: dict[str, dict[str, Any
         final_selection[title_type] = {
             "candidate_id": row["candidate_id"],
             "title": row["title"],
+            "thumbnail_text": row["thumbnail_text"],
             "score": score,
             "status": "human_review_required" if partial else "locked",
             "pending_gates": pending_gates,
@@ -1220,6 +1218,7 @@ def _apply_path_b_fallback(data: dict[str, Any], locked: dict[str, dict[str, Any
                 "type": title_type,
                 "candidate_id": row["candidate_id"],
                 "title": row["title"],
+                "thumbnail_text": row["thumbnail_text"],
                 "score": score,
                 "reason": "partial_lock_pending_hard_gate",
                 "pending_gates": pending_gates,
@@ -1238,22 +1237,23 @@ def _run_generator(role, source, archetypes, feedback, locked_title, attempt, or
     prompt_builder = generator_a_prompt if role == "direct_title_copy_generator" else generator_b_prompt
     prompt_factory = lambda: prompt_builder(source, feedback, locked_title, source.get("archetypes", archetypes))
     temperature = 0.55 if role == "direct_title_copy_generator" else 0.80
-    titles, _ = call_role(
+    pairs, _ = call_role(
         role,
         prompt_factory,
         lambda payload: validate_six_titles(payload),
         temperature,
-        450,
+        900,
         history,
     )
     title_type = "direct" if role == "direct_title_copy_generator" else "curiosity"
     rows = []
-    for offset, title in enumerate(titles):
+    for offset, pair in enumerate(pairs):
         rows.append({
             "candidate_id": f"A{attempt}_{title_type.upper()}_{order_start + offset + 1}",
             "attempt": attempt,
             "type": title_type,
-            "title": title,
+            "title": pair["title"],
+            "thumbnail_text": pair["thumbnail_text"],
             "order_idx": order_start + offset,
         })
     return rows
@@ -1280,24 +1280,49 @@ def _run_generators_sequential(
     return generated, errors
 
 
+def thumbnail_copy_violations(text: str) -> list[str]:
+    if not isinstance(text, str) or not text.strip():
+        return ["thumbnail_empty"]
+    normalized = text.strip()
+    lines = normalized.splitlines() or [normalized]
+    words = re.findall(r"[A-Za-z0-9]+(?:['’][A-Za-z0-9]+)?", normalized)
+    reasons = []
+    if len(words) > 5:
+        reasons.append("thumbnail_over_5_words")
+    if len(normalized) > 26:
+        reasons.append("thumbnail_over_26_characters")
+    if len(lines) > 2:
+        reasons.append("thumbnail_over_2_lines")
+    if any(len(line.strip()) > 14 for line in lines):
+        reasons.append("thumbnail_line_over_14_characters")
+    return reasons
+
+
 def validate_six_titles(payload):
-    titles = payload.get("titles", payload.get("candidates"))
-    if not isinstance(titles, list) or len(titles) != 6:
-        raise ValueError("Each Generator must return exactly six candidates")
+    candidates = payload.get("candidates")
+    if not isinstance(candidates, list) or len(candidates) != 6:
+        raise ValueError("Each title-and-copy generator must return exactly six pairs")
     result = []
     seen = set()
-    for item in titles:
-        title = item.get("title", "") if isinstance(item, dict) else item
-        if not isinstance(title, str):
-            raise ValueError("Generator candidate must be a string")
-        title = re.sub(r"\s+", " ", title).strip()
-        key = title.casefold()
-        if not title:
+    for item in candidates:
+        if not isinstance(item, dict):
+            raise ValueError("Generator candidate must contain title and thumbnail_text")
+        title = item.get("title")
+        thumbnail_text = item.get("thumbnail_text")
+        if not isinstance(title, str) or not title.strip():
             raise ValueError("Generator returned an empty title")
+        if not isinstance(thumbnail_text, str) or not thumbnail_text.strip():
+            raise ValueError("Generator returned empty thumbnail text")
+        title = re.sub(r"\s+", " ", title).strip()
+        thumbnail_text = thumbnail_text.replace("\r\n", "\n").replace("\r", "\n").strip()
+        issues = thumbnail_copy_violations(thumbnail_text)
+        if issues:
+            raise ValueError("Invalid thumbnail text: " + ", ".join(issues))
+        key = title.casefold()
         if key in seen:
             raise ValueError("Generator returned duplicate titles")
         seen.add(key)
-        result.append(title)
+        result.append({"title": title, "thumbnail_text": thumbnail_text})
     return result
 
 
@@ -1326,10 +1351,11 @@ def _ai_editor_response_schema() -> dict[str, Any]:
                 "items": {
                     "type": "object",
                     "additionalProperties": False,
-                    "required": ["candidate_id", "title"],
+                    "required": ["candidate_id", "title", "thumbnail_text"],
                     "properties": {
                         "candidate_id": {"type": "string"},
                         "title": {"type": "string", "minLength": 1},
+                        "thumbnail_text": {"type": "string", "minLength": 1},
                     },
                 },
             },
@@ -1347,26 +1373,26 @@ def _run_ai_editor(rows, feedback, history, current_year=None, tone_tag="categor
     response_schema = _ai_editor_response_schema()
     for start in range(0, len(rows), batch_size):
         batch = rows[start:start + batch_size]
-        prompt = ai_editor_prompt(
-            batch, feedback, current_year=current_year, tone_tag=tone_tag
-        )
+        prompt = ai_editor_prompt(batch, feedback, current_year=current_year, tone_tag=tone_tag)
         edits, _ = call_role(
             "title_copy_refiner",
             prompt,
             lambda payload, batch=batch: validate_ai_editor_output(payload, batch),
             0.15,
-            500,
+            650,
             history,
             response_schema=response_schema,
         )
         by_id = {row["candidate_id"]: row for row in batch}
-        for candidate_id, title in edits.items():
+        for candidate_id, pair in edits.items():
             item = dict(by_id[candidate_id])
-            item["title"] = title
-            item["visual_width"] = visual_width(title)
+            item["title"] = pair["title"]
+            item["thumbnail_text"] = pair["thumbnail_text"]
+            item["visual_width"] = visual_width(item["title"])
             item["length_score"] = length_score(item["visual_width"])
             updated.append(item)
     return updated
+
 
 def validate_post_editor_candidates(rows, thumbnail_text, locked_title):
     """Reapply deterministic Python rules after every Editor pass."""
@@ -1500,7 +1526,7 @@ def _ai_judge_response_schema() -> dict[str, Any]:
                             ],
                             "properties": {
                                 "content_alignment": {"type": "string", "enum": ["pass", "fail", "pending"]},
-                                "thumbnail_non_overlap": {"type": "string", "enum": ["pass", "fail", "pending"]},
+                                "thumbnail_non_overlap": {"type": "string", "enum": ["pass", "fail"]},
                                 "expectation_matching": {"type": "string", "enum": ["pass", "fail"]},
                                 "expectation_score": {"type": "integer", "minimum": 1, "maximum": 5},
                             },
@@ -2028,7 +2054,7 @@ def run_pipeline() -> dict[str, Any]:
                 evaluation["score_pass"] = False
             gate = thumbnail_gate(
                 row["title"],
-                thumbnail_text,
+                row.get("thumbnail_text", ""),
                 semantic_review_status=evaluation["hard_gates"]["thumbnail_non_overlap"],
             )
             evaluation["hard_gates"]["thumbnail_non_overlap"] = gate["status"]
@@ -2047,6 +2073,7 @@ def run_pipeline() -> dict[str, Any]:
                 if stored["candidate_id"] == row["candidate_id"]:
                     stored.update({
                         "title": row["title"],
+                        "thumbnail_text": row["thumbnail_text"],
                         "visual_width": row["visual_width"],
                         "length_score": row["length_score"],
                         "thumbnail_gate": gate,
@@ -2125,7 +2152,7 @@ def run_pipeline() -> dict[str, Any]:
                     new_eval = revised_evaluations[candidate_id]
                     new_gate = thumbnail_gate(
                         row["title"],
-                        thumbnail_text,
+                        row.get("thumbnail_text", ""),
                         semantic_review_status=new_eval["hard_gates"]["thumbnail_non_overlap"],
                     )
                     new_eval["hard_gates"]["thumbnail_non_overlap"] = new_gate["status"]
@@ -2148,6 +2175,7 @@ def run_pipeline() -> dict[str, Any]:
                         if stored["candidate_id"] == candidate_id:
                             stored.update({
                                 "title": row["title"],
+                                "thumbnail_text": row["thumbnail_text"],
                                 "visual_width": row["visual_width"],
                                 "length_score": row["length_score"],
                                 "thumbnail_gate": row["thumbnail_gate"],
@@ -2209,6 +2237,7 @@ def run_pipeline() -> dict[str, Any]:
                 data["final_selection"][title_type] = {
                     "candidate_id": row["candidate_id"],
                     "title": row["title"],
+                    "thumbnail_text": row["thumbnail_text"],
                     "score": row["evaluation"]["scores"]["total"],
                     "status": (
                         "human_review_required"
@@ -2227,6 +2256,7 @@ def run_pipeline() -> dict[str, Any]:
                         "type": title_type,
                         "candidate_id": row["candidate_id"],
                         "title": row["title"],
+                        "thumbnail_text": row["thumbnail_text"],
                         "score": row["evaluation"]["scores"]["total"],
                         "reason": "partial_lock_pending_hard_gate",
                         "pending_gates": list(row.get("pending_gates", [])),
@@ -2250,6 +2280,7 @@ def run_pipeline() -> dict[str, Any]:
                 data["final_selection"][title_type] = {
                     "candidate_id": best["candidate_id"],
                     "title": best["title"],
+                    "thumbnail_text": best["thumbnail_text"],
                     "score": best["evaluation"]["scores"]["total"],
                     "status": "human_review_required",
                 }
@@ -2257,6 +2288,7 @@ def run_pipeline() -> dict[str, Any]:
                     "type": title_type,
                     "candidate_id": best["candidate_id"],
                     "title": best["title"],
+                    "thumbnail_text": best["thumbnail_text"],
                     "score": best["evaluation"]["scores"]["total"],
                     "reason": "fallback_review_or_pending_hard_gate",
                     "pending_gates": [
@@ -2270,6 +2302,7 @@ def run_pipeline() -> dict[str, Any]:
                     "best_candidate": {
                         "candidate_id": best["candidate_id"],
                         "title": best["title"],
+                        "thumbnail_text": best["thumbnail_text"],
                         "score": best["evaluation"]["scores"]["total"],
                     } if best else None,
                 })
@@ -2335,6 +2368,7 @@ def run_pipeline() -> dict[str, Any]:
         finalist = {
             "candidate_id": row["candidate_id"],
             "title": row["title"],
+            "thumbnail_text": row["thumbnail_text"],
             "type": row["type"],
             "score": evaluation["scores"]["total"],
             "status": "locked" if is_locked else "human_review_required",
@@ -2347,6 +2381,7 @@ def run_pipeline() -> dict[str, Any]:
                 "type": finalist["type"],
                 "candidate_id": finalist["candidate_id"],
                 "title": finalist["title"],
+                "thumbnail_text": finalist["thumbnail_text"],
                 "score": finalist["score"],
                 "reason": "top_five_finalist_review",
                 "pending_gates": pending_gates,
@@ -2358,10 +2393,6 @@ def run_pipeline() -> dict[str, Any]:
         data["review_warnings"].append(
             "Content Alignment cannot be fully verified: Step 01 input contains no script/content_context. "
             "Candidate Evaluator marks this Hard Gate pending."
-        )
-    if not thumbnail_text:
-        data["review_warnings"].append(
-            "Thumbnail Non-overlap cannot be automatically verified: Step 01 input contains no thumbnail_text."
         )
     latest_by_role = {}
     for item in history:
