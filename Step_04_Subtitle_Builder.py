@@ -214,7 +214,7 @@ def build_scene_blocks(
             emit()
             current_words = []
         elif is_soft_pause(word):
-            if len(" ".join(current_words)) >= round(MAX_LINE_CHARS * 0.75):
+            if len(" ".join(current_words)) >= MAX_LINE_CHARS * 0.75:
                 emit()
                 current_words = []
 
