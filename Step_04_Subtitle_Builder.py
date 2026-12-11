@@ -246,9 +246,14 @@ def build_scene_blocks(
 
 
 def build_subtitle_blocks(script: dict[str, Any]) -> list[dict[str, Any]]:
-    """Build ordered blocks across all scenes, preserving scene boundaries."""
+    """Build subtitle blocks for the hook, every scene, and the ending in order."""
+    ordered_segments = [
+        {"scene_id": "hook", "narration": script["hook"]},
+        *script["scenes"],
+        {"scene_id": "ending", "narration": script["ending"]},
+    ]
     blocks: list[dict[str, Any]] = []
-    for scene_order, scene in enumerate(script["scenes"], 1):
+    for scene_order, scene in enumerate(ordered_segments, 1):
         scene_blocks = build_scene_blocks(scene, scene_order, len(blocks) + 1)
         blocks.extend(scene_blocks)
     if not blocks:
