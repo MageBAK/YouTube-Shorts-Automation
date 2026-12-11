@@ -28,13 +28,15 @@ _DATE_KEY_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _DURATION_RE = re.compile(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?")
 _WHITESPACE_RE = re.compile(r"\s+")
 _URL_RE = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
+_EMAIL_RE = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE)
 _HASHTAG_RE = re.compile(r"(?<!\w)#([\w]+)", re.UNICODE)
 _DESCRIPTION_NOISE_START_RE = re.compile(
-    r"(?:copyright\s+statement|all\s+film\s+clips|exclusive\s+property\s+of|"
-    r"does\s+not\s+claim\s+any\s+ownership|for\s+entertainment\s+purposes\s+only|"
-    r"do\s+not\s+repost|please\s+do\s+not\s+repost|"
+    r"(?:copyright(?:\s+statement|\s+notice)?|all\s+rights\s+reserved|fair\s+use|"
+    r"all\s+film\s+clips|exclusive\s+property\s+of|does\s+not\s+claim\s+any\s+ownership|"
+    r"for\s+entertainment\s+purposes\s+only|do\s+not\s+repost|please\s+do\s+not\s+repost|"
     r"don['’]?t\s+forget\s+to\s+subscribe|subscribe(?:\s+to|\s+for\s+more)?|"
-    r"follow\s+for\s+more|stay\s+tuned|more\s+content\s+coming|"
+    r"follow(?:\s+me|\s+us)?\s+for\s+more|follow\s+me\s+on|stay\s+tuned|"
+    r"more\s+content\s+coming|check\s+out\s+my\s+(?:channel|social)|"
     r"welcome\s+to\s+this\s+new\s+little\s+corner|welcome\s+to\s+(?:my|our)\s+channel)",
     re.IGNORECASE,
 )
@@ -147,11 +149,21 @@ def video_category_id_exists(path: Path, video_category_id: str | int) -> bool:
     if not isinstance(payload, dict) or str(payload.get("videoCategoryId") or "") != str(video_category_id):
         return False
     rows = payload.get("data")
-    return isinstance(rows, list) and all(
-        isinstance(row, list) and len(row) == 2
-        and all(isinstance(value, str) for value in row)
-        for row in rows
-    )
+    def valid_row(row: Any) -> bool:
+        if isinstance(row, list):
+            return len(row) == 2 and all(isinstance(value, str) for value in row)
+        if not isinstance(row, dict):
+            return False
+        published_at = row.get("published_at")
+        views, likes = row.get("views"), row.get("likes")
+        return (
+            isinstance(row.get("title"), str)
+            and isinstance(row.get("context", ""), str)
+            and isinstance(published_at, str)
+            and (views is None or type(views) is int and views >= 0)
+            and (likes is None or type(likes) is int and likes >= 0)
+        )
+    return isinstance(rows, list) and all(valid_row(row) for row in rows)
 
 
 # ============================================================
@@ -193,7 +205,7 @@ def _clean_title_and_title_hashtags(raw_title: Any) -> tuple[str, list[str]]:
     return title, title_hashtags
 
 
-def _clean_description(raw_description: Any, *, limit: int = 220) -> str:
+def _clean_description(raw_description: Any, *, limit: int = 150) -> str:
     """Keep concise uploader context while removing common copyright/promo/hashtag noise."""
     text = html.unescape(str(raw_description or "")).replace("\r", " ").replace("\n", " ")
     text = _WHITESPACE_RE.sub(" ", text).strip()
@@ -201,6 +213,7 @@ def _clean_description(raw_description: Any, *, limit: int = 220) -> str:
     if noise_match:
         text = text[:noise_match.start()].strip()
     text = _URL_RE.sub(" ", text)
+    text = _EMAIL_RE.sub(" ", text)
     text = _HASHTAG_RE.sub(" ", text)
     text = _WHITESPACE_RE.sub(" ", text).strip(" \t\r\n|,;:-")
     if not text:
@@ -228,7 +241,7 @@ def _context_with_tags(description: str, raw_tags: Any, title_hashtags: list[str
             continue
         seen.add(key)
         tags.append(tag[:80])
-        if len(tags) >= 8:
+        if len(tags) >= 5:
             break
     parts = [description] if description else []
     if tags:
@@ -237,6 +250,8 @@ def _context_with_tags(description: str, raw_tags: Any, title_hashtags: list[str
 
 
 def _optional_count(value: Any) -> int | None:
+    if value is None or isinstance(value, bool):
+        return None
     try:
         return max(0, int(value))
     except (TypeError, ValueError):
@@ -333,6 +348,7 @@ def fetch_recent_shorts(
                 videos.append({
                     "title": title,
                     "context": context,
+                    "published_at": published_utc.isoformat(timespec="seconds").replace("+00:00", "Z"),
                     "views": _optional_count(statistics.get("viewCount")),
                     "likes": _optional_count(statistics.get("likeCount")),
                 })
