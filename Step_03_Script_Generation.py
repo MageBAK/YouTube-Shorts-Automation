@@ -1320,6 +1320,11 @@ Return ONLY JSON with title, language, target_duration_seconds, hook, ending, an
 def _clean_spoken_punctuation(text: str) -> str:
     """Normalize spoken narration to periods and commas, never semicolons or em dashes."""
     cleaned = re.sub(r"\s+", " ", text).strip()
+    cleaned = re.sub(
+        r"\s*;\s*([\"'“‘(\[]?)([a-z])",
+        lambda match: ". " + match.group(1) + match.group(2).upper(),
+        cleaned,
+    )
     cleaned = re.sub(r"\s*;\s*", ". ", cleaned)
     cleaned = re.sub(r"\s*[—–]\s*", ", ", cleaned)
     cleaned = re.sub(r"\.\.+", ".", cleaned)
