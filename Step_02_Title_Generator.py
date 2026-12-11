@@ -308,7 +308,7 @@ def title_copy_refiner_prompt(rows, feedback="", current_year: int | None = None
 Refine each title and its paired thumbnail text in natural US English.
 Preserve each candidate's type and supported meaning. Do not add facts.
 Title target: visual width 48–58. Forbidden terms: {forbidden_text}.
-Thumbnail text: prefer 2–4 words and 12–22 characters; hard maximum 5 words, 26 characters, 2 lines, and 14 characters per line. Keep the thumbnail phrase complementary to its title; do not repeat two consecutive content words from the title.
+Thumbnail text: prefer 2–4 words and 12–22 characters; hard maximum 5 words, 26 characters, 2 lines, and 14 characters per line. Use a complete, natural US English phrase, never a clipped possessive/adjective fragment. Keep it complementary to its title; do not repeat two consecutive content words.
 Current year: {year}. Tone: {tone_tag}.
 Feedback: {feedback or "None"}
 Candidates: {json.dumps(brief, ensure_ascii=False)}
@@ -395,7 +395,7 @@ Category archetypes: {pattern_text}
 Shared rules:
 - Use natural US English. Never invent events, relationships, motives, dates, or people. Each context belongs only to its paired title; it combines cleaned uploader text and tags, which are unverified hints.
 - Keep titles clear, natural, and within visual width 48–58.
-- Thumbnail: 2–4 words preferred, 5 maximum; 12–22 characters preferred, 26 maximum; 1–2 lines, 14 characters maximum per line.
+- Thumbnail: 2–4 words preferred, 5 maximum; 12–22 characters preferred, 26 maximum; 1–2 lines, 14 characters maximum per line. It must read as a complete, natural English phrase, not a clipped fragment.
 - Make thumbnail copy complement the title; avoid repeating key wording or two consecutive content words.
 - Use archetypes as reusable structures, not factual claims. Views and likes indicate popularity only, never video content. Tags are weak topic hints, not proof.
 - No hashtags, numeric prefixes, unsupported claims, or excessive clickbait.
@@ -1366,6 +1366,18 @@ def _normalize_thumbnail_copy(text: str) -> str:
     return "\n".join(lines)
 
 
+_THUMBNAIL_DANGLING_ENDINGS = {
+    "a", "an", "the", "of", "in", "on", "at", "to", "for", "with",
+    "by", "from", "and", "or", "but", "as", "into", "about", "than",
+    "that", "which", "who", "whose", "because",
+}
+_POSSESSIVE_DANGLING_ADJECTIVES = {
+    "dark", "deep", "hidden", "true", "real", "broken", "lost", "final",
+    "biggest", "greatest", "worst", "best", "first", "last", "strange",
+    "impossible", "powerful", "ultimate",
+}
+
+
 def thumbnail_copy_violations(text: str) -> list[str]:
     if not isinstance(text, str) or not text.strip():
         return ["thumbnail_empty"]
@@ -1381,8 +1393,14 @@ def thumbnail_copy_violations(text: str) -> list[str]:
         reasons.append("thumbnail_over_2_lines")
     if any(len(line.strip()) > 14 for line in lines):
         reasons.append("thumbnail_line_over_14_characters")
+    if words and words[-1].casefold() in _THUMBNAIL_DANGLING_ENDINGS:
+        reasons.append("thumbnail_ends_with_incomplete_function_word")
+    if len(words) >= 2:
+        previous = words[-2].casefold()
+        final = words[-1].casefold()
+        if previous.endswith(("'s", "’s")) and final in _POSSESSIVE_DANGLING_ADJECTIVES:
+            reasons.append("thumbnail_possessive_adjective_missing_noun")
     return reasons
-
 
 def validate_six_title_copy_pairs(payload):
     candidates = payload.get("candidates")
