@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generator": "procedural_scene_aware",
+  "generator": "dynamic_story_derived_procedural",
   "inputs": {
     "script": "Step_03_Script_Generation.json",
     "subtitles": "Step_04_Subtitle_Builder.json",
@@ -16,8 +16,8 @@
     "derive_key_and_mode_from_story": true,
     "derive_tempo_from_scene_energy_and_voice_delivery": true,
     "derive_scene_energy_from_narration_voice_direction_and_image_features": true,
+    "derive_mood_arc_from_script_voice_and_visual_sequence": true,
     "use_scene_specific_harmony": true,
-    "fixed_music_profiles": [],
     "max_duration_seconds": 180,
     "sample_rate": 22050
   }
