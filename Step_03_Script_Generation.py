@@ -1222,19 +1222,20 @@ def build_story_architect_prompt(selected, source):
         {"title": str(item.get("title", ""))[:180], "description": str(item.get("description", ""))[:300]}
         for item in trend_evidence if isinstance(item, dict) and item.get("title")
     ][:8]
-    return f"""You are the Story Architect. Design the story blueprint; do NOT write the finished narration.
+    return f"""You are the Story Architect. Design a spoken-story blueprint; do NOT write the finished narration.
 Approved title (preserve exactly): {selected['title']}
 Approved thumbnail text (support its promise; do not simply repeat it): {selected['thumbnail_text']}
 Category: {category}
-Step 1 trend title/description examples are inspiration only, never facts about the target video:
+Step 1 trend title/description examples are style inspiration only, never facts about the target video:
 {json.dumps(trend_examples, ensure_ascii=False)}
-Create a coherent 5–9 beat structure for a 35–55 second YouTube Short.
-Each beat must state its narrative purpose and the key information the Narrative Writer should communicate.
-Plan a strong opening, logical development, and satisfying payoff.
-Do not invent facts, statistics, quotations, sources, or details absent from the title/context.
-The Narrative Writer will convert each beat into spoken narration. Do not write dialogue or full narration.
+Create 5–9 sequential beats for a 35–55 second YouTube Short.
+Each beat must add a clear narrative step and give the Narrative Writer a concrete communication goal.
+Plan a spoken opening, a logical development, and a memorable payoff.
+Use plain, conversational ideas rather than abstract essay concepts. Avoid repeating the exact title or thumbnail phrase.
+Only use what the approved title and thumbnail support. Do not invent scenes, events, locations, statistics, quotations, motives, or sources.
+Do not write dialogue or full narration.
 Return ONLY JSON:
-{{"story_angle":"...","core_promise":"...","audience_takeaway":"...","beats":[{{"beat_id":"beat_01","purpose":"...","key_point":"..."}}],"fact_safety_notes":["..."]}}"""
+{{"story_angle":"...","core_promise":"...","audience_takeaway":"...","beats":[{{"beat_id":"beat_01","purpose":"...","key_point":"..."}}],"fact_safety_notes":["..."]}}""
 
 def validate_story_architecture(payload):
     beats=payload.get("beats")
@@ -1271,47 +1272,50 @@ def build_narrative_writer_prompt(selected, source, story_architecture):
         {"title": str(item.get("title", ""))[:180], "description": str(item.get("description", ""))[:300]}
         for item in trend_evidence if isinstance(item, dict) and item.get("title")
     ][:8]
-    return f"""You are the Narrative Writer. Write the spoken script using the approved Story Architect blueprint.
-Approved title (preserve exactly): {selected['title']}
-Approved thumbnail text (support its promise; do not simply repeat it): {selected['thumbnail_text']}
+    return f"""You are the Narrative Writer. Write a complete, ready-to-record spoken script using the Story Architect blueprint.
+Approved title (preserve exactly as metadata): {selected['title']}
+Approved thumbnail text (support its promise; do not quote it): {selected['thumbnail_text']}
 Category: {category}
 Story Architect blueprint:
 {json.dumps(story_architecture, ensure_ascii=False)}
-Requirements:
-- Write natural, engaging English for a general US audience.
-- Target 35–55 seconds, roughly 85–130 spoken words.
-- Fulfil the approved title and thumbnail promise without changing either.
-- Step 1 trend title/description examples are inspiration only, never facts about this target video:
+Step 1 trend examples are style references only, never facts about this video:
 {json.dumps(trend_examples, ensure_ascii=False)}
-- Do not invent facts to make a trend example appear to describe this video.
-- Follow the Story Architect beats in order; each beat should become one sequential scene.
-- Use a strong spoken hook, coherent development, and a satisfying payoff.
-- Do not invent statistics, quotations, sources, or specific factual claims.
-- Divide the spoken narration into 5–9 sequential scenes.
-- Joining scene narration with spaces must form the complete narration in order.
-- This step is script-only. Do not create visual prompts, image directions, shot lists, subtitles, captions, audio, music, or editing instructions.
+Requirements:
+- Write 95–145 spoken words in natural US English; aim for 105–125 words for about 45 seconds.
+- Scene narration is the entire spoken script. Put the exact hook sentence at the start of scene_01 and the exact ending sentence at the end of the final scene. The hook/ending fields are metadata copies of those spoken sentences; do not omit them from scenes or speak them twice.
+- Build a clear progression. Every scene must add a new point or move the story forward; no padding.
+- Use concrete, everyday spoken language. Prefer clear actions and plain descriptions over abstract or literary wording. Avoid terms such as "duality", "chasm", "facade", "tangible", "boundless", and "undeniable".
+- Do not repeat the exact full title or thumbnail phrase anywhere in narration.
+- Stay within facts supported by the approved title and thumbnail. Do not invent events, locations, possessions, dialogue, statistics, motives, sources, or claims. Trend examples are not evidence about this video.
+- Follow the beats in order; create 5–9 sequential scenes.
+- The title and thumbnail remain unchanged as metadata; do not speak them as a closing tagline.
+- This step is script-only. Do not create visual prompts, shot lists, subtitles, captions, audio, music, or editing instructions.
 Return ONLY JSON:
 {{"title":{json.dumps(selected['title'])},"language":"en","target_duration_seconds":45,
 "hook":"opening spoken sentence","ending":"final spoken sentence",
-"scenes":[{{"scene_id":"scene_01","narration":"..."}}]}}"""
+"scenes":[{{"scene_id":"scene_01","narration":"complete narration including the exact hook"}}]}}"""
 
-def build_content_editor_prompt(selected,script,revision_feedback=None,revision_round=0,max_revisions=3):
+def build_content_editor_prompt(selected, script, revision_feedback=None, revision_round=0, max_revisions=3):
     revision = (
         f"Revision round {revision_round} of {max_revisions}. Apply the Quality Reviewer feedback precisely: {revision_feedback}\n"
         if revision_feedback else
         "Perform the first editorial pass. Improve clarity, spoken rhythm, pacing, and naturalness.\n"
     )
-    return f"""You are the Content Editor.
-Edit ONLY the spoken script. Do not add visual, image, subtitle, voice, music, sound-effect, or video-editing directions.
-Approved title (preserve exactly): {selected['title']}
-Approved thumbnail text (support its promise): {selected.get('thumbnail_text') or "(not supplied)"}
+    return f"""You are the Content Editor. Edit only the spoken script and preserve its supported meaning.
+Approved title (preserve exactly as metadata): {selected['title']}
+Approved thumbnail text (support its promise; do not quote it): {selected.get('thumbnail_text') or "(not supplied)"}
 {revision}
-Keep the Story Architect's story structure and both approved promises, factual restraint, and 35–55 second target. Keep 5–9 sequential scenes.
+- Keep 95–145 spoken words; aim for 105–125. Add no filler.
+- The first scene narration must begin with the exact hook sentence. The final scene narration must end with the exact ending sentence. Hook and ending metadata must match the spoken scene text exactly.
+- Use plain, concrete, conversational US English; remove abstract essay wording such as "duality", "chasm", "facade", "tangible", "boundless", and "undeniable".
+- Never repeat the exact full title or thumbnail phrase in narration.
+- Do not add unsupported events, locations, possessions, dialogue, statistics, motives, or facts.
+- Keep the Story Architect's beat order, 5–9 scenes, and 35–55 second target.
 Return the complete revised script in the same JSON schema:
 {json.dumps(script,ensure_ascii=False)}
 Return ONLY JSON with title, language, target_duration_seconds, hook, ending, and scenes containing only scene_id and narration."""
 
-def normalize(payload, selected_title):
+def normalize(payload, selected_title, thumbnail_text=""):
     if not isinstance(payload, dict):
         raise ValueError("Script response must be a JSON object.")
 
@@ -1329,6 +1333,8 @@ def normalize(payload, selected_title):
         raise ValueError("Script hook must be a non-empty string.")
     if not isinstance(ending, str) or not ending.strip():
         raise ValueError("Script ending must be a non-empty string.")
+    hook_clean = re.sub(r"\s+", " ", hook).strip()
+    ending_clean = re.sub(r"\s+", " ", ending).strip()
 
     scenes = payload.get("scenes")
     if not isinstance(scenes, list) or not 5 <= len(scenes) <= 9:
@@ -1346,22 +1352,41 @@ def normalize(payload, selected_title):
             "narration": re.sub(r"\s+", " ", narration).strip(),
         })
 
+    if not normalized_scenes[0]["narration"].startswith(hook_clean):
+        raise ValueError("scene_01 narration must begin with the exact hook sentence.")
+    if not normalized_scenes[-1]["narration"].endswith(ending_clean):
+        raise ValueError("The final scene narration must end with the exact ending sentence.")
+
+    full_text = " ".join(scene["narration"] for scene in normalized_scenes)
+    word_count = len(full_text.split())
+    if not 95 <= word_count <= 145:
+        raise ValueError(
+            f"Total spoken word count ({word_count}) must be between 95 and 145."
+        )
+
+    for phrase in (selected_title, thumbnail_text):
+        phrase_clean = re.sub(r"\s+", " ", str(phrase or "").replace("\n", " ")).strip()
+        if phrase_clean and phrase_clean.casefold() in full_text.casefold():
+            raise ValueError("Narration must not repeat the exact title or thumbnail phrase.")
+
     return {
         "title": selected_title,
         "language": "en",
         "target_duration_seconds": duration,
-        "hook": re.sub(r"\s+", " ", hook).strip(),
-        "ending": re.sub(r"\s+", " ", ending).strip(),
+        "hook": hook_clean,
+        "ending": ending_clean,
         "scenes": normalized_scenes,
     }
 
-
-def validate_script_against_architecture(payload,selected_title,story_architecture):
-    script=normalize(payload,selected_title)
-    expected_scenes=len(story_architecture.get("beats",[]))
-    if len(script["scenes"])!=expected_scenes:
+def validate_script_against_architecture(
+    payload, selected_title, story_architecture, thumbnail_text=""
+):
+    script = normalize(payload, selected_title, thumbnail_text)
+    expected_scenes = len(story_architecture.get("beats", []))
+    if len(script["scenes"]) != expected_scenes:
         raise ValueError(
-            f"Narrative Writer/Content Editor scene count ({len(script['scenes'])}) must match the Story Architect beat count ({expected_scenes})."
+            f"Narrative Writer/Content Editor scene count ({len(script['scenes'])}) "
+            f"must match the Story Architect beat count ({expected_scenes})."
         )
     return script
 
@@ -1369,32 +1394,34 @@ def build_quality_reviewer_prompt(selected, script, source, revision_round=0, ma
     category = source.get("category_name") or "General"
     can_revise = revision_round < max_revisions
     mode = (
-        f"Choose APPROVE, REVISE, or REJECT. Rewrites already used: {revision_round}/{max_revisions}. REVISE only when another rewrite is available."
+        f"Choose APPROVE, REVISE, or REJECT. Rewrites used: {revision_round}/{max_revisions}. "
+        "Use REVISE for fixable quality problems."
         if can_revise else
         f"FINAL DECISION: all {max_revisions} rewrites have been used. Choose only APPROVE or REJECT."
     )
-    return f"""You are the Quality Reviewer.
-Evaluate ONLY the script text. Do not evaluate images, visual prompts, subtitles, TTS, voice, music, SFX, or editing.
-Approved title: {selected['title']}
-Approved thumbnail text: {selected['thumbnail_text']}
+    return f"""You are the Quality Reviewer. Assess the script that will actually be spoken.
+Title: {selected['title']}
+Thumbnail text: {selected['thumbnail_text']}
 Category: {category}
 {mode}
-Review these dimensions:
-1. Does the script fulfil the promises of the approved title and thumbnail text?
-2. Is the story coherent, complete, and engaging when spoken?
-3. Is the narration natural and paced for a 35–55 second Short?
-4. Are factual claims appropriately restrained and supported by the available Step 1 context? Trend titles are inspiration only, not evidence.
-Decision meanings:
-- APPROVE: ready for Step 04; the script must earn a score of at least 70.
-- REVISE: one specific editorial revision is necessary and likely to fix the script; only allowed while rewrites remain.
-- REJECT: the script fundamentally fails the title promise or has a serious unresolved content problem.
-Score requirements:
-- Evaluate this script and assign its actual integer score from 0 to 100.
-- An APPROVE decision with a score below 70 is invalid.
+Review:
+1. Does the spoken script deliver the title and thumbnail promise without repeating either exact phrase?
+2. Does scene_01 start with the exact hook and does the final scene end with the exact ending?
+3. Is it 95–145 spoken words, paced naturally for a 35–55 second Short?
+4. Does every scene move the story forward using concrete, conversational US English?
+5. Are claims limited to what the title/context supports?
+Quality scoring:
+- Deduct at least 25 points and choose REVISE if the script reads like an abstract summary, leans on literary abstractions, lacks a clear scene-to-scene progression, or is padded.
+- Exact title/thumbnail phrase repetition, hook/ending mismatch, or a word count outside 95–145 are major defects; choose REVISE and score no higher than 60.
+- A score of 90+ requires a natural spoken voice, clear progression, concrete language, exact hook/ending placement, and no filler.
+- APPROVE only when the script is ready to record and its score is at least 70.
+- REVISE means one specific edit can fix the script. REJECT only for a fundamental, unfixable failure.
 Return JSON only:
 {{"decision":"APPROVE|REVISE|REJECT","score":85,"reasons":["concise reason"],"revision_instructions":"specific editor instructions or empty string"}}
-Script:
-{json.dumps(script, ensure_ascii=False)}"""
+Script JSON:
+{json.dumps(script, ensure_ascii=False)}
+Spoken narration:
+{" ".join(scene["narration"] for scene in script.get("scenes", []))}""
 
 def validate_quality_review(payload,allow_revise=True):
     decision=str(payload.get("decision","")).strip().upper()
@@ -1448,14 +1475,14 @@ def generate(force: bool = False):
     narrative_draft, _, _ = invoke_step_role(
         "narrative_writer",
         build_narrative_writer_prompt(selected, source, story_architecture),
-        lambda payload: validate_script_against_architecture(payload, selected["title"], story_architecture),
+        lambda payload: validate_script_against_architecture(payload, selected["title"], story_architecture, selected.get("thumbnail_text", "")),
         temperature=.55, max_tokens=2400,
     )
 
     edited_script, _, _ = invoke_step_role(
         "content_editor",
         build_content_editor_prompt(selected, narrative_draft),
-        lambda payload: validate_script_against_architecture(payload, selected["title"], story_architecture),
+        lambda payload: validate_script_against_architecture(payload, selected["title"], story_architecture, selected.get("thumbnail_text", "")),
         temperature=.25, max_tokens=2400,
     )
 
@@ -1480,7 +1507,7 @@ def generate(force: bool = False):
             build_content_editor_prompt(
                 selected, final_script, quality_review["revision_instructions"], revision_round, 3
             ),
-            lambda payload: validate_script_against_architecture(payload, selected["title"], story_architecture),
+            lambda payload: validate_script_against_architecture(payload, selected["title"], story_architecture, selected.get("thumbnail_text", "")),
             temperature=.25, max_tokens=2400,
         )
         final_script = revised
