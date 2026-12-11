@@ -154,7 +154,7 @@ jobs:
 
       - name: Remove Stale Step 02 Output
         shell: bash
-        run: rm -f Step_02_Title_Generator.json
+        run: rm -f Step_02_Title_Generator.json Step_02_Title_Generator_debug.json
 
       - name: Execute Five-Role Title Pipeline
         id: run_step02
@@ -201,7 +201,10 @@ jobs:
           OUTPUT_PATH="Step_02_Title_Generator.json"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "$OUTPUT_PATH"
+          git add -- "$OUTPUT_PATH"
+          if [ -s Step_02_Title_Generator_debug.json ]; then
+            git add -- Step_02_Title_Generator_debug.json
+          fi
           if ! git diff --cached --quiet; then
             git commit --quiet -m "Save Step 02 pipeline result"
             git pull --quiet --rebase origin "$GITHUB_REF_NAME"
