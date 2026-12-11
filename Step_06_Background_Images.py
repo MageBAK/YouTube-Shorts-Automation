@@ -219,8 +219,8 @@ def review_candidate(
         "--image", ",".join(str(path) for path in image_paths),
         "--prompt", review_prompt(scenes), "--ctx-size", "32768",
         "--threads", str(max(1, min(4, os.cpu_count() or 1))),
-        "--n-predict", "900", "--temp", "0", "--reasoning", "off",
-        "--reasoning-budget", "0", "--jinja", "--no-warmup", "--simple-io",
+        "--n-predict", "900", "--temp", "0",
+        "--jinja", "--no-warmup", "--simple-io",
         "--log-disable", "--no-display-prompt", "--no-show-timings",
     ]
     completed = subprocess.run(
@@ -322,18 +322,21 @@ def generate(force: bool = False) -> None:
                     background_image(source_path, final_path)
                     source_path.unlink(missing_ok=True)
                     candidate_images.append(final_path)
-
+            except Exception as exc:
+                review = {
+                    "status": "FAIL", "score": 0,
+                    "reason": f"Image generation error: {type(exc).__name__}: {exc}"[:800],
+                    "scene_reviews": [],
+                }
+            else:
+                # A reviewer/runtime error is not an image-quality failure.
+                # Let it abort immediately instead of deleting and regenerating
+                # an otherwise complete image set up to MAX_ATTEMPTS times.
                 print(f"[Step 06][Verify] Gemma 4 reviewing attempt {attempt}/{MAX_ATTEMPTS}.", flush=True)
                 review = review_candidate(
                     paths["LLAMA_MTMD_CLI"], paths["STEP06_GEMMA_MODEL"],
                     paths["STEP06_GEMMA_MMPROJ"], candidate_images, scenes,
                 )
-            except Exception as exc:
-                review = {
-                    "status": "FAIL", "score": 0,
-                    "reason": f"Generation or verification error: {type(exc).__name__}: {exc}"[:800],
-                    "scene_reviews": [],
-                }
 
             elapsed = time.monotonic() - attempt_started
             print(
