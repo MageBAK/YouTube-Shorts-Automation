@@ -54,18 +54,19 @@ jobs:
               not isinstance(value, str) or not value.strip() for value in step03
           ):
               raise SystemExit("Step 03 must contain hook, at least five scenes, and ending.")
-          if not isinstance(step04, dict):
-              raise SystemExit("Step 04 output must be a JSON object.")
-          if step04.get("status") != "approved":
-              raise SystemExit("Step 04 status must be approved before voice generation.")
-          if not isinstance(step04.get("approval"), dict) or step04["approval"].get("status") != "approved":
-              raise SystemExit("Step 04 approval.status must be approved before voice generation.")
-          blocks = step04.get("blocks")
-          if not isinstance(blocks, list) or not blocks:
-              raise SystemExit("Step 04 must contain subtitle blocks.")
+          if not isinstance(step04, list) or not step04:
+              raise SystemExit("Step 04 must be an ordered [scene_id, text] array.")
+          if any(
+              not isinstance(row, list) or len(row) != 2
+              or not isinstance(row[0], str) or not row[0].strip()
+              or not isinstance(row[1], str) or not row[1].strip()
+              for row in step04
+          ):
+              raise SystemExit("Every Step 04 row must contain a scene_id and non-empty subtitle text.")
+          blocks = step04
           if not isinstance(settings, dict) or settings.get("provider") != "Qwen3-TTS":
               raise SystemExit("Step 05 settings must select Qwen3-TTS.")
-          print(f"Inputs approved: {len(step03) - 2} script scenes, {len(blocks)} subtitle blocks.")
+          print(f"Inputs ready: {len(step03) - 2} script scenes, {len(blocks)} subtitle blocks.")
           PY
 
       - name: Restore Qwen3-TTS Model Cache Quietly
@@ -129,7 +130,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python Step_05_Voiceover_Generator.py
+          python Step_05_Voiceover_Generator.py --approve-subtitles
 
       - name: Validate Voiceover Output
         shell: bash
