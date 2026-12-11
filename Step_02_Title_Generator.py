@@ -1034,11 +1034,19 @@ def trend_data(videos: dict[str, Any]) -> dict[str, Any]:
     videos = outer.get("data") if isinstance(outer.get("data"), dict) else outer
     collected_at = parse_datetime(videos.get("collected_at")) or datetime.now(timezone.utc)
     title_only = isinstance(videos.get("title"), list)
-    raw_rows = (
-        [{"title": title} for title in videos["title"] if isinstance(title, str)]
-        if title_only
-        else videos.get("videos", [])
-    )
+    raw_rows = videos.get("videos", [])
+    if title_only:
+        titles_in = videos.get("title", [])
+        descriptions_in = videos.get("description", [])
+        descriptions_in = descriptions_in if isinstance(descriptions_in, list) else []
+        raw_rows = [
+            {
+                "title": title,
+                "description": descriptions_in[index] if index < len(descriptions_in) and isinstance(descriptions_in[index], str) else "",
+            }
+            for index, title in enumerate(titles_in)
+            if isinstance(title, str)
+        ]
     rows = []
     for row in raw_rows:
         if not isinstance(row, dict) or not isinstance(row.get("title"), str) or not row["title"].strip():
@@ -1061,14 +1069,19 @@ def trend_data(videos: dict[str, Any]) -> dict[str, Any]:
         for row in rows
     ]
     evidence = []
-    if not title_only:
-        for fallback_rank, row in enumerate(rows, 1):
-            evidence.append({
-                "rank": safe_int(row.get("rank")) or fallback_rank,
-                "title": re.sub(r"\\s+", " ", row["title"]).strip(),
-                "views_per_hour": round(float(row.get("views_per_hour") or 0), 2),
-                "engagement_rate": round(float(row.get("engagement_rate") or 0), 4),
-            })
+    for fallback_rank, row in enumerate(rows, 1):
+        item = {
+            "rank": safe_int(row.get("rank")) or fallback_rank,
+            "title": re.sub(r"\\s+", " ", row["title"]).strip(),
+        }
+        description = str(row.get("description") or "").strip()
+        if description:
+            item["description"] = description[:500]
+        if row.get("views_per_hour") is not None:
+            item["views_per_hour"] = round(float(row.get("views_per_hour") or 0), 2)
+        if row.get("engagement_rate") is not None:
+            item["engagement_rate"] = round(float(row.get("engagement_rate") or 0), 4)
+        evidence.append(item)
     return {
         "collected_at": videos.get("collected_at"),
         "videoCategoryId": str(outer.get("videoCategoryId") or videos.get("videoCategoryId") or ""),
