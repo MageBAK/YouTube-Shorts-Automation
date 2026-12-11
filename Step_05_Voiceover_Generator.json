@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "provider": "Qwen3-TTS",
+  "model_id": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+  "language": "English",
+  "speaker": "Ryan",
+  "runtime": {
+    "device": "auto",
+    "gpu_dtype": "bfloat16"
+  },
+  "audio": {
+    "output_file": "Step_05_Voiceover.mp3",
+    "format": "mp3",
+    "quality": 2
+  },
+  "expression": {
+    "mode": "scene_context",
+    "scene_rules": {
+      "hook": {
+        "label": "Attention Hook",
+        "instruction": "Open with immediate attention-grabbing energy, confident emphasis, and a strong but natural pace."
+      },
+      "story": {
+        "label": "Engaging Storytelling",
+        "instruction": "Use clear, engaging documentary storytelling with natural rhythm and varied emphasis."
+      },
+      "suspense": {
+        "label": "Suspense",
+        "instruction": "Build controlled suspense with a slightly measured pace, focused emphasis, and anticipation."
+      },
+      "action": {
+        "label": "Dynamic Action",
+        "instruction": "Deliver with energetic, punchy action-commentary intensity and crisp emphasis without shouting."
+      },
+      "tension": {
+        "label": "Rising Tension",
+        "instruction": "Create a sense of competition and rising tension, emphasizing the turning point while keeping the delivery controlled."
+      },
+      "triumph": {
+        "label": "Triumphant Ending",
+        "instruction": "Sound triumphant and satisfying, with confident emphasis and a memorable closing cadence."
+      },
+      "ending": {
+        "label": "Strong Closing",
+        "instruction": "Close with confident, memorable documentary narration and a natural final emphasis."
+      }
+    }
+  }
+}
