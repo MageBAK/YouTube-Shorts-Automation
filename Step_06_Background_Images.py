@@ -317,6 +317,7 @@ def generate(force: bool = False) -> None:
     best_review: dict[str, Any] | None = None
     best_attempt = 0
     best_dir: Path | None = None
+    attempt_history: list[dict[str, Any]] = []
     with tempfile.TemporaryDirectory(prefix=".step06-backgrounds-", dir=ROOT) as temp_name:
         staging = Path(temp_name)
         wav_path = staging / "voiceover_review.wav"
@@ -363,6 +364,13 @@ def generate(force: bool = False) -> None:
                 flush=True,
             )
             print(f"[Step 06][Verify] reason: {review['reason']}", flush=True)
+            for item in review.get("scene_reviews", []):
+                print(
+                    f"[Step 06][Verify] {item['scene_id']}: {item['status']} "
+                    f"score={item['score']} reason={item['reason']}",
+                    flush=True,
+                )
+            attempt_history.append({"attempt": attempt, **review})
 
             complete_set = len(candidate_images) == len(scenes)
             if complete_set and (best_review is None or review["score"] > best_review["score"]):
@@ -401,6 +409,7 @@ def generate(force: bool = False) -> None:
         chosen["model"] = "stable-diffusion-xl-turbo-1.0-anyshape-onnxstream"
         chosen["review_model"] = REVIEW_MODEL
         chosen["review_threshold"] = PASS_SCORE
+        chosen["attempt_history"] = attempt_history
         chosen["images"] = [
             [scene_id, image_names[index]]
             for index, (scene_id, _) in enumerate(scenes)
