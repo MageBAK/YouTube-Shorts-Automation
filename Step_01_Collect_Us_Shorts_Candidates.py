@@ -422,10 +422,6 @@ def save_collection(
     if videos:
         data = {
             "collected_at": collected_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "region_code": region_code,
-            "category_name": selected["name"],
-            "window_hours": int(stats.get("window_hours", 24)),
-            "video_count": len(videos),
             "videos": videos,
         }
     payload = {
