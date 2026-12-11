@@ -468,7 +468,7 @@ Semantic duplicate review (integrated into this single Candidate Evaluator call)
 - Preserve distinct Direct and Curiosity options when both styles have eligible candidates.
 - Never invent similarity scores or claim evidence that was not supplied.
 
-Do not select one overall winner and do not auto-approve. Python retains up to five eligible candidates for manual approval.
+Score every candidate independently and consistently. Python selects exactly one eligible winner by highest AI-evaluated total score, using the existing deterministic tie-break order.
 Calculate each candidate total exactly: raw_total = six AI dimension scores + supplied Python length_score; available_max = 100 minus points excluded for pending dimensions; normalized total = round(raw_total / available_max * 100).
 Every candidate in the current batch must receive exactly one evaluation. Do not output evaluations for comparison-list entries outside this batch.
 Global candidates for duplicate comparison: {json.dumps(comparison_brief, ensure_ascii=False, separators=(",", ":"))}
@@ -1247,38 +1247,6 @@ def thumbnail_gate(
     }
 
 
-def _apply_path_b_fallback(data: dict[str, Any], locked: dict[str, dict[str, Any]]) -> None:
-    """Preserve existing locks and send Partial Lock items to manual review."""
-    final_selection = {"direct": None, "curiosity": None}
-    review_queue = []
-    for title_type, row in locked.items():
-        partial = row.get("lock_status") == "partial_lock"
-        pending_gates = list(row.get("pending_gates", []))
-        score = row["evaluation"]["scores"]["total"]
-        final_selection[title_type] = {
-            "candidate_id": row["candidate_id"],
-            "title": row["title"],
-            "thumbnail_text": row["thumbnail_text"],
-            "score": score,
-            "status": "human_review_required" if partial else "locked",
-            "pending_gates": pending_gates,
-            "approval_status": "pending_human_verification" if partial else "hard_gates_passed",
-        }
-        if partial:
-            review_queue.append({
-                "type": title_type,
-                "candidate_id": row["candidate_id"],
-                "title": row["title"],
-                "thumbnail_text": row["thumbnail_text"],
-                "score": score,
-                "reason": "partial_lock_pending_hard_gate",
-                "pending_gates": pending_gates,
-            })
-    data["final_selection"] = final_selection
-    data["human_review_queue"] = review_queue
-
-
-
 def _title_copy_generator_response_schema() -> dict[str, Any]:
     # This pattern enforces both the 14-character line limit and 26-character total.
     thumbnail_text_schema = {
@@ -1800,19 +1768,7 @@ def run_pipeline() -> dict[str, Any]:
         "source": {key: value for key, value in source.items() if key not in {"raw_titles", "titles", "trend_evidence"}},
         "attempts": [],
         "candidates": [],
-        "final_selection": {"direct": None, "curiosity": None},
-        "final_candidates": [],
-        "human_review_queue": [],
-        "approval": {
-            "status": "pending",
-            "approval_method": None,
-            "approved_at": None,
-            "reviewed_at": None,
-            "reviewer_note": "",
-            "selected_title_id": None,
-            "selected_title_type": None,
-            "pending_gates": [],
-        },
+        "final_selection": None,
     }
 
     source["titles"] = source.get("raw_titles", [])
@@ -2283,169 +2239,45 @@ def run_pipeline() -> dict[str, Any]:
         )
         path_b = not has_valid_candidate
 
-    if path_b:
-        _apply_path_b_fallback(data, locked)
-    else:
-        for title_type in ("direct", "curiosity"):
-            if title_type in locked:
-                row = locked[title_type]
-                data["final_selection"][title_type] = {
-                    "candidate_id": row["candidate_id"],
-                    "title": row["title"],
-                    "thumbnail_text": row["thumbnail_text"],
-                    "score": row["evaluation"]["scores"]["total"],
-                    "status": (
-                        "human_review_required"
-                        if row.get("lock_status") == "partial_lock"
-                        else "locked"
-                    ),
-                    "pending_gates": list(row.get("pending_gates", [])),
-                    "approval_status": (
-                        "pending_human_verification"
-                        if row.get("lock_status") == "partial_lock"
-                        else "hard_gates_passed"
-                    ),
-                }
-                if row.get("lock_status") == "partial_lock":
-                    data["human_review_queue"].append({
-                        "type": title_type,
-                        "candidate_id": row["candidate_id"],
-                        "title": row["title"],
-                        "thumbnail_text": row["thumbnail_text"],
-                        "score": row["evaluation"]["scores"]["total"],
-                        "reason": "partial_lock_pending_hard_gate",
-                        "pending_gates": list(row.get("pending_gates", [])),
-                    })
-                continue
-            eligible = [
-                row for row in all_evaluated
-                if row["type"] == title_type and is_human_review_eligible(row)
-            ]
-            eligible = stable_candidate_sort([
-                {
-                    **row,
-                    "hard_gate_pass": row["evaluation"]["passed_hard_gates"],
-                    "total_score": row["evaluation"]["scores"]["total"],
-                    "length_score": row["length_score"],
-                }
-                for row in eligible
-            ])
-            best = eligible[0] if eligible else None
-            if best and best["evaluation"]["scores"]["total"] >= 75:
-                data["final_selection"][title_type] = {
-                    "candidate_id": best["candidate_id"],
-                    "title": best["title"],
-                    "thumbnail_text": best["thumbnail_text"],
-                    "score": best["evaluation"]["scores"]["total"],
-                    "status": "human_review_required",
-                }
-                data["human_review_queue"].append({
-                    "type": title_type,
-                    "candidate_id": best["candidate_id"],
-                    "title": best["title"],
-                    "thumbnail_text": best["thumbnail_text"],
-                    "score": best["evaluation"]["scores"]["total"],
-                    "reason": "fallback_review_or_pending_hard_gate",
-                    "pending_gates": [
-                        gate for gate, status in best["evaluation"]["hard_gates"].items()
-                        if status == "pending"
-                    ],
-                })
-            else:
-                print(f"[Step 02] No eligible candidate for {title_type} in this round.", flush=True)
-
-    # Retain up to five highest-ranked candidates for explicit operator approval.
-    final_pool = []
-    for row in all_evaluated:
-        evaluation = row.get("evaluation", {})
-        scores = evaluation.get("scores", {}) if isinstance(evaluation, dict) else {}
-        total = scores.get("total")
-        if (
-            isinstance(total, bool)
-            or not isinstance(total, int)
-            or total < 75
-            or evaluation.get("semantic_duplicate") is True
-            or not is_human_review_eligible(row)
-        ):
-            continue
-        final_pool.append({
+    # Select exactly one winner from all AI-evaluated, non-duplicate candidates.
+    eligible = [
+        row for row in all_evaluated
+        if is_human_review_eligible(row)
+    ]
+    ranked = stable_candidate_sort([
+        {
             **row,
-            "hard_gate_pass": evaluation.get("passed_hard_gates") is True,
-            "total_score": total,
+            "hard_gate_pass": row["evaluation"].get("passed_hard_gates") is True,
+            "total_score": row["evaluation"]["scores"]["total"],
             "length_score": row.get("length_score", 0),
-        })
-    final_pool = stable_candidate_sort(final_pool)
-    # Keep each candidate ID unique across repeated evaluation rounds.
-    unique_final_pool = []
-    seen_final_ids = set()
-    for row in final_pool:
-        candidate_id = row.get("candidate_id")
-        if candidate_id in seen_final_ids:
-            continue
-        seen_final_ids.add(candidate_id)
-        unique_final_pool.append(row)
-    final_pool = unique_final_pool
-    final_candidates = []
-    # Normalize queue entries by the exact key Step 03 validates.
-    unique_queue = []
-    queued_keys = set()
-    for item in data["human_review_queue"]:
-        if not isinstance(item, dict):
-            continue
-        key = (item.get("candidate_id"), item.get("type"))
-        if key in queued_keys:
-            continue
-        queued_keys.add(key)
-        unique_queue.append(item)
-    data["human_review_queue"] = unique_queue
-    queued_ids = set(queued_keys)
-    for row in final_pool[:5]:
-        evaluation = row["evaluation"]
-        gates = evaluation["hard_gates"]
-        pending_gates = [
-            gate for gate in ("content_alignment", "thumbnail_non_overlap")
-            if gates.get(gate) == "pending"
-        ]
-        thumbnail_status = row.get("thumbnail_gate", {}).get("status")
-        is_locked = (
-            evaluation.get("passed_hard_gates") is True
-            and evaluation.get("scores", {}).get("total", 0) >= 85
-            and thumbnail_status == "pass"
-        )
-        finalist = {
-            "candidate_id": row["candidate_id"],
-            "title": row["title"],
-            "thumbnail_text": row["thumbnail_text"],
-            "type": row["type"],
-            "score": evaluation["scores"]["total"],
-            "status": "locked" if is_locked else "human_review_required",
-            "pending_gates": pending_gates,
         }
-        final_candidates.append(finalist)
-        queue_key = (finalist["candidate_id"], finalist["type"])
-        if not is_locked and queue_key not in queued_ids:
-            data["human_review_queue"].append({
-                "type": finalist["type"],
-                "candidate_id": finalist["candidate_id"],
-                "title": finalist["title"],
-                "thumbnail_text": finalist["thumbnail_text"],
-                "score": finalist["score"],
-                "reason": "top_five_finalist_review",
-                "pending_gates": pending_gates,
-            })
-            queued_ids.add(queue_key)
-    data["final_candidates"] = final_candidates
-
-    if not content_context.strip():
+        for row in eligible
+    ])
+    if ranked:
+        winner = ranked[0]
+        evaluation = winner["evaluation"]
+        gates = evaluation["hard_gates"]
+        data["final_selection"] = {
+            "candidate_id": winner["candidate_id"],
+            "title": winner["title"],
+            "title_type": winner["type"],
+            "thumbnail_text": winner.get("thumbnail_text", ""),
+            "score": evaluation["scores"]["total"],
+            "pending_gates": [
+                gate for gate in ("content_alignment", "thumbnail_non_overlap")
+                if gates.get(gate) == "pending"
+            ],
+            "selection_method": "highest_ai_evaluated_score",
+        }
+        data["status"] = "selected"
         print(
-            "[Step 02] Content Alignment cannot be verified without script/content_context; the gate remains pending.",
-            flush=True,
+            f"[Step 02] Selected winner: {winner['candidate_id']} "
+            f"({evaluation['scores']['total']} points).", flush=True
         )
-    data["status"] = (
-        "awaiting_manual_review"
-        if data["final_candidates"] or data["human_review_queue"] or any(data["final_selection"].values())
-        else "generation_failed"
-    )
+    else:
+        data["status"] = "generation_failed"
+        print("[Step 02] No candidate passed the selection eligibility rules.", flush=True)
+
     checkpoint()
     return data
 
