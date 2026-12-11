@@ -275,14 +275,13 @@ def atomic_write_json(path: Path, payload: Any) -> None:
     try:
         with temporary.open("w", encoding="utf-8") as stream:
             if isinstance(payload, dict) and isinstance(payload.get("data"), list):
-                lines = ["{"]
                 meta = [(key, value) for key, value in payload.items() if key != "data"]
-                lines.extend(
-                    "  " + json.dumps(key, ensure_ascii=False) + ": "
-                    + json.dumps(value, ensure_ascii=False, separators=(",", ":")) + ","
+                meta_line = ", ".join(
+                    json.dumps(key, ensure_ascii=False) + ": "
+                    + json.dumps(value, ensure_ascii=False, separators=(",", ":"))
                     for key, value in meta
                 )
-                lines.append('  "data": [')
+                lines = ["{" + meta_line + ",", '  "data": [']
                 rows = payload["data"]
                 lines.extend(
                     "    " + json.dumps(row, ensure_ascii=False, separators=(",", ":"))
