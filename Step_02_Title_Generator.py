@@ -2235,7 +2235,6 @@ def main() -> None:
     configure_run_paths()
     _write_github_output("result_file", output_path_label())
     result = run_pipeline()
-    print("[Step 02] complete.", flush=True)
     if result.get("status") == "generation_failed":
         raise SystemExit(1)
 
