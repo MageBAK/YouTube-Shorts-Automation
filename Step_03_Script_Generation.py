@@ -632,7 +632,7 @@ PROJECT_SETTINGS=ROOT/"config/Common.json"
 STEP02_OUTPUT_NAMES=("Step_02_Title_Generator.json","Step_02_Shorts_Title_Pipeline.json")
 RUN_DIR=ROOT
 ARENA=ROOT/STEP02_OUTPUT_NAMES[0]
-OUTPUT=ROOT/"Step_03_Script.json"
+OUTPUT=ROOT/"Step_03_Script_Generation.json"
 
 _GEMMA_MODEL_ID = "gemma-4-e4b-it"
 _GEMMA_MODEL_FILE = "google_gemma-4-E4B-it-Q4_K_M.gguf"
@@ -778,7 +778,7 @@ def configure_run_paths():
             RUN_DIR=current_run_dir(ROOT/"data")
             ARENA=next((RUN_DIR/name for name in STEP02_OUTPUT_NAMES if (RUN_DIR/name).is_file()),RUN_DIR/STEP02_OUTPUT_NAMES[0])
     output_override=os.getenv("STEP03_OUTPUT_PATH","").strip()
-    OUTPUT=Path(output_override).expanduser().resolve() if output_override else RUN_DIR/"Step_03_Script.json"
+    OUTPUT=Path(output_override).expanduser().resolve() if output_override else RUN_DIR/"Step_03_Script_Generation.json"
     if not ARENA.is_file():
         raise FileNotFoundError(f"Step 02 pipeline JSON was not found: {ARENA}")
 def atomic_write_json(path,value):
@@ -1434,7 +1434,7 @@ def generate(force: bool = False):
     if OUTPUT.exists():
         if not force:
             raise RuntimeError(
-                "Step_03_Script.json already exists and now stores only the script. "
+                "Step_03_Script_Generation.json already exists and now stores only the script. "
                 "Use --force to replace it."
             )
         print("[Step 03] FORCE: replacing the existing script output.", flush=True)
