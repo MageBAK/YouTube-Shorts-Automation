@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Step 03: create a reviewable Shorts script from the approved Step 02 title."""
 from __future__ import annotations
-import json,os,re,sys,tempfile,time,urllib.error,urllib.request
+import atexit,json,os,re,sys,tempfile,time,urllib.error,urllib.request
 from datetime import datetime,timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -634,6 +634,134 @@ RUN_DIR=ROOT
 ARENA=ROOT/STEP02_OUTPUT_NAMES[0]
 OUTPUT=ROOT/"Step_03_Script.json"
 
+_GEMMA_MODEL_ID = "gemma-4-e4b-it"
+_GEMMA_MODEL_FILE = "google_gemma-4-E4B-it-Q4_K_M.gguf"
+_GEMMA_PROCESS = None
+_GEMMA_BASE_URL = ""
+
+
+def _gemma_model_path():
+    configured = os.getenv("STEP03_MODEL_PATH", "").strip()
+    if not configured:
+        raise RuntimeError("STEP03_MODEL_PATH is required for Gemma-4-E4B-it.")
+    path = Path(configured).expanduser().resolve()
+    if path.name != _GEMMA_MODEL_FILE or not path.is_file():
+        raise FileNotFoundError(f"Gemma model file is missing or invalid: {path}")
+    return path
+
+
+def _stop_gemma_server():
+    global _GEMMA_PROCESS, _GEMMA_BASE_URL
+    process = _GEMMA_PROCESS
+    _GEMMA_PROCESS = None
+    _GEMMA_BASE_URL = ""
+    if process is not None and process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=10)
+
+
+def _start_gemma_server():
+    global _GEMMA_PROCESS, _GEMMA_BASE_URL
+    if _GEMMA_PROCESS is not None and _GEMMA_PROCESS.poll() is None and _GEMMA_BASE_URL:
+        return _GEMMA_BASE_URL
+
+    model_path = _gemma_model_path()
+    server_path = os.getenv("LLAMA_SERVER_PATH", "").strip() or "llama-server"
+    host = os.getenv("STEP03_LLAMA_HOST", "127.0.0.1").strip()
+    port = max(1, min(65535, int(os.getenv("STEP03_LLAMA_PORT", "8080"))))
+    context_size = max(2048, int(os.getenv("STEP03_CONTEXT_SIZE", "8192")))
+    threads = max(1, int(os.getenv("STEP03_THREADS", str(os.cpu_count() or 4))))
+    flash_attention = os.getenv("STEP03_FLASH_ATTN", "on").strip().lower()
+    if flash_attention not in {"on", "off", "auto"}:
+        raise ValueError("STEP03_FLASH_ATTN must be on, off, or auto.")
+
+    server_dir = Path(server_path).resolve().parent if os.sep in server_path else None
+    env = os.environ.copy()
+    if server_dir and server_dir.is_dir():
+        existing_ld = env.get("LD_LIBRARY_PATH", "")
+        env["LD_LIBRARY_PATH"] = f"{server_dir}:{existing_ld}" if existing_ld else str(server_dir)
+
+    command = [
+        server_path, "--model", str(model_path), "--alias", _GEMMA_MODEL_ID,
+        "--host", host, "--port", str(port), "--ctx-size", str(context_size),
+        "--threads", str(threads), "--threads-batch", str(threads),
+        "--batch-size", "2048", "--ubatch-size", "512",
+        "--flash-attn", flash_attention, "--cache-prompt", "--parallel", "1",
+        "--n-gpu-layers", "0", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0",
+        "--jinja", "--reasoning-budget", "0", "--reasoning", "off", "--no-webui", "--log-disable",
+    ]
+    _GEMMA_PROCESS = subprocess.Popen(
+        command, cwd=str(ROOT), env=env, stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    _GEMMA_BASE_URL = f"http://{host}:{port}"
+    deadline = time.monotonic() + float(os.getenv("STEP03_SERVER_START_TIMEOUT", "600"))
+    last_error = "server did not become healthy"
+    while time.monotonic() < deadline:
+        if _GEMMA_PROCESS.poll() is not None:
+            exit_code = _GEMMA_PROCESS.returncode
+            _stop_gemma_server()
+            raise RuntimeError(f"llama-server exited during startup (exit_code={exit_code}).")
+        try:
+            request = urllib.request.Request(
+                _GEMMA_BASE_URL + "/health", headers={"Accept": "application/json"}
+            )
+            with urllib.request.urlopen(request, timeout=3) as response:
+                if response.status == 200:
+                    atexit.register(_stop_gemma_server)
+                    print("[Step 03] llama-server ready", flush=True)
+                    return _GEMMA_BASE_URL
+        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError) as exc:
+            last_error = type(exc).__name__
+        time.sleep(0.3)
+    _stop_gemma_server()
+    raise TimeoutError(f"llama-server health check timed out: {last_error}")
+
+
+def _call_gemma(prompt, temperature, max_tokens):
+    base_url = _start_gemma_server()
+    payload = {
+        "model": _GEMMA_MODEL_ID,
+        "messages": [{"role": "user", "content": str(prompt).rstrip()}],
+        "temperature": float(temperature),
+        "max_tokens": int(max_tokens),
+        "stream": False,
+        "response_format": {"type": "json_object"},
+        "reasoning_budget": 0,
+    }
+    request = urllib.request.Request(
+        base_url + "/v1/chat/completions",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        method="POST",
+    )
+    started = time.monotonic()
+    timeout = max(60, int(os.getenv("STEP03_INFERENCE_TIMEOUT", "1800")))
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"Gemma-4-E4B-it inference failed: {type(exc).__name__}: {exc}") from exc
+    choices = result.get("choices") if isinstance(result, dict) else None
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        raise ValueError("Gemma response contains no choices.")
+    message = choices[0].get("message", {})
+    content = message.get("content") if isinstance(message, dict) else None
+    if isinstance(content, list):
+        content = "".join(
+            item.get("text", "") for item in content
+            if isinstance(item, dict) and isinstance(item.get("text"), str)
+        )
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError("Gemma response contains no text.")
+    return content.strip(), round((time.monotonic() - started) * 1000, 2), result.get("usage")
+
+
+
 def configure_run_paths():
     global RUN_DIR, ARENA, OUTPUT
     input_override=os.getenv("STEP03_INPUT_PATH","").strip()
@@ -932,70 +1060,45 @@ def _api_execution_tier(model):
         pass
     return 99
 
-def get_models_for_role(role_selection, role_id, excluded_manufacturers=()):
-    roles=role_selection.get("roles")
-    role=roles.get(role_id) if isinstance(roles,dict) else None
-    if not isinstance(role,dict):
-        raise ValueError(f"Step 03 role selection is missing roles.{role_id}.")
-    excluded={str(x).strip().casefold() for x in excluded_manufacturers if str(x).strip()}
-    result=[];seen=set()
-    api_candidates=sorted(enumerate(role.get("api_candidates",[])),key=lambda pair:(_api_execution_tier(pair[1]),pair[0]))
-    for _,model in api_candidates:
-        origin=str(model.get("model_origin") or model.get("manufacturer","")).strip().casefold()
-        signature=model_signature(model)
-        if origin and origin not in excluded and signature not in seen:
-            result.append(model);seen.add(signature)
-    if role.get("import_fallbacks") and role_selection.get("_import_runtime_ready"):
-        allowed=set(role.get("import_fallbacks",[]))
-        local=ordered_import_candidates(
-            role_selection.get("_import_candidates",[]),
-            role_id,
-            set(role_selection.get("_validated_import_manifest_ids",[])),
-        )
-        for model in local:
-            origin=str(model.get("model_origin") or model.get("manufacturer","")).strip().casefold()
-            signature=model_signature(model)
-            if model.get("runtime_manifest_id") in allowed and origin and origin not in excluded and signature not in seen:
-                result.append(model);seen.add(signature)
-    if not result:
-        raise RuntimeError(f"No eligible API or validated Import model remains for roles.{role_id} after manufacturer separation.")
-    return result
-
-def invoke_step_role(role_selection, role_id, prompt, validator, excluded_manufacturers=(), temperature=.35, max_tokens=1800):
+def invoke_step_role(role_id, prompt, validator, temperature=.35, max_tokens=1800):
     role_label = ROLE_DISPLAY_NAMES[role_id]
-    candidates=get_models_for_role(role_selection, role_id, excluded_manufacturers)
-    failures=[]
-    from time import monotonic
-    started = monotonic()
+    started = time.monotonic()
     print(f"[Step 03] -> {role_label} started", flush=True)
-    for model in candidates:
+    request_prompt = prompt
+    for attempt in range(2):
         try:
-            retry_prompt=prompt
-            for attempt in range(2):
-                raw,elapsed,usage=invoke(model,retry_prompt,temperature=temperature,max_tokens=max_tokens)
-                try:
-                    value=validator(parse_model_json(raw))
-                except ValueError as exc:
-                    if attempt==0:
-                        retry_prompt=(
-                            prompt
-                            + "\n\nYour previous response failed JSON/schema validation: "
-                            + str(exc)[:500]
-                            + "\nReturn corrected valid JSON only and follow every schema constraint exactly."
-                        )
-                        continue
-                    raise
-                chosen={key:item for key,item in model.items() if not key.startswith("_")}
-                chosen.update({"duration_ms":elapsed,"usage":usage})
-                print(f"[Step 03] <- {role_label} completed ({monotonic()-started:.1f}s)", flush=True)
-                return value,chosen,failures
-        except Exception as exc:
-            failures.append({"provider":model.get("provider"),"model_id":model.get("model_id"),
-                "manufacturer":model.get("manufacturer"),"model_origin":model.get("model_origin"),
-                "access_type":model.get("access_type"),
-                "error":f"{type(exc).__name__}: {str(exc)[:500]}"})
-    print(f"[Step 03] !! {role_label} failed ({monotonic()-started:.1f}s)", flush=True)
-    raise RuntimeError(f"All configured {role_id} models failed: "+json.dumps(failures,ensure_ascii=False))
+            raw, elapsed, usage = _call_gemma(
+                request_prompt, temperature=temperature, max_tokens=max_tokens
+            )
+            value = validator(parse_model_json(raw))
+            metadata = {
+                "provider": "llama.cpp",
+                "model_id": _GEMMA_MODEL_ID,
+                "manufacturer": "Google",
+                "model_origin": "Google",
+                "duration_ms": elapsed,
+                "usage": usage,
+            }
+            print(
+                f"[Step 03] <- {role_label} completed ({time.monotonic()-started:.1f}s)",
+                flush=True,
+            )
+            return value, metadata, []
+        except ValueError as exc:
+            if attempt == 0:
+                request_prompt = (
+                    prompt
+                    + "\n\nYour previous response failed JSON/schema validation: "
+                    + str(exc)[:500]
+                    + "\nReturn corrected valid JSON only and follow every schema constraint exactly."
+                )
+                print(f"[Step 03] !! {role_label} validation retry (1/1)", flush=True)
+                continue
+            print(f"[Step 03] !! {role_label} failed ({time.monotonic()-started:.1f}s)", flush=True)
+            raise RuntimeError(f"{role_label} returned invalid JSON/schema: {exc}") from exc
+    raise RuntimeError(f"{role_label} did not produce a valid response.")
+
+
 
 def parse_model_json(raw):
     fence=chr(96)*3;raw=re.sub(r"^"+re.escape(fence)+r"(?:json)?\s*","",raw.strip(),flags=re.I);raw=re.sub(r"\s*"+re.escape(fence)+r"$","",raw)
@@ -1242,7 +1345,6 @@ def validate_quality_review(payload,allow_revise=True):
         "revision_instructions":instructions}
 
 def generate(force: bool = False):
-    role_selection = load_role_selection()
     step02_payload = load(ARENA)
     selected, source = get_selected_title(step02_payload)
     del step02_payload
@@ -1259,41 +1361,38 @@ def generate(force: bool = False):
         print("FORCE: replacing the existing Step_03_Script.json with the new script.")
 
     story_architecture, _, _ = invoke_step_role(
-        role_selection, "story_architect",
+        "story_architect",
         build_story_architect_prompt(selected, source),
         validate_story_architecture, temperature=.25, max_tokens=2200,
     )
 
     narrative_draft, _, _ = invoke_step_role(
-        role_selection, "narrative_writer",
+        "narrative_writer",
         build_narrative_writer_prompt(selected, source, story_architecture),
         lambda payload: validate_script_against_architecture(payload, selected['title'], story_architecture),
         temperature=.55, max_tokens=2400,
     )
 
-    edited_script, content_editor_model, _ = invoke_step_role(
-        role_selection, "content_editor",
+    edited_script, _, _ = invoke_step_role(
+        "content_editor",
         build_content_editor_prompt(selected, narrative_draft),
         lambda payload: validate_script_against_architecture(payload, selected['title'], story_architecture),
         temperature=.25, max_tokens=2400,
     )
 
     quality_review, _, _ = invoke_step_role(
-        role_selection, "quality_reviewer",
+        "quality_reviewer",
         build_quality_reviewer_prompt(selected, edited_script, source, 0, 3),
         lambda payload: validate_quality_review(payload, allow_revise=True),
         temperature=.1, max_tokens=2200,
-        excluded_manufacturers=(
-            content_editor_model.get("model_origin") or content_editor_model.get("manufacturer", ""),
-        ),
     )
     final_script = edited_script
     revision_round = 0
 
     while quality_review["decision"] == "REVISE" and revision_round < 3:
         revision_round += 1
-        revised, revision_content_editor_model, _ = invoke_step_role(
-            role_selection, "content_editor",
+        revised, _, _ = invoke_step_role(
+            "content_editor",
             build_content_editor_prompt(
                 selected, final_script, quality_review["revision_instructions"], revision_round, 3
             ),
@@ -1302,14 +1401,10 @@ def generate(force: bool = False):
         )
         final_script = revised
         quality_review, _, _ = invoke_step_role(
-            role_selection, "quality_reviewer",
+            "quality_reviewer",
             build_quality_reviewer_prompt(selected, final_script, source, revision_round, 3),
             lambda payload: validate_quality_review(payload, allow_revise=revision_round < 3),
             temperature=.1, max_tokens=2200,
-            excluded_manufacturers=(
-                revision_content_editor_model.get("model_origin")
-                or revision_content_editor_model.get("manufacturer", ""),
-            ),
         )
 
     decision = quality_review["decision"]
