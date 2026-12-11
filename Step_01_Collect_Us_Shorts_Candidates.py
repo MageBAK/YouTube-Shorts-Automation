@@ -172,7 +172,7 @@ def load_category_data(path: Path) -> list[dict[str, Any]]:
 
 
 def video_category_id_exists(path: Path, video_category_id: str | int) -> bool:
-    """Return True if the requested videoCategoryId already appears in Step 01 JSON."""
+    """Check whether Step 01 JSON already contains this videoCategoryId."""
     payload = json.loads(path.read_text(encoding="utf-8"))
     target = str(video_category_id)
 
@@ -183,10 +183,13 @@ def video_category_id_exists(path: Path, video_category_id: str | int) -> bool:
             for key, item in value.items():
                 if key in {"id", "category_id", "videoCategoryId"} and str(item) == target:
                     return True
-                if contains(item):
+                if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(key)) and isinstance(item, list):
+                    if any(str(category_id) == target for category_id in item):
+                        return True
+                if isinstance(item, (dict, list)) and contains(item):
                     return True
             return False
-        return isinstance(value, (int, str)) and str(value) == target
+        return False
 
     return contains(payload)
 
