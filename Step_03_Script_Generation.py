@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Step 03: create a reviewable Shorts script from the approved Step 02 title."""
 from __future__ import annotations
-import json,os,re,sys,tempfile,time,urllib.error,urllib.request,uuid
+import json,os,re,sys,tempfile,time,urllib.error,urllib.request
 from datetime import datetime,timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -29,7 +29,6 @@ def step_output(data_root, filename):
 
 
 import importlib
-import hashlib
 import json
 import os
 import re
@@ -639,7 +638,6 @@ def configure_run_paths():
     OUTPUT=Path(output_override).expanduser().resolve() if output_override else RUN_DIR/"Step_03_Script.json"
     if not ARENA.is_file():
         raise FileNotFoundError(f"Step 02 pipeline JSON was not found: {ARENA}")
-def timestamp():return datetime.now(timezone.utc).isoformat(timespec="seconds")
 def atomic_write_json(path,value):
     path.parent.mkdir(parents=True,exist_ok=True)
     temp_path=None
@@ -916,7 +914,7 @@ def _api_execution_tier(model):
         pass
     return 99
 
-def get_role_models(role_selection,arena,role_name,excluded_manufacturers=()):
+def get_role_models(role_selection, role_name, excluded_manufacturers=()):
     roles=role_selection.get("roles")
     role=roles.get(role_name) if isinstance(roles,dict) else None
     if not isinstance(role,dict):
@@ -945,8 +943,8 @@ def get_role_models(role_selection,arena,role_name,excluded_manufacturers=()):
         raise RuntimeError(f"No eligible API or validated Import model remains for roles.{role_name} after manufacturer separation.")
     return result
 
-def invoke_role(role_selection,arena,role_name,prompt,validator,excluded_manufacturers=(),temperature=.35,max_tokens=1800):
-    candidates=get_role_models(role_selection,arena,role_name,excluded_manufacturers)
+def invoke_role(role_selection, role_name, prompt, validator, excluded_manufacturers=(), temperature=.35, max_tokens=1800):
+    candidates=get_role_models(role_selection, role_name, excluded_manufacturers)
     failures=[]
     for model in candidates:
         try:
@@ -1013,52 +1011,33 @@ def load_step01_source():
     )
 
 
-def get_selected_title(arena):
-    if not isinstance(arena, list) or len(arena) != 2:
-        raise ValueError(
-            "Step_02_Title_Generator.json must be a two-item array: [title, thumbnail_text]."
-        )
-    title, thumbnail_text = arena
+def get_selected_title(step02_payload):
+    """Read only the two-value Step 02 handoff and restore Step 1 context separately."""
+    if not isinstance(step02_payload, list) or len(step02_payload) != 2:
+        raise ValueError("Step 02 result must be [title, thumbnail_text].")
+    title, thumbnail_text = step02_payload
     if not isinstance(title, str) or not title.strip():
         raise ValueError("Step 02 result item 1 must be the title.")
     if not isinstance(thumbnail_text, str) or not thumbnail_text.strip():
-        raise ValueError("Step 02 result item 2 must be the thumbnail text.")
-    title = title.strip()
-    thumbnail_text = thumbnail_text.strip()
+        raise ValueError("Step 02 result item 2 must be thumbnail_text.")
+    return {
+        "title": title.strip(),
+        "thumbnail_text": thumbnail_text.strip(),
+    }, load_step01_source()
 
-    identity = hashlib.sha256(
-        (title + "\\0" + thumbnail_text).encode("utf-8")
-    ).hexdigest()[:20]
-    selected = {
-        "candidate_id": f"AUTO_{identity}",
-        "title_type": "not_recorded",
-        "title": title,
-        "thumbnail_text": thumbnail_text,
-        "score": None,
-        "approval_method": "ai_auto",
-        "winner_reason": "Automatically selected by Step 02.",
-        "creative_advantage": "",
-        "pending_gates": [],
-    }
-    return selected, load_step01_source()
-
-
-def build_architect_prompt(arena,selected,source):
-    category=source.get("category_name") or "General"
-    trend_evidence=source.get("trend_evidence",[])
-    trend_examples=[
-        {"title":str(item.get("title",""))[:180],"description":str(item.get("description",""))[:300]}
-        for item in trend_evidence if isinstance(item,dict) and item.get("title")
+def build_architect_prompt(selected, source):
+    category = source.get("category_name") or "General"
+    trend_evidence = source.get("trend_evidence", [])
+    trend_examples = [
+        {"title": str(item.get("title", ""))[:180], "description": str(item.get("description", ""))[:300]}
+        for item in trend_evidence if isinstance(item, dict) and item.get("title")
     ][:8]
     return f"""You are the Script Architect. Design the story blueprint; do NOT write the finished narration.
 Approved title (preserve exactly): {selected['title']}
-Approved thumbnail text (support its promise; do not simply repeat it): {selected.get('thumbnail_text') or "(not supplied)"}
-Title type: {selected['title_type']}
+Approved thumbnail text (support its promise; do not simply repeat it): {selected['thumbnail_text']}
 Category: {category}
-Step 02 run ID: {arena.get('run_id','unknown')}
-Unresolved evidence gates: {json.dumps(selected.get('pending_gates',[]),ensure_ascii=False)}
-Step 01 trend title/description examples are inspiration only, never facts about the target video:
-{json.dumps(trend_examples,ensure_ascii=False)}
+Step 1 trend title/description examples are inspiration only, never facts about the target video:
+{json.dumps(trend_examples, ensure_ascii=False)}
 Create a coherent 5–9 beat structure for a 35–55 second YouTube Short.
 Each beat must state its narrative purpose and the key information the Writer should communicate.
 Plan a strong opening, logical development, and satisfying payoff.
@@ -1066,7 +1045,6 @@ Do not invent facts, statistics, quotations, sources, or details absent from the
 The Writer will convert each beat into spoken narration. Do not write dialogue or full narration.
 Return ONLY JSON:
 {{"story_angle":"...","core_promise":"...","audience_takeaway":"...","beats":[{{"beat_id":"beat_01","purpose":"...","key_point":"..."}}],"fact_safety_notes":["..."]}}"""
-
 
 def validate_architecture(payload):
     beats=payload.get("beats")
@@ -1097,27 +1075,25 @@ def validate_architecture(payload):
     return result
 
 
-def build_writer_prompt(arena,selected,source,architecture):
-    category=source.get("category_name") or "General"
-    trend_evidence=source.get("trend_evidence",[])
-    trend_examples=[
-        {"title":str(item.get("title",""))[:180],"description":str(item.get("description",""))[:300]}
-        for item in trend_evidence if isinstance(item,dict) and item.get("title")
+def build_writer_prompt(selected, source, architecture):
+    category = source.get("category_name") or "General"
+    trend_evidence = source.get("trend_evidence", [])
+    trend_examples = [
+        {"title": str(item.get("title", ""))[:180], "description": str(item.get("description", ""))[:300]}
+        for item in trend_evidence if isinstance(item, dict) and item.get("title")
     ][:8]
     return f"""You are the Script Writer. Write the spoken script using the approved Architect blueprint.
 Approved title (preserve exactly): {selected['title']}
-Approved thumbnail text (support its promise; do not simply repeat it): {selected.get('thumbnail_text') or "(not supplied)"}
-Title type: {selected['title_type']}
+Approved thumbnail text (support its promise; do not simply repeat it): {selected['thumbnail_text']}
 Category: {category}
-Step 02 run ID: {arena.get('run_id','unknown')}
 Architect blueprint:
-{json.dumps(architecture,ensure_ascii=False)}
+{json.dumps(architecture, ensure_ascii=False)}
 Requirements:
 - Write natural, engaging English for a general US audience.
 - Target 35–55 seconds, roughly 85–130 spoken words.
 - Fulfil the approved title and thumbnail promise without changing either.
-- Step 01 trend title/description examples are inspiration only, never facts about this target video:
-{json.dumps(trend_examples,ensure_ascii=False)}
+- Step 1 trend title/description examples are inspiration only, never facts about this target video:
+{json.dumps(trend_examples, ensure_ascii=False)}
 - Do not invent facts to make a trend example appear to describe this video.
 - Follow the Architect beats in order; each beat should become one sequential scene.
 - Use a strong spoken hook, coherent development, and a satisfying payoff.
@@ -1129,7 +1105,6 @@ Return ONLY JSON:
 {{"title":{json.dumps(selected['title'])},"language":"en","target_duration_seconds":45,
 "hook":"opening spoken sentence","ending":"final spoken sentence",
 "scenes":[{{"scene_id":"scene_01","narration":"..."}}]}}"""
-
 
 def build_editor_prompt(selected,script,revision_feedback=None,revision_round=0,max_revisions=3):
     revision = (
@@ -1148,24 +1123,25 @@ Return the complete revised script in the same JSON schema:
 Return ONLY JSON with title, language, target_duration_seconds, hook, ending, and scenes containing only scene_id and narration."""
 
 
-def build_judge_prompt(selected,script,source,revision_count=0,max_revisions=3):
-    category=source.get("category_name") or "General"
-    can_revise=revision_count<max_revisions
-    mode=(f"Choose APPROVE, REVISE, or REJECT. Rewrites already used: {revision_count}/{max_revisions}. REVISE only when another rewrite is available."
-          if can_revise else
-          f"FINAL DECISION: all {max_revisions} rewrites have been used. Choose only APPROVE or REJECT.")
+def build_judge_prompt(selected, script, source, revision_count=0, max_revisions=3):
+    category = source.get("category_name") or "General"
+    can_revise = revision_count < max_revisions
+    mode = (
+        f"Choose APPROVE, REVISE, or REJECT. Rewrites already used: {revision_count}/{max_revisions}. REVISE only when another rewrite is available."
+        if can_revise else
+        f"FINAL DECISION: all {max_revisions} rewrites have been used. Choose only APPROVE or REJECT."
+    )
     return f"""You are the independent AI Script Alignment Judge.
 Evaluate ONLY the script text. Do not evaluate images, visual prompts, subtitles, TTS, voice, music, SFX, or editing.
 Approved title: {selected['title']}
-Approved thumbnail text: {selected.get('thumbnail_text') or "(not supplied)"}
+Approved thumbnail text: {selected['thumbnail_text']}
 Category: {category}
-Step 02 unresolved evidence gates: {json.dumps(selected.get('pending_gates',[]))}
 {mode}
 Judge these dimensions:
 1. Does the script fulfil the promises of the approved title and thumbnail text?
 2. Is the story coherent, complete, and engaging when spoken?
 3. Is the narration natural and paced for a 35–55 second Short?
-4. Are factual claims appropriately restrained and supported by the supplied context? Trend titles are inspiration only, not evidence.
+4. Are factual claims appropriately restrained and supported by the available Step 1 context? Trend titles are inspiration only, not evidence.
 Decision meanings:
 - APPROVE: ready for Step 04; the script must earn a score of at least 70.
 - REVISE: one specific editorial revision is necessary and likely to fix the script; only allowed while rewrites remain.
@@ -1176,35 +1152,7 @@ Score requirements:
 Return JSON only:
 {{"decision":"APPROVE|REVISE|REJECT","score":85,"reasons":["concise reason"],"revision_instructions":"specific editor instructions or empty string"}}
 Script:
-{json.dumps(script,ensure_ascii=False)}"""
-
-
-def normalize(payload,approved_title):
-    scenes=payload.get("scenes")
-    if not isinstance(scenes,list) or not 5<=len(scenes)<=9:
-        raise ValueError("Script must contain 5–9 scenes.")
-    narration_parts=[];normalized=[]
-    for i,scene in enumerate(scenes,1):
-        if not isinstance(scene,dict):
-            raise ValueError(f"Scene {i} is not an object.")
-        narration=re.sub(r"\s+"," ",str(scene.get("narration","")).strip())
-        if not narration:
-            raise ValueError(f"Scene {i} has empty narration.")
-        narration_parts.append(narration)
-        normalized.append({"scene_id":f"scene_{i:02d}","narration":narration})
-    full=" ".join(narration_parts)
-    # First/last scene narration are authoritative for hook and ending metadata.
-    hook=normalized[0]["narration"]
-    ending=normalized[-1]["narration"]
-    words=len(full.split())
-    if not 70<=words<=150:
-        raise ValueError(f"Narration must contain 70–150 words; received {words}.")
-    try:
-        duration=int(payload.get("target_duration_seconds",45))
-    except (TypeError,ValueError):
-        duration=45
-    return {"title":approved_title,"language":"en","target_duration_seconds":max(20,min(60,duration)),
-        "hook":hook,"ending":ending,"narration":full,"word_count":words,"scenes":normalized}
+{json.dumps(script, ensure_ascii=False)}"""
 
 def validate_architecture_aligned_script(payload,approved_title,architecture):
     script=normalize(payload,approved_title)
@@ -1236,18 +1184,6 @@ def validate_judge(payload,allow_revise=True):
         raise ValueError("Judge must provide revision_instructions for REVISE.")
     return {"decision":decision,"score":score,"reasons":[x.strip() for x in reasons],
         "revision_instructions":instructions}
-
-def script_job_identity(selected, source):
-    title_identity = re.sub(r"\s+", " ", selected["title"]).strip().casefold()
-    thumbnail_identity = re.sub(r"\s+", " ", selected.get("thumbnail_text") or "").strip().casefold()
-    return {
-        "category_id": str(source.get("category_id") or source.get("videoCategoryId") or ""),
-        "source_checkpoint": str(source.get("collected_at") or ""),
-        "selected_title_id": selected["candidate_id"],
-        "selected_title_identity": title_identity,
-        "selected_thumbnail_identity": thumbnail_identity,
-    }
-
 
 def load_step01_trend_evidence(source):
     source_timestamp = str(source.get("collected_at") or "")
@@ -1286,111 +1222,87 @@ def load_step01_trend_evidence(source):
 
 
 def generate(force: bool = False):
-    role_selection,arena=load_role_selection(),load(ARENA)
-    selected,source=get_selected_title(arena)
+    role_selection = load_role_selection()
+    step02_payload = load(ARENA)
+    selected, source = get_selected_title(step02_payload)
+    del step02_payload
     if not isinstance(source.get("trend_evidence"), list):
         source = {**source, "trend_evidence": load_step01_trend_evidence(source)}
-    job_identity=script_job_identity(selected,source)
-    if not job_identity["category_id"] or not job_identity["source_checkpoint"]:
-        raise ValueError("Step 02 source must include category_id and collected_at to establish a safe Script.json job identity.")
+
     if OUTPUT.exists():
-        if force:
-            print("FORCE: replacing the existing Step_03_Script.json after explicit manual confirmation.")
-        else:
-            existing = load(OUTPUT)
-            existing_identity = existing.get("source", {}).get("job_identity")
-            if existing_identity != job_identity:
-                raise RuntimeError(
-                    "Existing Step_03_Script.json belongs to a different Step 02 job. "
-                    "Preserve the existing review artifact; use --force only for an intentional replacement."
-                )
-            print("Refreshing the existing Step_03_Script.json for the same approved Step 02 job.")
+        if not force:
+            raise RuntimeError(
+                "Step_03_Script.json already exists and now stores only the script. "
+                "Use --force to replace it."
+            )
+        print("FORCE: replacing the existing Step_03_Script.json with the new script.")
 
-    failures={"architect":[],"writer":[],"editor":[],"judge":[]}
-    architecture,architect_model,architect_failures=invoke_role(
-        role_selection,arena,"script_architect",build_architect_prompt(arena,selected,source),
-        validate_architecture,temperature=.25,max_tokens=2200)
-    failures["architect"].extend(architect_failures)
+    architecture, _, _ = invoke_role(
+        role_selection, "script_architect",
+        build_architect_prompt(selected, source),
+        validate_architecture, temperature=.25, max_tokens=2200,
+    )
 
-    writer_raw,writer_model,writer_failures=invoke_role(
-        role_selection,arena,"script_writer",build_writer_prompt(arena,selected,source,architecture),
-        lambda payload: validate_architecture_aligned_script(payload,selected["title"],architecture),
-        temperature=.55,max_tokens=2400)
-    failures["writer"].extend(writer_failures)
+    writer_raw, _, _ = invoke_role(
+        role_selection, "script_writer",
+        build_writer_prompt(selected, source, architecture),
+        lambda payload: validate_architecture_aligned_script(payload, selected['title'], architecture),
+        temperature=.55, max_tokens=2400,
+    )
 
-    edited,editor_model,editor_failures=invoke_role(
-        role_selection,arena,"ai_editor",build_editor_prompt(selected,writer_raw),
-        lambda payload: validate_architecture_aligned_script(payload,selected["title"],architecture),
-        temperature=.25,max_tokens=2400)
-    failures["editor"].extend(editor_failures)
-    initial_editor_model=editor_model
-    revision_editor_models=[]
-    first_judge,judge_model,judge_failures=invoke_role(
-        role_selection,arena,"ai_judge",build_judge_prompt(selected,edited,source,0,3),
-        lambda payload: validate_judge(payload,allow_revise=True),temperature=.1,max_tokens=2200,
-        excluded_manufacturers=(editor_model.get("model_origin") or editor_model.get("manufacturer",""),))
-    failures["judge"].extend(judge_failures)
-    judge_history=[first_judge]
-    final_script=edited
-    final_judge=first_judge
-    revision_count=0
+    edited, editor_model, _ = invoke_role(
+        role_selection, "ai_editor",
+        build_editor_prompt(selected, writer_raw),
+        lambda payload: validate_architecture_aligned_script(payload, selected['title'], architecture),
+        temperature=.25, max_tokens=2400,
+    )
 
-    while final_judge["decision"]=="REVISE" and revision_count<3:
-        revision_count+=1
-        revised,revision_editor_model,editor_failures=invoke_role(
-            role_selection,arena,"ai_editor",
-            build_editor_prompt(selected,final_script,final_judge["revision_instructions"],revision_count,3),
-            lambda payload: validate_architecture_aligned_script(payload,selected["title"],architecture),
-            temperature=.25,max_tokens=2400)
-        failures["editor"].extend(editor_failures)
-        revision_editor_models.append(revision_editor_model)
-        final_script=revised
-        final_judge,judge_model,judge_failures=invoke_role(
-            role_selection,arena,"ai_judge",
-            build_judge_prompt(selected,final_script,source,revision_count,3),
-            lambda payload: validate_judge(payload,allow_revise=revision_count<3),
-            temperature=.1,max_tokens=2200,
-            excluded_manufacturers=(revision_editor_model.get("model_origin") or revision_editor_model.get("manufacturer",""),))
-        failures["judge"].extend(judge_failures)
-        judge_history.append(final_judge)
+    final_judge, _, _ = invoke_role(
+        role_selection, "ai_judge",
+        build_judge_prompt(selected, edited, source, 0, 3),
+        lambda payload: validate_judge(payload, allow_revise=True),
+        temperature=.1, max_tokens=2200,
+        excluded_manufacturers=(
+            editor_model.get("model_origin") or editor_model.get("manufacturer", ""),
+        ),
+    )
+    final_script = edited
+    revision_count = 0
 
-    decision=final_judge["decision"]
-    approved=decision=="APPROVE"
-    output={"schema_version":3,"script_id":str(uuid.uuid4()),"created_at":timestamp(),
-        "status":"approved" if approved else "awaiting_manual_review",
-        "source":{"arena_file":str(ARENA.relative_to(ROOT)),"arena_run_id":arena.get("run_id"),
-            "arena_category":source.get("category_name"),"category_id":source.get("category_id"),
-            "source_checkpoint_collected_at":source.get("collected_at"),"region_code":source.get("region_code"),
-            "job_identity":job_identity,"selected_title_id":selected["candidate_id"],
-            "selected_title_type":selected["title_type"],"selected_title_score":selected.get("score"),
-            "selected_thumbnail_text":selected.get("thumbnail_text") or None,
-            "approval_method":selected.get("approval_method"),"winner_reason":selected.get("winner_reason"),
-            "creative_advantage":selected.get("creative_advantage"),"unresolved_gates":selected.get("pending_gates",[])},
-        "architecture":architecture,"script":final_script,
-        "generation":{"pipeline":"Script Architect -> Script Writer -> Python Rule Engine -> AI Script Editor <-> AI Alignment Judge",
-            "scope":"script_only","max_rewrite_rounds":3,
-            "architect":{"role":"script_architect","selected_model":architect_model,"runs_once":True},
-            "writer":{"role":"script_writer","selected_model":writer_model},
-            "editor":{"role":"ai_editor","initial_model":initial_editor_model,
-                "revision_models":revision_editor_models,"revision_count":revision_count},
-            "judge":{"role":"ai_judge","selected_model":judge_model},"failed_candidates":failures},
-        "judge":{"decision":decision,"score":final_judge["score"],"reasons":final_judge["reasons"],
-            "revision_instructions":final_judge["revision_instructions"],"history":judge_history,
-            "revision_count":revision_count,"max_rewrite_rounds":3},
-        "approval":{"status":"approved" if approved else "pending",
-            "reviewed_at":timestamp() if approved else None,
-            "reviewer_note":"AI Alignment Judge approved the script." if approved else "AI Alignment Judge did not approve the script; manual review is required.",
-            "approval_method":"ai_judge_auto" if approved else None},
-        "instructions":"This Step 03 artifact contains script narration only. Step 04 may proceed only when status and approval.status are both approved."}
-    atomic_write_json(OUTPUT,output)
-    print(f"Judge decision: {decision} ({final_judge['score']}/100); rewrites: {revision_count}/3; saved {OUTPUT.relative_to(ROOT)}.")
+    while final_judge["decision"] == "REVISE" and revision_count < 3:
+        revision_count += 1
+        revised, revision_editor_model, _ = invoke_role(
+            role_selection, "ai_editor",
+            build_editor_prompt(
+                selected, final_script, final_judge["revision_instructions"], revision_count, 3
+            ),
+            lambda payload: validate_architecture_aligned_script(payload, selected['title'], architecture),
+            temperature=.25, max_tokens=2400,
+        )
+        final_script = revised
+        final_judge, _, _ = invoke_role(
+            role_selection, "ai_judge",
+            build_judge_prompt(selected, final_script, source, revision_count, 3),
+            lambda payload: validate_judge(payload, allow_revise=revision_count < 3),
+            temperature=.1, max_tokens=2200,
+            excluded_manufacturers=(
+                revision_editor_model.get("model_origin")
+                or revision_editor_model.get("manufacturer", ""),
+            ),
+        )
 
+    decision = final_judge["decision"]
+    atomic_write_json(OUTPUT, final_script)
+    print(
+        f"Judge decision: {decision} ({final_judge['score']}/100); "
+        f"rewrites: {revision_count}/3; saved script only to {OUTPUT.relative_to(ROOT)}."
+    )
 
 def main():
     import argparse
-    parser=argparse.ArgumentParser(description="Generate a reviewable script from the approved Step 02 title.")
+    parser=argparse.ArgumentParser(description="Generate a script from Step 02 title and thumbnail_text.")
     parser.add_argument("--force",action="store_true",
-        help="Replace an existing script artifact belonging to a different Step 02 job.")
+        help="Replace the existing script-only output file.")
     args=parser.parse_args()
     try:
         configure_run_paths()
