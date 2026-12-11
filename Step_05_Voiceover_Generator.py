@@ -392,7 +392,7 @@ async def generate(
         return
 
     destination = audio_path or (ROOT / settings.get("audio", {}).get("output_file", DEFAULT_AUDIO_PATH.name))
-    subtitle_destination = ROOT / settings.get("subtitles", {}).get("output_file", DEFAULT_SUBTITLE_PATH.name)
+    subtitle_destination = srt_path or (ROOT / settings.get("subtitles", {}).get("output_file", DEFAULT_SUBTITLE_PATH.name))
     if (destination.exists() or subtitle_destination.exists()) and not force:
         raise RuntimeError("Existing Step 05 audio or subtitle output was found. Use --force only for intentional regeneration.")
 
