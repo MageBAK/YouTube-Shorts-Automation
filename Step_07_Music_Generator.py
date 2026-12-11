@@ -292,13 +292,50 @@ def build_composition(script: list[str], subtitles: list[tuple[str, str]], plan:
             "mood": item["mood"],
             "chords_hz": chords,
         })
+    dominant_mood = max(
+        ("uplifting", "tense", "curious", "reflective"),
+        key=lambda mood: sum(1 for item in analyses if item["mood"] == mood),
+    )
+    visual_profile = {
+        key: round(sum(item["visual"][key] for item in analyses) / len(analyses), 3)
+        for key in ("brightness", "saturation", "contrast")
+    }
+    voice_profile = str(plan.get("voice_profile", ""))[:500]
+    speaker = str(plan.get("speaker", "")).strip()
+    music_profile = {
+        "profile_type": "dynamic_story_derived",
+        "topic_context": " ".join(script).strip()[:1200],
+        "dominant_mood": dominant_mood,
+        "mood_progression": [item["mood"] for item in analyses],
+        "energy_progression": [item["energy"] for item in analyses],
+        "voice": {
+            "speaker": speaker,
+            "profile": voice_profile,
+            "scene_directions": [
+                {
+                    "scene_id": scene_id,
+                    "emotion": str(direction.get("emotion", ""))[:120],
+                    "delivery": str(direction.get("delivery", ""))[:160],
+                    "pace": str(direction.get("pace", ""))[:120],
+                    "emphasis": str(direction.get("emphasis", ""))[:160],
+                }
+                for scene_id, direction in plan["scenes"].items()
+            ],
+        },
+        "visual_profile": visual_profile,
+        "tempo_bpm": bpm,
+        "key": NOTE_NAMES[root_note],
+        "mode": mode,
+        "design": "Original score derived per video; no fixed genre/profile presets.",
+    }
     return {
         "root_note": NOTE_NAMES[root_note],
         "mode": mode,
         "bpm": bpm,
         "average_energy": round(average_energy, 3),
-        "voice_profile": str(plan.get("voice_profile", ""))[:500],
-        "speaker": plan.get("speaker"),
+        "voice_profile": voice_profile,
+        "speaker": speaker,
+        "music_profile": music_profile,
         "scenes": analyses,
         "timeline": timeline,
     }
@@ -405,6 +442,7 @@ def main() -> None:
                 "voice_profile": arrangement["voice_profile"],
                 "selected_speaker": arrangement["speaker"],
                 "average_energy": arrangement["average_energy"],
+                "dynamic_profile": arrangement["music_profile"],
                 "scene_arrangement": [
                     {key: value for key, value in item.items() if key != "chords_hz"}
                     for item in arrangement["timeline"]
