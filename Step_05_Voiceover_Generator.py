@@ -339,10 +339,25 @@ def build_scene_expressions(
 def validate_model_settings(settings: dict[str, Any], model: Any) -> None:
     speakers = model.get_supported_speakers()
     languages = model.get_supported_languages()
-    if settings["speaker"] not in speakers:
-        raise ValueError(f"Unsupported Qwen3-TTS speaker {settings['speaker']!r}. Available: {speakers}")
-    if settings["language"] not in languages:
-        raise ValueError(f"Unsupported Qwen3-TTS language {settings['language']!r}. Available: {languages}")
+
+    # Match case-insensitively, then use the exact ID returned by Qwen3-TTS.
+    speaker_map = {str(speaker).strip().casefold(): str(speaker) for speaker in speakers}
+    requested_speaker = str(settings["speaker"]).strip()
+    canonical_speaker = speaker_map.get(requested_speaker.casefold())
+    if canonical_speaker is None:
+        raise ValueError(
+            f"Unsupported Qwen3-TTS speaker {requested_speaker!r}. Available: {speakers}"
+        )
+    settings["speaker"] = canonical_speaker
+
+    requested_language = str(settings["language"]).strip()
+    language_map = {str(language).strip().casefold(): str(language) for language in languages}
+    canonical_language = language_map.get(requested_language.casefold())
+    if canonical_language is None:
+        raise ValueError(
+            f"Unsupported Qwen3-TTS language {requested_language!r}. Available: {languages}"
+        )
+    settings["language"] = canonical_language
 
 
 def load_tts_model(settings: dict[str, Any]) -> Any:
