@@ -106,6 +106,13 @@ jobs:
             echo "::error::Required Step 99 candidate data not found: $INPUT_PATH"
             exit 1
           fi
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("Step_99_Upload_Completed.json").read_text(encoding="utf-8"))
+          if not isinstance(data, dict) or not isinstance(data.get("videos"), list) or not data["videos"]:
+              raise SystemExit("Step 99 has no collected videos yet; run Step 01 first.")
+          PY
           echo "STEP02_INPUT_PATH=$GITHUB_WORKSPACE/$INPUT_PATH" >> "$GITHUB_ENV"
           echo "STEP02_OUTPUT_PATH=$GITHUB_WORKSPACE/Step_02_Shorts_Title_Generator.json" >> "$GITHUB_ENV"
 
