@@ -107,7 +107,7 @@ jobs:
             exit 1
           fi
           echo "STEP02_INPUT_PATH=$GITHUB_WORKSPACE/$INPUT_PATH" >> "$GITHUB_ENV"
-          echo "STEP02_OUTPUT_PATH=$GITHUB_WORKSPACE/Step_02_Shorts_Title_Pipeline.json" >> "$GITHUB_ENV"
+          echo "STEP02_OUTPUT_PATH=$GITHUB_WORKSPACE/Step_02_Shorts_Title_Generator.json" >> "$GITHUB_ENV"
 
       - name: Run title generator
         id: run_step02
@@ -118,24 +118,24 @@ jobs:
         if: steps.run_step02.outcome != 'success'
         shell: bash
         run: |
-          if [ ! -s Step_02_Shorts_Title_Pipeline.json ]; then
+          if [ ! -s Step_02_Shorts_Title_Generator.json ]; then
             echo "Step 02 failed before producing its JSON output."
             exit 0
           fi
           python - <<'PY'
           import json
           from pathlib import Path
-          data = json.loads(Path("Step_02_Shorts_Title_Pipeline.json").read_text(encoding="utf-8"))
+          data = json.loads(Path("Step_02_Shorts_Title_Generator.json").read_text(encoding="utf-8"))
           print("STATUS:", data.get("status"))
           print("ATTEMPTS:", json.dumps(data.get("attempts"), ensure_ascii=False, indent=2))
           print("FAILED:", json.dumps(data.get("generation_failed"), ensure_ascii=False, indent=2))
           PY
 
       - name: Commit generated Step 02 Pipeline JSON
-        if: always() && hashFiles('Step_02_Shorts_Title_Pipeline.json') != ''
+        if: always() && hashFiles('Step_02_Shorts_Title_Generator.json') != ''
         shell: bash
         run: |
-          OUTPUT_PATH="Step_02_Shorts_Title_Pipeline.json"
+          OUTPUT_PATH="Step_02_Shorts_Title_Generator.json"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add "$OUTPUT_PATH"
