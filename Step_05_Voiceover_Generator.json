@@ -9,7 +9,7 @@
     "gpu_dtype": "bfloat16"
   },
   "audio": {
-    "output_file": "Step_05_Voiceover.mp3",
+    "output_file": "Step_05_Voiceover_Generator.mp3",
     "format": "mp3",
     "quality": 2
   },
@@ -45,5 +45,9 @@
         "instruction": "Close with confident, memorable documentary narration and a natural final emphasis."
       }
     }
+  },
+  "subtitles": {
+    "output_file": "Step_05_Voiceover_Generator.srt",
+    "format": "srt"
   }
 }
