@@ -37,7 +37,7 @@ jobs:
           set -euo pipefail
           mkdir -p "${RUNNER_TEMP}/llama-prebuilt"
           RELEASE_URL="https://github.com/ggml-org/llama.cpp/releases/download/b13093/llama-b13093-bin-ubuntu-x64.tar.gz"
-          curl --fail --location --retry 3 "$RELEASE_URL" --output "${RUNNER_TEMP}/llama-prebuilt.tar.gz"
+          curl --silent --show-error --fail --location --retry 3 "$RELEASE_URL" --output "${RUNNER_TEMP}/llama-prebuilt.tar.gz"
           tar -xzf "${RUNNER_TEMP}/llama-prebuilt.tar.gz" -C "${RUNNER_TEMP}/llama-prebuilt"
           SERVER="$(find "${RUNNER_TEMP}/llama-prebuilt" -type f -name llama-server -print -quit)"
           if [ -z "$SERVER" ]; then
@@ -70,10 +70,11 @@ jobs:
         if: steps.model-cache.outputs.cache-hit != 'true'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_PROGRESS_BARS: "1"
         shell: bash
         run: |
           mkdir -p "${RUNNER_TEMP}/step02-model"
-          python -m pip install huggingface_hub
+          python -m pip install --quiet --disable-pip-version-check huggingface_hub
           python - <<'PY'
           import os
           from huggingface_hub import hf_hub_download
@@ -120,7 +121,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add "$OUTPUT_PATH"
-          git commit -m "Generate Step 02 Shorts title candidates"
+          git commit --quiet -m "Generate Step 02 Shorts title candidates"
           # Rebase the generated artifact onto the latest branch tip before pushing.
-          git pull --rebase origin "$GITHUB_REF_NAME"
-          git push origin "HEAD:$GITHUB_REF_NAME"
+          git pull --quiet --rebase origin "$GITHUB_REF_NAME"
+          git push --quiet origin "HEAD:$GITHUB_REF_NAME"
