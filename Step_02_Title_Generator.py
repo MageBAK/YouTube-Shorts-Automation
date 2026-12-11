@@ -1512,7 +1512,7 @@ def best_passing_candidate(rows, title_type):
                 )
                 if status == "pending"
             ]
-            # Partial Lock is an internal generation-state lock, never approval:
+            # Partial Lock is an internal generation-state lock, not a final winner:
             # all non-pending gates must pass, at least one gate must be pending,
             # and the normalized score must meet PARTIAL_LOCK_MIN_SCORE (85).
             # No AI-selected overall winner exists; Python selects independently by title type.
@@ -1543,8 +1543,8 @@ def best_passing_candidate(rows, title_type):
     return ranked[0] if ranked else None
 
 
-def is_human_review_eligible(row: dict[str, Any]) -> bool:
-    """Allow pending, but never failed, Hard Gates into the >=75 human-review queue."""
+def is_selection_eligible(row: dict[str, Any]) -> bool:
+    """Allow pending, but never failed, Hard Gates for automatic winner selection."""
     evaluation = row.get("evaluation")
     if not isinstance(evaluation, dict) or evaluation.get("semantic_duplicate") is True:
         return False
@@ -1995,7 +1995,7 @@ def run_pipeline() -> dict[str, Any]:
         if not selected:
             if partial:
                 has_valid_target = any(
-                    row.get("type") == missing_type and is_human_review_eligible(row)
+                    row.get("type") == missing_type and is_selection_eligible(row)
                     for row in all_evaluated
                 )
                 action = state.record_partial_lock_empty(has_valid_target)
@@ -2234,7 +2234,7 @@ def run_pipeline() -> dict[str, Any]:
     if not path_b and not state.complete and state.attempt_count >= MAX_ATTEMPTS:
         target_types = {state.missing_type} if state.partial_lock else {"direct", "curiosity"}
         has_valid_candidate = any(
-            row.get("type") in target_types and is_human_review_eligible(row)
+            row.get("type") in target_types and is_selection_eligible(row)
             for row in all_evaluated
         )
         path_b = not has_valid_candidate
@@ -2242,7 +2242,7 @@ def run_pipeline() -> dict[str, Any]:
     # Select exactly one winner from all AI-evaluated, non-duplicate candidates.
     eligible = [
         row for row in all_evaluated
-        if is_human_review_eligible(row)
+        if is_selection_eligible(row)
     ]
     ranked = stable_candidate_sort([
         {
