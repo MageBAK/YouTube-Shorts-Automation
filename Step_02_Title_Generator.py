@@ -20,6 +20,16 @@ from typing import Any, Iterable
 _RUN_NAME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})_(\d{3,})$")
 _STEP01_OUTPUT_NAME = "Step_01_Collect_Candidates.json"
 _LEGACY_STEP01_OUTPUT_NAME = "Step_01_YT_Most_Population.json"
+_THINK_TAG_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
+_WHITESPACE_RE = re.compile(r"\s+")
+_PUNCTUATION_RE = re.compile(r"[^\w\s]", re.UNICODE)
+_LENGTH_TOKEN_RE = re.compile(r"[$€£¥]?\w+(?:[.,]\d+)?(?:[+#%]+)?", re.UNICODE)
+_ASCII_WORD_RE = re.compile(r"[A-Za-z0-9]+")
+_THUMBNAIL_WORD_RE = re.compile(r"[A-Za-z0-9]+(?:['’][A-Za-z0-9]+)?")
+_JSON_FENCE_OPEN_RE = re.compile(r"^\x60{3}(?:json)?\s*", re.IGNORECASE)
+_JSON_FENCE_CLOSE_RE = re.compile(r"\s*\x60{3}$")
+_TRAILING_COMMA_RE = re.compile(r",\s*([}\]])")
+_GITHUB_OUTPUT_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 def current_run_dir(data_root):
     candidates = [
         path for path in data_root.iterdir()
@@ -213,7 +223,7 @@ def _call_gemma(
         )
     if not isinstance(content, str) or not content.strip():
         raise ValueError("Gemma-4-E4B-it response contains no text.")
-    content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
+    content = _THINK_TAG_RE.sub("", content).strip()
     return content
 
 
@@ -310,7 +320,7 @@ def validate_ai_editor_output(payload, rows):
         if not isinstance(thumbnail_text, str) or not thumbnail_text.strip():
             raise ValueError("Refiner returned empty thumbnail text")
         edits[candidate_id] = {
-            "title": re.sub(r"\s+", " ", title).strip(),
+            "title": _WHITESPACE_RE.sub(" ", title).strip(),
             "thumbnail_text": thumbnail_text.strip(),
         }
     if set(edits) != expected:
@@ -584,8 +594,8 @@ DEFAULT_FORBIDDEN_TERMS = (
 
 def normalize_title(value: str) -> str:
     value = unicodedata.normalize("NFKC", str(value)).casefold()
-    value = re.sub(r"[^\w\s]", " ", value, flags=re.UNICODE)
-    return re.sub(r"\s+", " ", value).strip()
+    value = _PUNCTUATION_RE.sub(" ", value)
+    return _WHITESPACE_RE.sub(" ", value).strip()
 
 
 STOP_WORDS = {
@@ -615,7 +625,7 @@ def _stem_token(word: str) -> str:
 def title_tokens(value: str) -> set[str]:
     normalized = unicodedata.normalize("NFKC", str(value)).casefold()
     # Keep Unicode words and meaningful title markers such as $100, 100%, and C++.
-    tokens = re.findall(r"[$€£¥]?\w+(?:[.,]\d+)?(?:[+#%]+)?", normalized, flags=re.UNICODE)
+    tokens = _LENGTH_TOKEN_RE.findall(normalized)
     return {
         _stem_token(word)
         for word in tokens
@@ -705,8 +715,8 @@ def apply_python_rules(
         reasons.extend(thumbnail_copy_violations(candidate_thumbnail))
         if candidate_thumbnail and jaccard_similarity(title, candidate_thumbnail) >= thumbnail_jaccard_limit:
             reasons.append("thumbnail_jaccard_ge_0_50")
-        title_terms = [word.casefold() for word in re.findall(r"[A-Za-z0-9]+", title)]
-        copy_terms = [word.casefold() for word in re.findall(r"[A-Za-z0-9]+", candidate_thumbnail)]
+        title_terms = [word.casefold() for word in _ASCII_WORD_RE.findall(title)]
+        copy_terms = [word.casefold() for word in _ASCII_WORD_RE.findall(candidate_thumbnail)]
         stop_words = {"a", "an", "the", "to", "of", "and", "or", "in", "on", "is", "it", "for", "with", "at", "by"}
         title_content = [word for word in title_terms if word not in stop_words]
         copy_content = [word for word in copy_terms if word not in stop_words]
@@ -900,8 +910,6 @@ def atomic_save_json(path: Path, value: dict[str, Any]) -> None:
         with temporary.open("w", encoding="utf-8") as stream:
             json.dump(value, stream, ensure_ascii=False, indent=2)
             stream.write("\n")
-            stream.flush()
-            os.fsync(stream.fileno())
         os.replace(temporary, path)
     finally:
         try:
@@ -954,25 +962,28 @@ def _repair_json_string_quotes(raw: str) -> str:
 
 
 def parse_json(raw: str) -> dict[str, Any]:
-    fence = chr(96) * 3
-    raw = re.sub(r"^" + re.escape(fence) + r"(?:json)?\s*", "", raw.strip(), flags=re.I)
-    raw = re.sub(r"\s*" + re.escape(fence) + r"$", "", raw)
-    start, end = raw.find("{"), raw.rfind("}")
-    if start < 0 or end <= start:
-        raise ValueError("Model response did not contain JSON")
-    raw = raw[start:end + 1]
+    raw = raw.strip()
     try:
         value = json.loads(raw)
-    except json.JSONDecodeError as original_error:
-        repaired = _repair_json_string_quotes(raw)
-        repaired = re.sub(r",\s*([}\]])", r"\1", repaired)
+    except json.JSONDecodeError:
+        cleaned = _JSON_FENCE_OPEN_RE.sub("", raw)
+        cleaned = _JSON_FENCE_CLOSE_RE.sub("", cleaned)
+        start, end = cleaned.find("{"), cleaned.rfind("}")
+        if start < 0 or end <= start:
+            raise ValueError("Model response did not contain JSON")
+        candidate = cleaned[start:end + 1]
         try:
-            value = json.loads(repaired)
-        except json.JSONDecodeError as repair_error:
-            raise ValueError(
-                "Model response JSON could not be repaired "
-                f"(original: {original_error}; repaired: {repair_error})"
-            ) from repair_error
+            value = json.loads(candidate)
+        except json.JSONDecodeError as original_error:
+            repaired = _repair_json_string_quotes(candidate)
+            repaired = _TRAILING_COMMA_RE.sub(r"\1", repaired)
+            try:
+                value = json.loads(repaired)
+            except json.JSONDecodeError as repair_error:
+                raise ValueError(
+                    "Model response JSON could not be repaired "
+                    f"(original: {original_error}; repaired: {repair_error})"
+                ) from repair_error
     if not isinstance(value, dict):
         raise ValueError("Model response must be a JSON object")
     return value
@@ -1007,10 +1018,10 @@ def trend_data(videos: dict[str, Any]) -> dict[str, Any]:
             if isinstance(title, str) and title.strip()
         ][:50]
     rows = rows[:50]
-    titles = [{"title": re.sub(r"\s+", " ", row["title"]).strip()} for row in rows]
+    titles = [{"title": _WHITESPACE_RE.sub(" ", row["title"]).strip()} for row in rows]
     evidence = []
     for rank, row in enumerate(rows, 1):
-        item = {"rank": rank, "title": re.sub(r"\s+", " ", row["title"]).strip()}
+        item = {"rank": rank, "title": _WHITESPACE_RE.sub(" ", row["title"]).strip()}
         if row["description"]:
             item["description"] = row["description"][:500]
         evidence.append(item)
@@ -1136,8 +1147,14 @@ def call_role(
             }
             last_error = failure["error"]
             elapsed = time.monotonic() - started_at
+            retry_state = (
+                f"retrying ({retry_index + 2}/{max_json_retries})"
+                if retry_index + 1 < max_json_retries
+                else "no retries remain"
+            )
             print(
-                f"[Step 02] !! {role_label} invalid response ({elapsed:.1f}s): {type(exc).__name__}",
+                f"[Step 02] !! {role_label} invalid response "
+                f"({elapsed:.1f}s): {type(exc).__name__}; {retry_state}",
                 flush=True,
             )
             failures.append(failure)
@@ -1285,7 +1302,7 @@ def thumbnail_copy_violations(text: str) -> list[str]:
         return ["thumbnail_empty"]
     normalized = text.strip()
     lines = normalized.splitlines() or [normalized]
-    words = re.findall(r"[A-Za-z0-9]+(?:['’][A-Za-z0-9]+)?", normalized)
+    words = _THUMBNAIL_WORD_RE.findall(normalized)
     reasons = []
     if len(words) > 5:
         reasons.append("thumbnail_over_5_words")
@@ -1313,7 +1330,7 @@ def validate_six_titles(payload):
             raise ValueError("Generator returned an empty title")
         if not isinstance(thumbnail_text, str) or not thumbnail_text.strip():
             raise ValueError("Generator returned empty thumbnail text")
-        title = re.sub(r"\s+", " ", title).strip()
+        title = _WHITESPACE_RE.sub(" ", title).strip()
         thumbnail_text = thumbnail_text.replace("\r\n", "\n").replace("\r", "\n").strip()
         issues = thumbnail_copy_violations(thumbnail_text)
         if issues:
@@ -2455,7 +2472,7 @@ def _write_github_output(name: str, value: str) -> None:
     output_path = os.getenv("GITHUB_OUTPUT", "").strip()
     if not output_path:
         return
-    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+    if not _GITHUB_OUTPUT_NAME_RE.fullmatch(name):
         raise ValueError("Invalid GitHub Actions output name.")
     if "\n" in value or "\r" in value:
         raise ValueError("GitHub Actions output values must be single-line.")
