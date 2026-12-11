@@ -13,6 +13,12 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from Step_04_Subtitle_Builder import (
+    build_output as build_step04_output,
+    load_script as load_step03_script,
+    validate_script as validate_step03_script,
+)
+
 ROOT = Path(__file__).resolve().parent
 STEP02_PATH = ROOT / "Step_02_Title_Generator.json"
 STEP03_PATH = ROOT / "Step_03_Script_Generation.json"
@@ -379,12 +385,34 @@ async def generate(
     subtitle_path: Path = STEP04_PATH,
     audio_path: Path | None = None,
     srt_path: Path | None = None,
+    approve_subtitles: bool = False,
 ) -> None:
     settings = load_settings()
     payload = load_json(subtitle_path)
-    if not isinstance(payload, dict):
-        raise ValueError("Step 04 subtitle file must contain a JSON object.")
-    blocks = validate_approved_subtitles(payload, require_approval=not preview_only)
+    subtitle_data_only = isinstance(payload, list)
+    if subtitle_data_only:
+        if not preview_only and not approve_subtitles:
+            raise ValueError(
+                "Review Step 04 scene/text pairs, then pass --approve-subtitles to continue."
+            )
+        if any(
+            not isinstance(row, list) or len(row) != 2
+            or not isinstance(row[0], str) or not isinstance(row[1], str) or not row[1].strip()
+            for row in payload
+        ):
+            raise ValueError("Step 04 data must contain [scene_id, non-empty text] pairs.")
+        script = validate_step03_script(load_step03_script(STEP03_PATH))
+        rebuilt = build_step04_output(script, subtitle_path)
+        expected_pairs = [[block["scene_id"], block["text"]] for block in rebuilt["blocks"]]
+        if payload != expected_pairs:
+            raise ValueError("Step 04 pairs do not match the ordered subtitles rebuilt from Step 03.")
+        payload = rebuilt
+    elif not isinstance(payload, dict):
+        raise ValueError("Step 04 subtitle file must be an object or ordered [scene_id, text] pairs.")
+    blocks = validate_approved_subtitles(
+        payload,
+        require_approval=not preview_only and not subtitle_data_only,
+    )
     context = load_story_context(blocks)
     expressions = build_scene_expressions(context, settings)
     if preview_only:
@@ -470,6 +498,11 @@ def main() -> None:
         action="store_true",
         help="Print the Step 02–04 context-aware expression plan without loading the TTS model.",
     )
+    parser.add_argument(
+        "--approve-subtitles",
+        action="store_true",
+        help="Confirm that the Step 04 scene/text pairs were reviewed.",
+    )
     args = parser.parse_args()
     asyncio.run(generate(
         force=args.force,
@@ -477,6 +510,7 @@ def main() -> None:
         subtitle_path=args.subtitle.resolve(),
         audio_path=args.audio.resolve() if args.audio else None,
         srt_path=args.srt.resolve() if args.srt else None,
+        approve_subtitles=args.approve_subtitles,
     ))
 
 
