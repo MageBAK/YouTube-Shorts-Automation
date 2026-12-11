@@ -240,7 +240,6 @@ jobs:
                   env.write(f"{variable}={path}\n")
           print("Gemma 4 model and mmproj paths registered for all following steps.")
           PY
-          PY
 
       - name: Generate, Verify, and Retry Voiceover
         shell: bash
