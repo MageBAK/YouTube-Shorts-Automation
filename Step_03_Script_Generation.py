@@ -1062,28 +1062,31 @@ def _api_execution_tier(model):
 
 def invoke_step_role(role_id, prompt, validator, temperature=.35, max_tokens=1800):
     role_label = ROLE_DISPLAY_NAMES[role_id]
-    started = time.monotonic()
-    print(f"[Step 03] -> {role_label} started", flush=True)
+    role_started = time.monotonic()
+    print(f"[Step 03] -> {role_label}: starting", flush=True)
     request_prompt = prompt
+
     for attempt in range(2):
+        attempt_started = time.monotonic()
+        print(f"[Step 03]    {role_label}: model request {attempt + 1}/2", flush=True)
         try:
             raw, elapsed, usage = _call_gemma(
                 request_prompt, temperature=temperature, max_tokens=max_tokens
             )
             value = validator(parse_model_json(raw))
-            metadata = {
+            print(
+                f"[Step 03] <- {role_label}: completed "
+                f"(model {elapsed / 1000:.1f}s, total {time.monotonic() - role_started:.1f}s)",
+                flush=True,
+            )
+            return value, {
                 "provider": "llama.cpp",
                 "model_id": _GEMMA_MODEL_ID,
                 "manufacturer": "Google",
                 "model_origin": "Google",
                 "duration_ms": elapsed,
                 "usage": usage,
-            }
-            print(
-                f"[Step 03] <- {role_label} completed ({time.monotonic()-started:.1f}s)",
-                flush=True,
-            )
-            return value, metadata, []
+            }, []
         except ValueError as exc:
             if attempt == 0:
                 request_prompt = (
@@ -1092,13 +1095,27 @@ def invoke_step_role(role_id, prompt, validator, temperature=.35, max_tokens=180
                     + str(exc)[:500]
                     + "\nReturn corrected valid JSON only and follow every schema constraint exactly."
                 )
-                print(f"[Step 03] !! {role_label} validation retry (1/1)", flush=True)
+                print(
+                    f"[Step 03] !! {role_label}: validation failed; retrying once "
+                    f"(attempt took {time.monotonic() - attempt_started:.1f}s)",
+                    flush=True,
+                )
                 continue
-            print(f"[Step 03] !! {role_label} failed ({time.monotonic()-started:.1f}s)", flush=True)
+            print(
+                f"[Step 03] !! {role_label}: failed validation after retry "
+                f"({time.monotonic() - role_started:.1f}s): {type(exc).__name__}: {exc}",
+                flush=True,
+            )
             raise RuntimeError(f"{role_label} returned invalid JSON/schema: {exc}") from exc
+        except Exception as exc:
+            print(
+                f"[Step 03] !! {role_label}: model request failed "
+                f"({time.monotonic() - role_started:.1f}s): {type(exc).__name__}: {exc}",
+                flush=True,
+            )
+            raise RuntimeError(f"{role_label} failed: {type(exc).__name__}: {exc}") from exc
+
     raise RuntimeError(f"{role_label} did not produce a valid response.")
-
-
 
 def parse_model_json(raw):
     fence=chr(96)*3;raw=re.sub(r"^"+re.escape(fence)+r"(?:json)?\s*","",raw.strip(),flags=re.I);raw=re.sub(r"\s*"+re.escape(fence)+r"$","",raw)
@@ -1345,12 +1362,18 @@ def validate_quality_review(payload,allow_revise=True):
         "revision_instructions":instructions}
 
 def generate(force: bool = False):
+    pipeline_started = time.monotonic()
+    print("[Step 03] === Script pipeline started ===", flush=True)
     step02_payload = load(ARENA)
     selected, source = get_selected_title(step02_payload)
     del step02_payload
-    print("[Step 03] Input loaded: Step 02 title + thumbnail_text", flush=True)
+    print(
+        f"[Step 03] Inputs ready: title + thumbnail_text; category={source.get('category_name', 'General')}",
+        flush=True,
+    )
     if not isinstance(source.get("trend_evidence"), list):
         source = {**source, "trend_evidence": load_step01_trend_evidence(source)}
+        print(f"[Step 03] Loaded {len(source['trend_evidence'])} Step 1 trend examples.", flush=True)
 
     if OUTPUT.exists():
         if not force:
@@ -1358,7 +1381,7 @@ def generate(force: bool = False):
                 "Step_03_Script.json already exists and now stores only the script. "
                 "Use --force to replace it."
             )
-        print("FORCE: replacing the existing Step_03_Script.json with the new script.")
+        print("[Step 03] FORCE: replacing the existing script output.", flush=True)
 
     story_architecture, _, _ = invoke_step_role(
         "story_architect",
@@ -1369,14 +1392,14 @@ def generate(force: bool = False):
     narrative_draft, _, _ = invoke_step_role(
         "narrative_writer",
         build_narrative_writer_prompt(selected, source, story_architecture),
-        lambda payload: validate_script_against_architecture(payload, selected['title'], story_architecture),
+        lambda payload: validate_script_against_architecture(payload, selected["title"], story_architecture),
         temperature=.55, max_tokens=2400,
     )
 
     edited_script, _, _ = invoke_step_role(
         "content_editor",
         build_content_editor_prompt(selected, narrative_draft),
-        lambda payload: validate_script_against_architecture(payload, selected['title'], story_architecture),
+        lambda payload: validate_script_against_architecture(payload, selected["title"], story_architecture),
         temperature=.25, max_tokens=2400,
     )
 
@@ -1391,12 +1414,17 @@ def generate(force: bool = False):
 
     while quality_review["decision"] == "REVISE" and revision_round < 3:
         revision_round += 1
+        print(
+            f"[Step 03] Quality Reviewer requested revision {revision_round}/3: "
+            f"{quality_review['revision_instructions']}",
+            flush=True,
+        )
         revised, _, _ = invoke_step_role(
             "content_editor",
             build_content_editor_prompt(
                 selected, final_script, quality_review["revision_instructions"], revision_round, 3
             ),
-            lambda payload: validate_script_against_architecture(payload, selected['title'], story_architecture),
+            lambda payload: validate_script_against_architecture(payload, selected["title"], story_architecture),
             temperature=.25, max_tokens=2400,
         )
         final_script = revised
@@ -1410,10 +1438,12 @@ def generate(force: bool = False):
     decision = quality_review["decision"]
     atomic_write_json(OUTPUT, final_script)
     print(
-        f"Quality Reviewer decision: {decision} ({quality_review['score']}/100); "
-        f"editor revisions: {revision_round}/3; saved script only to {OUTPUT.relative_to(ROOT)}."
+        f"[Step 03] Pipeline complete: Quality Reviewer {decision} "
+        f"({quality_review['score']}/100); revisions={revision_round}/3; "
+        f"elapsed={time.monotonic() - pipeline_started:.1f}s; saved script only to "
+        f"{OUTPUT.relative_to(ROOT)}.",
+        flush=True,
     )
-
 
 def main():
     import argparse
@@ -1423,7 +1453,11 @@ def main():
     args=parser.parse_args()
     try:
         configure_run_paths()
+        print(f"[Step 03] Input file: {ARENA}; output file: {OUTPUT}", flush=True)
         generate(force=args.force)
+    except Exception as exc:
+        print(f"[Step 03] Pipeline failed: {type(exc).__name__}: {exc}", flush=True)
+        raise
     finally:
         cleanup_runtime_workspace()
 
