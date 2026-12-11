@@ -25,10 +25,11 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Cache Gemma Inference Server
+      - name: Restore Gemma Inference Server Cache Quietly
         id: llama-cache
-        uses: actions/cache@v6
+        uses: ./.github/actions/quiet-cache
         with:
+          operation: restore
           path: ${{ runner.temp }}/llama-prebuilt
           key: llama-server-ubuntu-x64-${{ runner.os }}-b13093
 
@@ -62,8 +63,25 @@ jobs:
           chmod +x "$SERVER"
           echo "LLAMA_SERVER_PATH=$SERVER" >> "$GITHUB_ENV"
 
+      - name: Save Gemma Inference Server Cache Quietly
+        if: steps.llama-cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/quiet-cache
+        with:
+          operation: save
+          path: ${{ runner.temp }}/llama-prebuilt
+          key: llama-server-ubuntu-x64-${{ runner.os }}-b13093
+
+      - name: Restore Gemma Model Cache Quietly
+        id: model-cache
+        uses: ./.github/actions/quiet-cache
+        with:
+          operation: restore
+          path: ${{ runner.temp }}/step02-model/google_gemma-4-E4B-it-Q4_K_M.gguf
+          key: gemma-4-e4b-it-q4km-bartowski-v1
+
       - name: Download Gemma Script Generation Model Quietly
         id: download-model
+        if: steps.model-cache.outputs.cache-hit != 'true'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_HUB_DISABLE_PROGRESS_BARS: "1"
@@ -89,6 +107,14 @@ jobs:
             exit 1
           fi
           rm -f "$DOWNLOAD_LOG"
+
+      - name: Save Gemma Model Cache Quietly
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/quiet-cache
+        with:
+          operation: save
+          path: ${{ runner.temp }}/step02-model/google_gemma-4-E4B-it-Q4_K_M.gguf
+          key: gemma-4-e4b-it-q4km-bartowski-v1
 
       - name: Configure Gemma Runtime Resources
         shell: bash
