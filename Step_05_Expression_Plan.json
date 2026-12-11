@@ -1,64 +1,64 @@
 {
   "schema_version": 1,
   "speaker": "ryan",
-  "speaker_reason": "His dynamic, rhythmic drive is ideal for the dramatic, investigative, and high-impact tone required for a documentary about hidden wealth.",
-  "voice_profile": "Maintain a serious, authoritative, and slightly dramatic documentary tone throughout.",
+  "speaker_reason": "His dynamic, rhythmic drive is ideal for the investigative, high-stakes tone required for a documentary about hidden wealth and struggle.",
+  "voice_profile": "Maintain a strong, rhythmic, and authoritative documentary tone, leaning into dramatic contrast.",
   "scenes": {
     "hook": {
       "label": "The Premise",
       "emotion": "Intriguing",
       "delivery": "Measured and deliberate",
-      "pace": "Slow",
-      "emphasis": "The contrast between wealth and poverty",
-      "instruction": "Deliver this line with a sense of dramatic contemplation, drawing the listener into the mystery."
+      "pace": "Slow and impactful",
+      "emphasis": "Immense wealth existing in the heart of the most impoverished setting.",
+      "instruction": "Deliver this line with a sense of profound contrast, drawing the listener into the mystery."
     },
     "scene_01": {
       "label": "The Setting",
       "emotion": "Gritty",
-      "delivery": "Descriptive and heavy",
-      "pace": "Steady",
-      "emphasis": "Struggle and cramped living",
-      "instruction": "Speak with a grounded, rough texture, emphasizing the harsh reality of the environment."
+      "delivery": "Steady and descriptive",
+      "pace": "Natural, slightly heavy",
+      "emphasis": "Tough, defined by struggle and cramped living.",
+      "instruction": "Maintain a grounded, slightly rough tone to establish the harsh reality of the environment."
     },
     "scene_02": {
       "label": "The Introduction",
       "emotion": "Observational",
-      "delivery": "Neutral but watchful",
-      "pace": "Moderate",
-      "emphasis": "Not standing out at first",
-      "instruction": "Maintain a subtle, investigative tone, as if the narrator is watching the scene unfold."
+      "delivery": "Low intensity, narrative",
+      "pace": "Steady",
+      "emphasis": "Just another person among the crowd.",
+      "instruction": "Speak this section with a sense of quiet observation, making the subject seem unremarkable at first."
     },
     "scene_03": {
-      "label": "The Discovery",
+      "label": "The Anomaly",
       "emotion": "Sharp realization",
-      "delivery": "Sudden, focused",
+      "delivery": "Sudden, precise",
       "pace": "Slightly quickened",
-      "emphasis": "Expensive watch",
-      "instruction": "Deliver this line with a sudden, decisive emphasis on the watch, highlighting the contrast."
+      "emphasis": "An expensive watch shines on his wrist, a small bit of polish against the dirt.",
+      "instruction": "Deliver the line with a sudden, sharp emphasis on the contrast between the watch and the dirt."
     },
     "scene_04": {
       "label": "The Calm",
-      "emotion": "Pensive",
+      "emotion": "Mysterious",
       "delivery": "Controlled and reflective",
-      "pace": "Slow",
-      "emphasis": "Quiet distance",
-      "instruction": "Speak with a sense of quiet mystery, emphasizing the internal separation of the man from his surroundings."
+      "pace": "Measured",
+      "emphasis": "A quiet distance between him and the surrounding hurry.",
+      "instruction": "Slow the pace slightly here, emphasizing the internal calm and the sense of separation."
     },
     "scene_05": {
       "label": "The Reveal",
-      "emotion": "Declarative",
+      "emotion": "Dramatic",
       "delivery": "Building intensity",
-      "pace": "Moderate to quick",
-      "emphasis": "Fortune far beyond this area",
-      "instruction": "Build the intensity here, delivering the reveal with strong, undeniable conviction."
+      "pace": "Accelerating slightly",
+      "emphasis": "A fortune far beyond this area.",
+      "instruction": "Build the intensity toward the end of the sentence, delivering the scale of the fortune with dramatic weight."
     },
     "ending": {
-      "label": "The Secret",
-      "emotion": "Somber",
-      "delivery": "Whispered/Low register",
-      "pace": "Very slow",
-      "emphasis": "Silent, hidden world",
-      "instruction": "End the narration with a lingering, low-key tone, emphasizing the secrecy and finality of the statement."
+      "label": "The Conclusion",
+      "emotion": "Conclusive",
+      "delivery": "Soft and lingering",
+      "pace": "Slow and deliberate",
+      "emphasis": "A secret kept under the dust.",
+      "instruction": "End the narration with a slow, conclusive tone, letting the final phrase hang in the air to emphasize the secrecy."
     }
   }
 }
