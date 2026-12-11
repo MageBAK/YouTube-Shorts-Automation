@@ -113,11 +113,11 @@ def omni_phase(work):
         "-n", "512", "--audio", str(AUDIO), "--prompt", prompt,
     ]
     result = subprocess.run(command, check=True, capture_output=True, text=True, timeout=2400)
-    output = (result.stdout or "") + "\n" + (result.stderr or "")
+    output = result.stdout or ""
     parsed = None
     end = output.rfind("}")
     if end >= 0:
-        for match in re.finditer(r"\\{", output):
+        for match in re.finditer(r"\{", output):
             try:
                 candidate = json.loads(output[match.start():end + 1])
             except json.JSONDecodeError:
@@ -126,7 +126,7 @@ def omni_phase(work):
                 parsed = candidate
                 break
     if parsed is None:
-        raise RuntimeError("Qwen2.5-Omni did not return valid review JSON. " + output[-2500:])
+        raise RuntimeError("Qwen2.5-Omni did not return valid review JSON. " + output[-2500:] + (result.stderr or "")[-1000:])
     score = float(parsed.get("overall_score", 0))
     review_cfg = load(CFG)
     min_score = float(review_cfg.get("omni_min_score", 3.5))
