@@ -145,15 +145,42 @@ jobs:
           echo "MKL_NUM_THREADS=$(nproc)" >> "$GITHUB_ENV"
 
 
+      - name: Restore llama.cpp runtime binaries quietly
+        id: llama-bin-cache
+        uses: ./.github/actions/quiet-cache
+        with:
+          operation: restore
+          path: ${{ runner.temp }}/llama.cpp/build/bin
+          key: llama-cpp-bin-${{ runner.os }}-e43fe3ba5c48839c749b328a44ea35cd85ce93df-step05-cpu-v1
+
       - name: Build llama.cpp Audio Runtime
+        if: steps.llama-bin-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install --yes --no-install-recommends build-essential cmake git libcurl4-openssl-dev
-          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git "${RUNNER_TEMP}/llama.cpp"
+          git init "${RUNNER_TEMP}/llama.cpp"
+          git -C "${RUNNER_TEMP}/llama.cpp" remote add origin https://github.com/ggml-org/llama.cpp.git
+          git -C "${RUNNER_TEMP}/llama.cpp" fetch --quiet --depth 1 origin e43fe3ba5c48839c749b328a44ea35cd85ce93df
+          git -C "${RUNNER_TEMP}/llama.cpp" checkout --quiet FETCH_HEAD
           cmake -S "${RUNNER_TEMP}/llama.cpp" -B "${RUNNER_TEMP}/llama.cpp/build" -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=ON -DGGML_OPENMP=ON
           cmake --build "${RUNNER_TEMP}/llama.cpp/build" --config Release --target llama-cli llama-mtmd-cli -j2
+          test -x "${RUNNER_TEMP}/llama.cpp/build/bin/llama-cli"
+          test -x "${RUNNER_TEMP}/llama.cpp/build/bin/llama-mtmd-cli"
+
+      - name: Save llama.cpp runtime binaries quietly
+        if: steps.llama-bin-cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/quiet-cache
+        with:
+          operation: save
+          path: ${{ runner.temp }}/llama.cpp/build/bin
+          key: llama-cpp-bin-${{ runner.os }}-e43fe3ba5c48839c749b328a44ea35cd85ce93df-step05-cpu-v1
+
+      - name: Configure llama.cpp Audio Runtime
+        shell: bash
+        run: |
+          set -euo pipefail
           test -x "${RUNNER_TEMP}/llama.cpp/build/bin/llama-cli"
           test -x "${RUNNER_TEMP}/llama.cpp/build/bin/llama-mtmd-cli"
           echo "LLAMA_CLI=${RUNNER_TEMP}/llama.cpp/build/bin/llama-cli" >> "$GITHUB_ENV"
