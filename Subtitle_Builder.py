@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent
-INPUT_PATH = ROOT / "Step_03_Script.json"
+INPUT_PATH = ROOT / "Step_03_Script_Generation.json"
 OUTPUT_PATH = ROOT / "Step_04_Subtitles.json"
 
 EXPECTED_LANGUAGE = "en"
