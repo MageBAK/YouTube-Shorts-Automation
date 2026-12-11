@@ -29,6 +29,7 @@ def step_output(data_root, filename):
 
 
 import importlib
+import hashlib
 import json
 import os
 import re
@@ -983,83 +984,64 @@ def parse_model_json(raw):
         value=json.loads(raw[a:b+1])
     if not isinstance(value,dict):raise ValueError("Model response must be an object")
     return value
-def get_selected_title(arena):
-    if not isinstance(arena, dict) or arena.get("schema_version") != 2:
-        raise ValueError("Step_02_Title_Generator.json must use the v3.4 title-pipeline schema.")
-    if arena.get("status") != "selected":
-        raise ValueError("Step 02 has not produced a valid automatic title selection.")
+def load_step01_source():
+    """Restore source metadata from the Step 01 artifact next to this run."""
+    candidates = (
+        RUN_DIR / _STEP01_OUTPUT_NAME,
+        RUN_DIR / _LEGACY_STEP01_OUTPUT_NAME,
+        ROOT / _STEP01_OUTPUT_NAME,
+        ROOT / _LEGACY_STEP01_OUTPUT_NAME,
+    )
+    for path in dict.fromkeys(candidates):
+        if not path.is_file():
+            continue
+        payload = load(path)
+        category_id = str(payload.get("videoCategoryId") or payload.get("category_id") or "")
+        collected_at = str(payload.get("collected_at") or "")
+        if not category_id or not collected_at:
+            continue
+        return {
+            "category_id": category_id,
+            "videoCategoryId": category_id,
+            "collected_at": collected_at,
+            "category_name": str(payload.get("category_name") or "General"),
+            "region_code": str(payload.get("region_code") or "US"),
+        }
+    raise FileNotFoundError(
+        "Step 03 requires the Step 01 collection JSON beside the Step 02 result "
+        "to restore category and collection metadata."
+    )
 
-    selection = arena.get("final_selection")
-    if not isinstance(selection, dict) or set(selection) != {"title", "thumbnail_text"}:
-        raise ValueError("Step 02 final_selection must contain only title and thumbnail_text.")
-    title = selection.get("title")
-    thumbnail_text = selection.get("thumbnail_text")
+
+def get_selected_title(arena):
+    if not isinstance(arena, dict) or set(arena) != {"title", "thumbnail_text"}:
+        raise ValueError(
+            "Step_02_Title_Generator.json must contain only title and thumbnail_text."
+        )
+    title = arena.get("title")
+    thumbnail_text = arena.get("thumbnail_text")
     if not isinstance(title, str) or not title.strip():
-        raise ValueError("Step 02 final_selection is missing title.")
+        raise ValueError("Step 02 result is missing title.")
     if not isinstance(thumbnail_text, str) or not thumbnail_text.strip():
-        raise ValueError("Step 02 final_selection is missing thumbnail_text.")
+        raise ValueError("Step 02 result is missing thumbnail_text.")
     title = title.strip()
     thumbnail_text = thumbnail_text.strip()
 
-    candidates = arena.get("candidates")
-    if not isinstance(candidates, list):
-        raise ValueError("Step 02 candidates must be a list.")
-    matches = [
-        row for row in candidates
-        if isinstance(row, dict)
-        and str(row.get("title") or "").strip() == title
-        and str(row.get("thumbnail_text") or "").strip() == thumbnail_text
-    ]
-    if len(matches) != 1:
-        raise ValueError("Selected title and thumbnail_text must match exactly one candidate.")
-    candidate = matches[0]
-    candidate_id = candidate.get("candidate_id")
-    title_type = candidate.get("type")
-    if not isinstance(candidate_id, str) or not candidate_id.strip():
-        raise ValueError("Matched candidate is missing candidate_id.")
-    if title_type not in {"direct", "curiosity"}:
-        raise ValueError("Matched candidate has an invalid title type.")
-
-    evaluation = candidate.get("evaluation")
-    scores = evaluation.get("scores") if isinstance(evaluation, dict) else None
-    gates = evaluation.get("hard_gates") if isinstance(evaluation, dict) else None
-    if not isinstance(scores, dict) or type(scores.get("total")) is not int:
-        raise ValueError("Selected candidate is missing a valid AI evaluation score.")
-    if scores["total"] < 75:
-        raise ValueError("Selected candidate score is below the minimum threshold.")
-    if evaluation.get("semantic_duplicate") is True:
-        raise ValueError("Selected candidate is marked as a semantic duplicate.")
-    if not isinstance(gates, dict):
-        raise ValueError("Selected candidate is missing Hard Gate results.")
-    if gates.get("content_alignment") not in {"pass", "pending"}:
-        raise ValueError("Selected candidate failed Content Alignment.")
-    if gates.get("thumbnail_non_overlap") not in {"pass", "pending"}:
-        raise ValueError("Selected candidate failed Thumbnail Non-overlap.")
-    if gates.get("expectation_matching") != "pass":
-        raise ValueError("Selected candidate failed Expectation Matching.")
-    thumbnail_gate = candidate.get("thumbnail_gate")
-    thumbnail_status = thumbnail_gate.get("status") if isinstance(thumbnail_gate, dict) else None
-    if thumbnail_status not in {"pass", "pending"} or thumbnail_status != gates.get("thumbnail_non_overlap"):
-        raise ValueError("Selected candidate has inconsistent thumbnail Hard Gate results.")
-    pending_gates = [
-        gate for gate in ("content_alignment", "thumbnail_non_overlap")
-        if gates.get(gate) == "pending"
-    ]
-
-    source = arena.get("source")
-    if not isinstance(source, dict):
-        raise ValueError("Step 02 is missing its trend source metadata.")
-    return {
-        "candidate_id": candidate_id,
-        "title_type": title_type,
+    identity = hashlib.sha256(
+        (title + "\\0" + thumbnail_text).encode("utf-8")
+    ).hexdigest()[:20]
+    selected = {
+        "candidate_id": f"AUTO_{identity}",
+        "title_type": "not_recorded",
         "title": title,
         "thumbnail_text": thumbnail_text,
-        "score": scores["total"],
+        "score": None,
         "approval_method": "ai_auto",
-        "winner_reason": "Highest AI-evaluated score among eligible non-duplicate candidates.",
+        "winner_reason": "Automatically selected by Step 02.",
         "creative_advantage": "",
-        "pending_gates": pending_gates,
-    }, source
+        "pending_gates": [],
+    }
+    return selected, load_step01_source()
 
 
 def build_architect_prompt(arena,selected,source):
