@@ -1820,7 +1820,6 @@ def run_pipeline() -> dict[str, Any]:
         "run_id": run_id,
         "created_at": stamp(),
         "status": "running",
-        "model_execution": "single_model_gemma_4_e4b_it",
         "source": {key: value for key, value in source.items() if key not in {"raw_titles", "titles", "trend_evidence"}},
         "attempts": [],
         "candidates": [],
