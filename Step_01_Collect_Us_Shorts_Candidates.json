@@ -1,5 +1,4 @@
 {
-  "upload_status": {"id":"24","completed_at":"2026-12-03T00:00:00+09:00"},
   "categories": [
     {"rank": 1, "id": "24", "name": "Entertainment", "completed_at": "2026-12-02T00:00:00+09:00"},
     {"rank": 2, "id": "10", "name": "Music", "completed_at": "2026-12-02T00:00:00+09:00"},
@@ -16,17 +15,5 @@
     {"rank": 13, "id": "15", "name": "Pets & Animals", "completed_at": "2026-12-02T00:00:00+09:00"},
     {"rank": 14, "id": "2", "name": "Autos & Vehicles", "completed_at": "2026-12-02T00:00:00+09:00"},
     {"rank": 15, "id": "29", "name": "Nonprofits & Activism", "completed_at": "2026-12-03T03:14:14+00:00"}
-  ],
-  "timezone": "Asia/Seoul",
-  "rotation_direction": "descending_rank",
-  "rotation": {
-    "mode": "per_successful_execution",
-    "direction": "descending_rank",
-    "last_successful_category_id": "29",
-    "last_successful_category_name": "Nonprofits & Activism",
-    "last_successful_at": null,
-    "next_category_id": "2",
-    "next_category_name": "Autos & Vehicles"
-  },
-  "step01_settings": {"region_code":"US","max_results":50,"minimum_valid_results_before_expansion":5}
+  ]
 }
