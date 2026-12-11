@@ -242,17 +242,9 @@ def fetch_recent_shorts(
     now: datetime | None = None,
     minimum_results: int = 5,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Collect Shorts candidates with search.list, then enrich and verify them via videos.list.
-
-    Search the latest 24 hours first and expand to 48 hours when fewer than
-    minimum_results valid videos remain after duration and publication checks.
-    """
-    
-
+    """Fetch one mostPopular chart page and locally retain videos published in 60 hours."""
     if not 1 <= max_results <= 50:
         raise ValueError("max_results must be between 1 and 50")
-    if minimum_results < 1:
-        raise ValueError("minimum_results must be at least 1")
 
     if youtube_client is None:
         from googleapiclient.discovery import build
@@ -264,124 +256,101 @@ def fetch_recent_shorts(
         )
 
     now_utc = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
-
-    def collect_window(window_hours):
-        published_after = now_utc - timedelta(hours=window_hours)
-        published_after_text = published_after.isoformat(timespec="seconds").replace("+00:00", "Z")
-        try:
-            search_response = (
-                youtube_client.search()
-                .list(
-                    part="snippet",
-                    type="video",
-                    regionCode=region_code,
-                    videoCategoryId=str(category_id),
-                    publishedAfter=published_after_text,
-                    order="viewCount",
-                    videoDuration="short",
-                    maxResults=max_results,
-                )
-                .execute()
+    cutoff = now_utc - timedelta(hours=60)
+    try:
+        response = (
+            youtube_client.videos()
+            .list(
+                part="snippet,contentDetails,statistics,topicDetails",
+                chart="mostPopular",
+                regionCode=region_code,
+                videoCategoryId=str(category_id),
+                maxResults=max_results,
             )
-            video_ids = [
-                str(item.get("id", {}).get("videoId", "")).strip()
-                for item in search_response.get("items", [])
-                if isinstance(item, dict) and item.get("id", {}).get("videoId")
-            ]
-            video_ids = list(dict.fromkeys(video_ids))
-            if not video_ids:
-                return [], {
-                    "window_hours": window_hours,
-                    "published_after": published_after_text,
-                    "search_result_count": 0,
-                    "detail_result_count": 0,
-                    "duration_filtered_count": 0,
-                }
-            detail_response = (
-                youtube_client.videos()
-                .list(
-                    part="snippet,contentDetails,statistics",
-                    id=",".join(video_ids[:50]),
-                    maxResults=min(50, len(video_ids)),
-                )
-                .execute()
-            )
-        except Exception as exc:
-            from googleapiclient.errors import HttpError
-            if isinstance(exc, HttpError):
-                status = getattr(exc.resp, "status", None)
-                if status in (401, 403):
-                    raise RuntimeError(
-                        f"YouTube API authentication/authorization failed (HTTP {status}); stopping Step 01."
-                    ) from exc
-                if status == 400:
-                    try:
-                        error_body = json.loads(exc.content.decode("utf-8"))
-                        reasons = {
-                            item.get("reason")
-                            for item in error_body.get("error", {}).get("errors", [])
-                        }
-                    except Exception:
-                        reasons = set()
-                    if reasons.intersection({"keyInvalid", "authError", "invalidCredentials"}):
-                        raise RuntimeError("YouTube API key is invalid or unauthorized; stopping Step 01.") from exc
+            .execute()
+        )
+    except Exception as exc:
+        from googleapiclient.errors import HttpError
+        if not isinstance(exc, HttpError):
             raise
+        status = getattr(exc.resp, "status", None)
+        try:
+            error_payload = json.loads(exc.content.decode("utf-8"))
+            api_errors = error_payload.get("error", {}).get("errors", [])
+            reasons = {str(item.get("reason", "")) for item in api_errors if isinstance(item, dict)}
+        except Exception:
+            reasons = set()
+        if status in (401, 403):
+            raise RuntimeError(
+                f"YouTube API authentication/authorization failed (HTTP {status}); stopping Step 01."
+            ) from exc
+        detail = " ".join(reasons) + " " + str(exc)
+        if status in (400, 404) and (
+            "videoCategoryNotFound" in detail or "videoCategory" in detail and "notFound" in detail
+        ):
+            print(f"CATEGORY_NOT_FOUND: videoCategoryId={category_id}; saving empty data.")
+            return [], {
+                "window_hours": 60,
+                "search_result_count": 0,
+                "detail_result_count": 0,
+                "duration_filtered_count": 0,
+                "not_found": True,
+            }
+        raise
 
-        videos = []
-        duration_filtered_count = 0
-        for item in detail_response.get("items", []):
-            if not isinstance(item, dict):
-                continue
-            snippet = item.get("snippet", {})
-            details = item.get("contentDetails", {})
-            statistics = item.get("statistics", {})
-            if snippet.get("liveBroadcastContent", "none") != "none":
-                continue
-            published_at = parse_timestamp(snippet.get("publishedAt"))
-            if published_at is None or not (
-                published_after <= published_at.astimezone(timezone.utc) <= now_utc
-            ):
-                continue
-            duration_iso = str(details.get("duration") or "")
-            duration_seconds = parse_iso8601_duration_seconds(duration_iso)
-            # search.list videoDuration=short means under four minutes, not Shorts-only.
-            # Keep the project's <=180-second candidate boundary.
-            if duration_seconds <= 0 or duration_seconds > 180:
-                duration_filtered_count += 1
-                continue
-            videos.append({
-                "video_id": str(item.get("id") or ""),
-                "title": str(snippet.get("title") or "").strip(),
-                "published_at": snippet.get("publishedAt"),
-                "channel_title": str(snippet.get("channelTitle") or ""),
-                "view_count": int(statistics.get("viewCount", 0) or 0),
-                "like_count": int(statistics.get("likeCount", 0) or 0),
-                "comment_count": int(statistics.get("commentCount", 0) or 0),
-                "duration_iso": duration_iso,
-                "duration_seconds": duration_seconds,
-                "shorts_shape_status": "not_exposed_by_youtube_data_api",
-                "category_id": str(category_id),
-                "region_code": region_code,
-            })
-        videos.sort(key=lambda video: video["view_count"], reverse=True)
-        return videos, {
-            "window_hours": window_hours,
-            "published_after": published_after_text,
-            "search_result_count": len(video_ids),
-            "detail_result_count": len(detail_response.get("items", [])),
-            "duration_filtered_count": duration_filtered_count,
-        }
+    videos = []
+    duration_filtered_count = 0
+    for rank, item in enumerate(response.get("items", []), start=1):
+        if not isinstance(item, dict):
+            continue
+        snippet = item.get("snippet", {})
+        details = item.get("contentDetails", {})
+        statistics = item.get("statistics", {})
+        published_at = parse_timestamp(snippet.get("publishedAt"))
+        if published_at is None:
+            continue
+        published_utc = published_at.astimezone(timezone.utc)
+        if not cutoff <= published_utc <= now_utc:
+            continue
 
-    videos, stats = collect_window(24)
-    stats["initial_24h_valid_count"] = len(videos)
-    stats["fallback_used"] = False
-    if len(videos) < minimum_results:
-        expanded_videos, expanded_stats = collect_window(48)
-        expanded_stats["initial_24h_valid_count"] = len(videos)
-        expanded_stats["fallback_used"] = True
-        videos, stats = expanded_videos, expanded_stats
-    return videos, stats
+        duration_iso = str(details.get("duration") or "")
+        duration_seconds = parse_iso8601_duration_seconds(duration_iso)
+        if duration_seconds <= 0 or duration_seconds > 180:
+            duration_filtered_count += 1
+            continue
 
+        view_count = int(statistics.get("viewCount", 0) or 0)
+        like_count = int(statistics.get("likeCount", 0) or 0)
+        comment_count = int(statistics.get("commentCount", 0) or 0)
+        age_hours = max((now_utc - published_utc).total_seconds() / 3600, 1 / 60)
+        topic_details = item.get("topicDetails", {})
+        videos.append({
+            "rank": rank,
+            "video_id": str(item.get("id") or ""),
+            "title": str(snippet.get("title") or "").strip(),
+            "published_at": snippet.get("publishedAt"),
+            "channel_title": str(snippet.get("channelTitle") or ""),
+            "tags": [str(tag) for tag in (snippet.get("tags") or [])[:10]],
+            "view_count": view_count,
+            "like_count": like_count,
+            "comment_count": comment_count,
+            "views_per_hour": round(view_count / age_hours, 2),
+            "engagement_rate": round((like_count + comment_count) / view_count * 100, 4) if view_count else 0.0,
+            "topicCategories": topic_details.get("topicCategories", []) if isinstance(topic_details, dict) else [],
+            "duration_iso": duration_iso,
+            "duration_seconds": duration_seconds,
+            "shorts_shape_status": "not_exposed_by_youtube_data_api",
+            "videoCategoryId": str(category_id),
+            "region_code": region_code,
+        })
+
+    return videos, {
+        "window_hours": 60,
+        "search_result_count": len(response.get("items", [])),
+        "detail_result_count": len(response.get("items", [])),
+        "duration_filtered_count": duration_filtered_count,
+        "not_found": False,
+    }
 
 def select_next_category(
     categories: list[dict[str, Any]],
@@ -400,7 +369,7 @@ def select_next_category(
         raise ValueError("Step 99 JSON has no date-keyed category ID arrays.")
 
     ids = [str(value) for value in payload[date_keys[0]]]
-    previous_id = str(payload.get("category_id") or "")
+    previous_id = str(payload.get("videoCategoryId") or "")
     if previous_id in ids:
         next_id = ids[(ids.index(previous_id) + 1) % len(ids)]
     else:
@@ -456,6 +425,7 @@ def save_collection(
         }
     payload = {
         "videoCategoryId": int(selected["id"]),
+        "category_name": str(selected["name"]),
         "data": data,
     }
     atomic_write_json(output_path, payload)
@@ -469,7 +439,7 @@ def main() -> None:
         raise ValueError("minimum_valid_results_before_expansion must be at least 1")
 
     parser = argparse.ArgumentParser(
-        description="Collect US YouTube Shorts candidates from the latest 24 hours, expanding to 48 hours when needed."
+        description="Collect US YouTube Shorts candidates published within the latest 60 hours."
     )
     parser.add_argument("--category-id", help="Optional explicit YouTube video category ID")
     parser.add_argument("--region-code", default=step01_settings.get("region_code", "US"))
