@@ -201,15 +201,26 @@ jobs:
           PASSED=0
           for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
             echo "Step 05 attempt $attempt/$MAX_ATTEMPTS"
-            python Step_05_Voiceover_Generator.py --approve-subtitles --force
+            if ! python Step_05_Voiceover_Generator.py --approve-subtitles --force; then
+              echo "Voiceover generation failed on attempt $attempt."
+              continue
+            fi
             REVIEW_JSON="${RUNNER_TEMP}/step05-review-$attempt.json"
-            python Step_05_Audio_Review.py --json-output "$REVIEW_JSON"
+            if ! python Step_05_Audio_Review.py --json-output "$REVIEW_JSON"; then
+              echo "Gemma/audio review execution failed on attempt $attempt."
+              python - "$REVIEW_JSON" <<'PY'
+          import json, sys
+          from pathlib import Path
+          Path(sys.argv[1]).write_text(json.dumps({"status":"FAIL","score":0,"errors":["Review execution failed; no PASS verdict was produced."],"warnings":[]}),encoding="utf-8")
+          PY
+            fi
             mkdir -p "$CANDIDATES/$attempt"
             cp Step_05_Voiceover_Generator.mp3 Step_05_Voiceover_Generator.srt "$CANDIDATES/$attempt/"
             STATUS=$(python -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["status"])' "$REVIEW_JSON")
             SCORE=$(python -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["score"])' "$REVIEW_JSON")
             echo "Attempt $attempt: $STATUS (score $SCORE/100)"
             if [ "$STATUS" = "PASS" ]; then PASSED=1; break; fi
+            rm -f Step_05_Voiceover_Generator.mp3 Step_05_Voiceover_Generator.srt
           done
           if [ "$PASSED" -ne 1 ]; then
             python - "$CANDIDATES" "$MAX_ATTEMPTS" <<'PY'
