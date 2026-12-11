@@ -131,7 +131,14 @@ def video_category_id_exists(path: Path, video_category_id: str | int) -> bool:
     """Check whether output JSON already contains this videoCategoryId."""
     if not path.is_file():
         return False
-    payload = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        content = path.read_text(encoding="utf-8").strip()
+        if not content:
+            return False
+        payload = json.loads(content)
+    except (OSError, json.JSONDecodeError):
+        return False
+
     if not isinstance(payload, dict) or str(payload.get("videoCategoryId") or "") != str(video_category_id):
         return False
     titles = payload.get("title")
