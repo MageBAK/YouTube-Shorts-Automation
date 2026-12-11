@@ -13,7 +13,7 @@ concurrency:
 jobs:
   generate-voiceover:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - name: Prepare Repository Workspace
         uses: actions/checkout@v7
@@ -194,6 +194,23 @@ jobs:
           echo "TRANSFORMERS_VERBOSITY=error" >> "$GITHUB_ENV"
           echo "OMP_NUM_THREADS=$(nproc)" >> "$GITHUB_ENV"
           echo "MKL_NUM_THREADS=$(nproc)" >> "$GITHUB_ENV"
+          python - <<'PY'
+          import os
+          from huggingface_hub import hf_hub_download
+          model = hf_hub_download(
+              repo_id="ggml-org/Qwen2.5-Omni-3B-GGUF",
+              filename="Qwen2.5-Omni-3B-Q4_K_M.gguf",
+              local_files_only=True,
+          )
+          mmproj = hf_hub_download(
+              repo_id="ggml-org/Qwen2.5-Omni-3B-GGUF",
+              filename="mmproj-Qwen2.5-Omni-3B-Q8_0.gguf",
+              local_files_only=True,
+          )
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write(f"STEP05_OMNI_MODEL_FILE={model}\\n")
+              env.write(f"STEP05_OMNI_MMPROJ_FILE={mmproj}\\n")
+          PY
 
       - name: Generate Voiceover and Subtitle Timing
         shell: bash
