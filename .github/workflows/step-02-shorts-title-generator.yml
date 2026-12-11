@@ -2,17 +2,6 @@ name: Step 02 Shorts Title Generator
 
 on:
   workflow_dispatch:
-    inputs:
-      input_path:
-        description: "Step 01 JSON path in the repository; leave blank to use the bundled sample"
-        required: false
-        default: ""
-        type: string
-      context_size:
-        description: "llama.cpp context size (larger values use more memory)"
-        required: false
-        default: "4096"
-        type: string
 
 permissions:
   contents: write
@@ -100,36 +89,26 @@ jobs:
         shell: bash
         run: |
           echo "STEP02_MODEL_PATH=${RUNNER_TEMP}/step02-model/google_gemma-4-E4B-it-Q4_K_M.gguf" >> "$GITHUB_ENV"
-          echo "STEP02_CONTEXT_SIZE=${{ inputs.context_size }}" >> "$GITHUB_ENV"
+          echo "STEP02_CONTEXT_SIZE=4096" >> "$GITHUB_ENV"
           echo "STEP02_THREADS=$(nproc)" >> "$GITHUB_ENV"
           echo "STEP02_SERVER_START_TIMEOUT=600" >> "$GITHUB_ENV"
           echo "STEP02_INFERENCE_TIMEOUT=1800" >> "$GITHUB_ENV"
 
-      - name: Resolve Step 01 input
-        id: input
-        env:
-          REQUESTED_PATH: ${{ inputs.input_path }}
+      - name: Configure Step 01 input
         shell: bash
         run: |
-          if [ -n "$REQUESTED_PATH" ]; then
-            INPUT_PATH="$REQUESTED_PATH"
-          else
-            INPUT_PATH="Step_01_Collect_Us_Shorts_Candidates.json"
-          fi
+          INPUT_PATH="Step_01_Collect_Us_Shorts_Candidates.json"
           if [ ! -f "$INPUT_PATH" ]; then
-            echo "::error::Step 01 input not found: $INPUT_PATH"
+            echo "::error::Required Step 01 input not found: $INPUT_PATH"
             exit 1
           fi
-          echo "path=$INPUT_PATH" >> "$GITHUB_OUTPUT"
           echo "STEP02_INPUT_PATH=$GITHUB_WORKSPACE/$INPUT_PATH" >> "$GITHUB_ENV"
-          echo "STEP02_OUTPUT_PATH=$GITHUB_WORKSPACE/$(dirname "$INPUT_PATH")/Step_02_Shorts_Title_Pipeline.json" >> "$GITHUB_ENV"
+          echo "STEP02_OUTPUT_PATH=$GITHUB_WORKSPACE/Step_02_Shorts_Title_Pipeline.json" >> "$GITHUB_ENV"
 
       - name: Run title generator
         run: python Step_02_Shorts_Title_Generator.py
 
       - name: Commit generated Step 02 Pipeline JSON
-        env:
-          OUTPUT_PATH: ${{ steps.input.outputs.path }}
         shell: bash
         run: |
           # The Python script writes beside the input. With a root sample, this is a root-level Step 02 JSON.
