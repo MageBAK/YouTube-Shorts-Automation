@@ -1,9 +1,9 @@
 {
   "schema_version": 2,
   "pipeline_version": "3.4",
-  "run_id": "3a66c8ab-780c-4600-9e0b-9dc4d9bed073",
-  "created_at": "2026-12-11T07:56:31+00:00",
-  "status": "running",
+  "run_id": "9d074c04-7944-4b8c-93a4-4a509824234c",
+  "created_at": "2026-12-11T08:03:48+00:00",
+  "status": "awaiting_manual_review",
   "model_execution": "single_model_gemma_4_e4b_it",
   "source": {
     "collected_at": "2026-12-11T07:03:51+00:00",
@@ -137,17 +137,1252 @@
     "rejected_titles": [],
     "archetypes": []
   },
-  "attempts": [],
-  "candidates": [],
+  "attempts": [
+    {
+      "attempt": 1,
+      "status": "evaluated",
+      "generated_count": 12,
+      "generator_errors": [],
+      "rule_rejections": [
+        {
+          "candidate_id": "A1_DIRECT_1",
+          "title": "The Mentalist: Patrick Jane's IQ",
+          "reasons": [
+            "thumbnail_jaccard_ge_0_50",
+            "thumbnail_repeats_two_consecutive_title_words"
+          ]
+        },
+        {
+          "candidate_id": "A1_DIRECT_3",
+          "title": "Twilight Zone: Episode 36 Edit",
+          "reasons": [
+            "thumbnail_repeats_two_consecutive_title_words"
+          ]
+        },
+        {
+          "candidate_id": "A1_DIRECT_5",
+          "title": "Real Steel Fight in Life",
+          "reasons": [
+            "thumbnail_repeats_two_consecutive_title_words"
+          ]
+        },
+        {
+          "candidate_id": "A1_DIRECT_6",
+          "title": "Healing Stories: Love Finds Home",
+          "reasons": [
+            "thumbnail_repeats_two_consecutive_title_words"
+          ]
+        }
+      ],
+      "candidate_rejections": [],
+      "selected_ids": [
+        "A1_DIRECT_2",
+        "A1_CURIOSITY_8",
+        "A1_CURIOSITY_9",
+        "A1_CURIOSITY_10"
+      ],
+      "locked_types": [
+        "curiosity"
+      ],
+      "partial_lock": true
+    },
+    {
+      "attempt": 2,
+      "status": "evaluated",
+      "generated_count": 6,
+      "generator_errors": [],
+      "rule_rejections": [
+        {
+          "candidate_id": "A2_DIRECT_13",
+          "title": "Twilight Zone Mystery Unfolds",
+          "reasons": [
+            "thumbnail_jaccard_ge_0_50",
+            "thumbnail_repeats_two_consecutive_title_words"
+          ]
+        },
+        {
+          "candidate_id": "A2_DIRECT_15",
+          "title": "Patrick Jane's Mental Prowess",
+          "reasons": [
+            "thumbnail_repeats_two_consecutive_title_words"
+          ]
+        }
+      ],
+      "candidate_rejections": [],
+      "selected_ids": [
+        "A2_DIRECT_14",
+        "A2_DIRECT_17",
+        "A2_DIRECT_18"
+      ],
+      "locked_types": [
+        "curiosity"
+      ],
+      "partial_lock": true
+    },
+    {
+      "attempt": 3,
+      "status": "evaluated",
+      "generated_count": 6,
+      "generator_errors": [],
+      "rule_rejections": [],
+      "candidate_rejections": [],
+      "selected_ids": [
+        "A3_DIRECT_19",
+        "A3_DIRECT_20",
+        "A3_DIRECT_21",
+        "A3_DIRECT_22"
+      ],
+      "locked_types": [
+        "curiosity",
+        "direct"
+      ],
+      "partial_lock": false
+    }
+  ],
+  "candidates": [
+    {
+      "candidate_id": "A1_DIRECT_1",
+      "attempt": 1,
+      "type": "direct",
+      "title": "The Mentalist: Patrick Jane's IQ",
+      "thumbnail_text": "Jane's 300 IQ",
+      "order_idx": 0,
+      "visual_width": 34,
+      "length_score": 2
+    },
+    {
+      "candidate_id": "A1_DIRECT_2",
+      "attempt": 1,
+      "type": "direct",
+      "title": "Life's Hardship: Mel Brooks in the Slums",
+      "thumbnail_text": "Brooks in Slum",
+      "order_idx": 1,
+      "visual_width": 40,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pass",
+        "reason": "ai_judge_semantic_review",
+        "cosine_similarity": null,
+        "jaccard_similarity": 0.3333
+      },
+      "evaluation": {
+        "candidate_id": "A1_DIRECT_2",
+        "scores": {
+          "content_alignment": 25,
+          "click_potential": 20,
+          "clarity": 15,
+          "novelty": 5,
+          "retention_potential": 10,
+          "thumbnail_synergy": 5,
+          "length_score": 2,
+          "excluded_dimensions": [],
+          "available_max": 100,
+          "raw_total": 82,
+          "normalization": "single_judge_single_model",
+          "total": 82
+        },
+        "hard_gates": {
+          "content_alignment": "pass",
+          "thumbnail_non_overlap": "pass",
+          "expectation_matching": "pass",
+          "expectation_score": 4
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Good alignment with Life Stinks. Clear and direct.",
+        "hard_gate_pass": true,
+        "passed_hard_gates": true,
+        "score_pass": false,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 25,
+              "click_potential": 20,
+              "clarity": 15,
+              "novelty": 5,
+              "retention_potential": 10,
+              "thumbnail_synergy": 5,
+              "length_score": 2,
+              "raw_total": 82,
+              "available_max": 100,
+              "excluded_dimensions": [],
+              "normalization": "none",
+              "total": 82
+            },
+            "hard_gates": {
+              "content_alignment": "pass",
+              "thumbnail_non_overlap": "pass",
+              "expectation_matching": "pass",
+              "expectation_score": 4
+            },
+            "semantic_duplicate": true
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A1_DIRECT_3",
+      "attempt": 1,
+      "type": "direct",
+      "title": "Twilight Zone: Episode 36 Edit",
+      "thumbnail_text": "Twilight Zone:\nS01",
+      "order_idx": 2,
+      "visual_width": 30,
+      "length_score": 2
+    },
+    {
+      "candidate_id": "A1_DIRECT_4",
+      "attempt": 1,
+      "type": "direct",
+      "title": "Amusement Park Adventure Fun",
+      "thumbnail_text": "Crazy Park Fun",
+      "order_idx": 3,
+      "visual_width": 28,
+      "length_score": 2
+    },
+    {
+      "candidate_id": "A1_DIRECT_5",
+      "attempt": 1,
+      "type": "direct",
+      "title": "Real Steel Fight in Life",
+      "thumbnail_text": "Real Steel Bop",
+      "order_idx": 4,
+      "visual_width": 24,
+      "length_score": 2
+    },
+    {
+      "candidate_id": "A1_DIRECT_6",
+      "attempt": 1,
+      "type": "direct",
+      "title": "Healing Stories: Love Finds Home",
+      "thumbnail_text": "Love Finds Its\nWay",
+      "order_idx": 5,
+      "visual_width": 32,
+      "length_score": 2
+    },
+    {
+      "candidate_id": "A1_CURIOSITY_7",
+      "attempt": 1,
+      "type": "curiosity",
+      "title": "Amusement Park Ride Adventure Begins",
+      "thumbnail_text": "Crazy Park Thr",
+      "order_idx": 6,
+      "visual_width": 36,
+      "length_score": 2
+    },
+    {
+      "candidate_id": "A1_CURIOSITY_8",
+      "attempt": 1,
+      "type": "curiosity",
+      "title": "Mentalist Patrick Jane IQ Test",
+      "thumbnail_text": "Jane's Smart P",
+      "order_idx": 7,
+      "visual_width": 32,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pass",
+        "reason": "ai_judge_semantic_review",
+        "cosine_similarity": null,
+        "jaccard_similarity": 0.125
+      },
+      "evaluation": {
+        "candidate_id": "A1_CURIOSITY_8",
+        "scores": {
+          "content_alignment": 10,
+          "click_potential": 20,
+          "clarity": 10,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 5,
+          "length_score": 2,
+          "excluded_dimensions": [],
+          "available_max": 100,
+          "raw_total": 67,
+          "normalization": "single_judge_single_model",
+          "total": 67
+        },
+        "hard_gates": {
+          "content_alignment": "fail",
+          "thumbnail_non_overlap": "pass",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: No direct evidence for IQ test claim.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": false,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 10,
+              "click_potential": 20,
+              "clarity": 10,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 5,
+              "length_score": 2,
+              "raw_total": 67,
+              "available_max": 100,
+              "excluded_dimensions": [],
+              "normalization": "none",
+              "total": 67
+            },
+            "hard_gates": {
+              "content_alignment": "fail",
+              "thumbnail_non_overlap": "pass",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A1_CURIOSITY_9",
+      "attempt": 1,
+      "type": "curiosity",
+      "title": "Twilight Zone Mystery Unfolds",
+      "thumbnail_text": "Zone's Strange",
+      "order_idx": 8,
+      "visual_width": 29,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pass",
+        "reason": "ai_judge_semantic_review",
+        "cosine_similarity": null,
+        "jaccard_similarity": 0.1667
+      },
+      "evaluation": {
+        "candidate_id": "A1_CURIOSITY_9",
+        "scores": {
+          "content_alignment": 25,
+          "click_potential": 25,
+          "clarity": 15,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 5,
+          "length_score": 2,
+          "excluded_dimensions": [],
+          "available_max": 100,
+          "raw_total": 92,
+          "normalization": "single_judge_single_model",
+          "total": 92
+        },
+        "hard_gates": {
+          "content_alignment": "pass",
+          "thumbnail_non_overlap": "pass",
+          "expectation_matching": "pass",
+          "expectation_score": 4
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Matches Twilight Zone evidence well. High click potential.",
+        "hard_gate_pass": true,
+        "passed_hard_gates": true,
+        "score_pass": true,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 25,
+              "click_potential": 25,
+              "clarity": 15,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 5,
+              "length_score": 2,
+              "raw_total": 92,
+              "available_max": 100,
+              "excluded_dimensions": [],
+              "normalization": "none",
+              "total": 92
+            },
+            "hard_gates": {
+              "content_alignment": "pass",
+              "thumbnail_non_overlap": "pass",
+              "expectation_matching": "pass",
+              "expectation_score": 4
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A1_CURIOSITY_10",
+      "attempt": 1,
+      "type": "curiosity",
+      "title": "Millionaire Living in Poverty",
+      "thumbnail_text": "Wealth in Slum",
+      "order_idx": 9,
+      "visual_width": 29,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pass",
+        "reason": "ai_judge_semantic_review",
+        "cosine_similarity": null,
+        "jaccard_similarity": 0.0
+      },
+      "evaluation": {
+        "candidate_id": "A1_CURIOSITY_10",
+        "scores": {
+          "content_alignment": 30,
+          "click_potential": 25,
+          "clarity": 15,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 5,
+          "length_score": 2,
+          "excluded_dimensions": [],
+          "available_max": 100,
+          "raw_total": 97,
+          "normalization": "single_judge_single_model",
+          "total": 97
+        },
+        "hard_gates": {
+          "content_alignment": "pass",
+          "thumbnail_non_overlap": "pass",
+          "expectation_matching": "pass",
+          "expectation_score": 5
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Strongest alignment with Life Stinks evidence. Very compelling.",
+        "hard_gate_pass": true,
+        "passed_hard_gates": true,
+        "score_pass": true,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 30,
+              "click_potential": 25,
+              "clarity": 15,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 5,
+              "length_score": 2,
+              "raw_total": 97,
+              "available_max": 100,
+              "excluded_dimensions": [],
+              "normalization": "none",
+              "total": 97
+            },
+            "hard_gates": {
+              "content_alignment": "pass",
+              "thumbnail_non_overlap": "pass",
+              "expectation_matching": "pass",
+              "expectation_score": 5
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A1_CURIOSITY_11",
+      "attempt": 1,
+      "type": "curiosity",
+      "title": "Real Steel Fight Simulation",
+      "thumbnail_text": "Robots Clash",
+      "order_idx": 10,
+      "visual_width": 27,
+      "length_score": 2
+    },
+    {
+      "candidate_id": "A1_CURIOSITY_12",
+      "attempt": 1,
+      "type": "curiosity",
+      "title": "Finding Hope in Unexpected Places",
+      "thumbnail_text": "Love Finds Way",
+      "order_idx": 11,
+      "visual_width": 33,
+      "length_score": 2
+    },
+    {
+      "candidate_id": "A2_DIRECT_13",
+      "attempt": 2,
+      "type": "direct",
+      "title": "Twilight Zone Mystery Unfolds",
+      "thumbnail_text": "Zone Mystery",
+      "order_idx": 12,
+      "visual_width": 29,
+      "length_score": 2
+    },
+    {
+      "candidate_id": "A2_DIRECT_14",
+      "attempt": 2,
+      "type": "direct",
+      "title": "Life Stinks: Mel Brooks in the Slums",
+      "thumbnail_text": "Brooks in Slum",
+      "order_idx": 13,
+      "visual_width": 36,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pass",
+        "reason": "ai_judge_semantic_review",
+        "cosine_similarity": null,
+        "jaccard_similarity": 0.4
+      },
+      "evaluation": {
+        "candidate_id": "A2_DIRECT_14",
+        "scores": {
+          "content_alignment": 25,
+          "click_potential": 20,
+          "clarity": 10,
+          "novelty": 5,
+          "retention_potential": 10,
+          "thumbnail_synergy": 5,
+          "length_score": 2,
+          "excluded_dimensions": [],
+          "available_max": 100,
+          "raw_total": 77,
+          "normalization": "single_judge_single_model",
+          "total": 77
+        },
+        "hard_gates": {
+          "content_alignment": "pass",
+          "thumbnail_non_overlap": "pass",
+          "expectation_matching": "pass",
+          "expectation_score": 4
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Good alignment with source. Clear and direct.",
+        "hard_gate_pass": true,
+        "passed_hard_gates": true,
+        "score_pass": false,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 25,
+              "click_potential": 20,
+              "clarity": 10,
+              "novelty": 5,
+              "retention_potential": 10,
+              "thumbnail_synergy": 5,
+              "length_score": 2,
+              "raw_total": 77,
+              "available_max": 100,
+              "excluded_dimensions": [],
+              "normalization": "none",
+              "total": 77
+            },
+            "hard_gates": {
+              "content_alignment": "pass",
+              "thumbnail_non_overlap": "pass",
+              "expectation_matching": "pass",
+              "expectation_score": 4
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A2_DIRECT_15",
+      "attempt": 2,
+      "type": "direct",
+      "title": "Patrick Jane's Mental Prowess",
+      "thumbnail_text": "Jane's IQ",
+      "order_idx": 14,
+      "visual_width": 29,
+      "length_score": 2
+    },
+    {
+      "candidate_id": "A2_DIRECT_16",
+      "attempt": 2,
+      "type": "direct",
+      "title": "Amusement Park Ride Adventure",
+      "thumbnail_text": "Crazy Park Fun",
+      "order_idx": 15,
+      "visual_width": 29,
+      "length_score": 2
+    },
+    {
+      "candidate_id": "A2_DIRECT_17",
+      "attempt": 2,
+      "type": "direct",
+      "title": "Real Steel Showdown",
+      "thumbnail_text": "Steel Fight",
+      "order_idx": 16,
+      "visual_width": 19,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pass",
+        "reason": "ai_judge_semantic_review",
+        "cosine_similarity": null,
+        "jaccard_similarity": 0.25
+      },
+      "evaluation": {
+        "candidate_id": "A2_DIRECT_17",
+        "scores": {
+          "content_alignment": 15,
+          "click_potential": 15,
+          "clarity": 10,
+          "novelty": 5,
+          "retention_potential": 5,
+          "thumbnail_synergy": 5,
+          "length_score": 2,
+          "excluded_dimensions": [],
+          "available_max": 100,
+          "raw_total": 57,
+          "normalization": "single_judge_single_model",
+          "total": 57
+        },
+        "hard_gates": {
+          "content_alignment": "fail",
+          "thumbnail_non_overlap": "pass",
+          "expectation_matching": "fail",
+          "expectation_score": 1
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Low alignment; no direct source for this title.",
+        "hard_gate_pass": false,
+        "passed_hard_gates": false,
+        "score_pass": false,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 15,
+              "click_potential": 15,
+              "clarity": 10,
+              "novelty": 5,
+              "retention_potential": 5,
+              "thumbnail_synergy": 5,
+              "length_score": 2,
+              "raw_total": 57,
+              "available_max": 100,
+              "excluded_dimensions": [],
+              "normalization": "none",
+              "total": 57
+            },
+            "hard_gates": {
+              "content_alignment": "fail",
+              "thumbnail_non_overlap": "pass",
+              "expectation_matching": "fail",
+              "expectation_score": 1
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A2_DIRECT_18",
+      "attempt": 2,
+      "type": "direct",
+      "title": "Scary Movie Parody Shorts",
+      "thumbnail_text": "Funny Parodies",
+      "order_idx": 17,
+      "visual_width": 25,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pass",
+        "reason": "ai_judge_semantic_review",
+        "cosine_similarity": null,
+        "jaccard_similarity": 0.2
+      },
+      "evaluation": {
+        "candidate_id": "A2_DIRECT_18",
+        "scores": {
+          "content_alignment": 20,
+          "click_potential": 20,
+          "clarity": 10,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 5,
+          "length_score": 2,
+          "excluded_dimensions": [],
+          "available_max": 100,
+          "raw_total": 77,
+          "normalization": "single_judge_single_model",
+          "total": 77
+        },
+        "hard_gates": {
+          "content_alignment": "pass",
+          "thumbnail_non_overlap": "pass",
+          "expectation_matching": "pass",
+          "expectation_score": 4
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Strong alignment with source. High potential.",
+        "hard_gate_pass": true,
+        "passed_hard_gates": true,
+        "score_pass": false,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 20,
+              "click_potential": 20,
+              "clarity": 10,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 5,
+              "length_score": 2,
+              "raw_total": 77,
+              "available_max": 100,
+              "excluded_dimensions": [],
+              "normalization": "none",
+              "total": 77
+            },
+            "hard_gates": {
+              "content_alignment": "pass",
+              "thumbnail_non_overlap": "pass",
+              "expectation_matching": "pass",
+              "expectation_score": 4
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A3_DIRECT_19",
+      "attempt": 3,
+      "type": "direct",
+      "title": "Twilight Zone Short Story Edit",
+      "thumbnail_text": "Zone's Strange",
+      "order_idx": 18,
+      "visual_width": 30,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pass",
+        "reason": "ai_judge_semantic_review",
+        "cosine_similarity": null,
+        "jaccard_similarity": 0.1429
+      },
+      "evaluation": {
+        "candidate_id": "A3_DIRECT_19",
+        "scores": {
+          "content_alignment": 25,
+          "click_potential": 20,
+          "clarity": 15,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 5,
+          "length_score": 2,
+          "excluded_dimensions": [],
+          "available_max": 100,
+          "raw_total": 87,
+          "normalization": "single_judge_single_model",
+          "total": 87
+        },
+        "hard_gates": {
+          "content_alignment": "pass",
+          "thumbnail_non_overlap": "pass",
+          "expectation_matching": "pass",
+          "expectation_score": 4
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Good alignment with Twilight Zone source. Synergy is decent.",
+        "hard_gate_pass": true,
+        "passed_hard_gates": true,
+        "score_pass": true,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 25,
+              "click_potential": 20,
+              "clarity": 15,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 5,
+              "length_score": 2,
+              "raw_total": 87,
+              "available_max": 100,
+              "excluded_dimensions": [],
+              "normalization": "none",
+              "total": 87
+            },
+            "hard_gates": {
+              "content_alignment": "pass",
+              "thumbnail_non_overlap": "pass",
+              "expectation_matching": "pass",
+              "expectation_score": 4
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A3_DIRECT_20",
+      "attempt": 3,
+      "type": "direct",
+      "title": "Amusement Park Adventure Fun",
+      "thumbnail_text": "Ride Thrills",
+      "order_idx": 19,
+      "visual_width": 28,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pass",
+        "reason": "ai_judge_semantic_review",
+        "cosine_similarity": null,
+        "jaccard_similarity": 0.0
+      },
+      "evaluation": {
+        "candidate_id": "A3_DIRECT_20",
+        "scores": {
+          "content_alignment": 25,
+          "click_potential": 20,
+          "clarity": 15,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 5,
+          "length_score": 2,
+          "excluded_dimensions": [],
+          "available_max": 100,
+          "raw_total": 87,
+          "normalization": "single_judge_single_model",
+          "total": 87
+        },
+        "hard_gates": {
+          "content_alignment": "pass",
+          "thumbnail_non_overlap": "pass",
+          "expectation_matching": "pass",
+          "expectation_score": 4
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Matches the amusement park theme from source 6 well.",
+        "hard_gate_pass": true,
+        "passed_hard_gates": true,
+        "score_pass": true,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 25,
+              "click_potential": 20,
+              "clarity": 15,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 5,
+              "length_score": 2,
+              "raw_total": 87,
+              "available_max": 100,
+              "excluded_dimensions": [],
+              "normalization": "none",
+              "total": 87
+            },
+            "hard_gates": {
+              "content_alignment": "pass",
+              "thumbnail_non_overlap": "pass",
+              "expectation_matching": "pass",
+              "expectation_score": 4
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A3_DIRECT_21",
+      "attempt": 3,
+      "type": "direct",
+      "title": "Mentalist Patrick Jane IQ",
+      "thumbnail_text": "Jane's Insight",
+      "order_idx": 20,
+      "visual_width": 27,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pass",
+        "reason": "ai_judge_semantic_review",
+        "cosine_similarity": null,
+        "jaccard_similarity": 0.1667
+      },
+      "evaluation": {
+        "candidate_id": "A3_DIRECT_21",
+        "scores": {
+          "content_alignment": 25,
+          "click_potential": 20,
+          "clarity": 15,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 5,
+          "length_score": 2,
+          "excluded_dimensions": [],
+          "available_max": 100,
+          "raw_total": 87,
+          "normalization": "single_judge_single_model",
+          "total": 87
+        },
+        "hard_gates": {
+          "content_alignment": "pass",
+          "thumbnail_non_overlap": "pass",
+          "expectation_matching": "pass",
+          "expectation_score": 4
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Directly relates to the Mentalist source evidence.",
+        "hard_gate_pass": true,
+        "passed_hard_gates": true,
+        "score_pass": true,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 25,
+              "click_potential": 20,
+              "clarity": 15,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 5,
+              "length_score": 2,
+              "raw_total": 87,
+              "available_max": 100,
+              "excluded_dimensions": [],
+              "normalization": "none",
+              "total": 87
+            },
+            "hard_gates": {
+              "content_alignment": "pass",
+              "thumbnail_non_overlap": "pass",
+              "expectation_matching": "pass",
+              "expectation_score": 4
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A3_DIRECT_22",
+      "attempt": 3,
+      "type": "direct",
+      "title": "Steel Fight in Real Life",
+      "thumbnail_text": "Robot Battle",
+      "order_idx": 21,
+      "visual_width": 24,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pass",
+        "reason": "ai_judge_semantic_review",
+        "cosine_similarity": null,
+        "jaccard_similarity": 0.0
+      },
+      "evaluation": {
+        "candidate_id": "A3_DIRECT_22",
+        "scores": {
+          "content_alignment": 25,
+          "click_potential": 20,
+          "clarity": 15,
+          "novelty": 10,
+          "retention_potential": 10,
+          "thumbnail_synergy": 5,
+          "length_score": 2,
+          "excluded_dimensions": [],
+          "available_max": 100,
+          "raw_total": 87,
+          "normalization": "single_judge_single_model",
+          "total": 87
+        },
+        "hard_gates": {
+          "content_alignment": "pass",
+          "thumbnail_non_overlap": "pass",
+          "expectation_matching": "pass",
+          "expectation_score": 4
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Single Judge: Accurately reflects the 'Real Steel' concept from source 7.",
+        "hard_gate_pass": true,
+        "passed_hard_gates": true,
+        "score_pass": true,
+        "judge_reviews": {
+          "single_judge": {
+            "manufacturer": "bartowski",
+            "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+            "scores": {
+              "content_alignment": 25,
+              "click_potential": 20,
+              "clarity": 15,
+              "novelty": 10,
+              "retention_potential": 10,
+              "thumbnail_synergy": 5,
+              "length_score": 2,
+              "raw_total": 87,
+              "available_max": 100,
+              "excluded_dimensions": [],
+              "normalization": "none",
+              "total": 87
+            },
+            "hard_gates": {
+              "content_alignment": "pass",
+              "thumbnail_non_overlap": "pass",
+              "expectation_matching": "pass",
+              "expectation_score": 4
+            },
+            "semantic_duplicate": false
+          },
+          "legacy_judge_b_mirror": true
+        }
+      }
+    },
+    {
+      "candidate_id": "A3_DIRECT_23",
+      "attempt": 3,
+      "type": "direct",
+      "title": "Love Finds A Home Here",
+      "thumbnail_text": "Healing Love",
+      "order_idx": 22,
+      "visual_width": 22,
+      "length_score": 2
+    },
+    {
+      "candidate_id": "A3_DIRECT_24",
+      "attempt": 3,
+      "type": "direct",
+      "title": "Scary Movie Parody Clips",
+      "thumbnail_text": "Comedy Shorts",
+      "order_idx": 23,
+      "visual_width": 24,
+      "length_score": 2
+    }
+  ],
   "final_selection": {
-    "direct": null,
-    "curiosity": null
+    "direct": {
+      "candidate_id": "A3_DIRECT_19",
+      "title": "Twilight Zone Short Story Edit",
+      "thumbnail_text": "Zone's Strange",
+      "score": 87,
+      "status": "locked",
+      "pending_gates": [],
+      "approval_status": "hard_gates_passed"
+    },
+    "curiosity": {
+      "candidate_id": "A1_CURIOSITY_10",
+      "title": "Millionaire Living in Poverty",
+      "thumbnail_text": "Wealth in Slum",
+      "score": 97,
+      "status": "locked",
+      "pending_gates": [],
+      "approval_status": "hard_gates_passed"
+    }
   },
-  "final_candidates": [],
-  "judge_assignments": {},
+  "final_candidates": [
+    {
+      "candidate_id": "A1_CURIOSITY_10",
+      "title": "Millionaire Living in Poverty",
+      "thumbnail_text": "Wealth in Slum",
+      "type": "curiosity",
+      "score": 97,
+      "status": "locked",
+      "pending_gates": []
+    },
+    {
+      "candidate_id": "A1_CURIOSITY_9",
+      "title": "Twilight Zone Mystery Unfolds",
+      "thumbnail_text": "Zone's Strange",
+      "type": "curiosity",
+      "score": 92,
+      "status": "locked",
+      "pending_gates": []
+    },
+    {
+      "candidate_id": "A3_DIRECT_19",
+      "title": "Twilight Zone Short Story Edit",
+      "thumbnail_text": "Zone's Strange",
+      "type": "direct",
+      "score": 87,
+      "status": "locked",
+      "pending_gates": []
+    },
+    {
+      "candidate_id": "A3_DIRECT_20",
+      "title": "Amusement Park Adventure Fun",
+      "thumbnail_text": "Ride Thrills",
+      "type": "direct",
+      "score": 87,
+      "status": "locked",
+      "pending_gates": []
+    },
+    {
+      "candidate_id": "A3_DIRECT_21",
+      "title": "Mentalist Patrick Jane IQ",
+      "thumbnail_text": "Jane's Insight",
+      "type": "direct",
+      "score": 87,
+      "status": "locked",
+      "pending_gates": []
+    }
+  ],
+  "judge_assignments": {
+    "single_judge": {
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf"
+    },
+    "legacy_judge_b_mirror": true
+  },
   "human_review_queue": [],
   "generation_failed": [],
-  "model_call_history": [],
+  "model_call_history": [
+    {
+      "role": "direct_title_copy_generator",
+      "role_name": "Direct Title & Copy Generator",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "curiosity_title_copy_generator",
+      "role_name": "Curiosity Title & Copy Generator",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "title_copy_refiner",
+      "role_name": "Title & Copy Refiner",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "candidate_evaluator",
+      "role_name": "Candidate Evaluator",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "title_copy_refiner",
+      "role_name": "Title & Copy Refiner",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "candidate_evaluator",
+      "role_name": "Candidate Evaluator",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "direct_title_copy_generator",
+      "role_name": "Direct Title & Copy Generator",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "title_copy_refiner",
+      "role_name": "Title & Copy Refiner",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "candidate_evaluator",
+      "role_name": "Candidate Evaluator",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "direct_title_copy_generator",
+      "role_name": "Direct Title & Copy Generator",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "title_copy_refiner",
+      "role_name": "Title & Copy Refiner",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    },
+    {
+      "role": "candidate_evaluator",
+      "role_name": "Candidate Evaluator",
+      "status": "success",
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+      "provider": "llama.cpp-direct",
+      "json_retry": 0
+    }
+  ],
   "approval": {
     "status": "pending",
     "approval_method": null,
@@ -159,6 +1394,33 @@
     "pending_gates": []
   },
   "instructions": "Review final_candidates (up to five) and human_review_queue. Select exactly one by candidate ID, record pending_gates in the exact listed order and a reviewer_note. If Content Alignment is pending, include content, source, evidence, script, 대본, 내용, or 근거; if thumbnail_non_overlap is pending, include thumbnail or 썸네일. Set approval_method=manual. Step 03 requires approval.status=approved.",
-  "review_warnings": [],
-  "last_checkpoint_at": "2026-12-11T07:56:31+00:00"
+  "review_warnings": [
+    "Content Alignment cannot be fully verified: Step 01 input contains no script/content_context. Candidate Evaluator marks this Hard Gate pending."
+  ],
+  "last_checkpoint_at": "2026-12-11T08:15:38+00:00",
+  "semantic_review": "Candidate Evaluator integrated; no separate Filter or embedding service",
+  "manufacturer_separation": {
+    "mode": "single_model",
+    "single_model_mode": true,
+    "shared_model": {
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf"
+    },
+    "generator": [
+      "bartowski"
+    ],
+    "generator_independent": false,
+    "editor": "bartowski",
+    "judge_a": {
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf"
+    },
+    "judge_b": {
+      "manufacturer": "bartowski",
+      "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf"
+    },
+    "judges_independent": false,
+    "valid": true,
+    "independence_note": "All Step 02 roles use the same Gemma-4-E4B-it model. A single Judge evaluation is used; the former duplicate Judge B call was removed for runtime efficiency."
+  }
 }
