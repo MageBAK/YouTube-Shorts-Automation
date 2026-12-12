@@ -283,6 +283,7 @@ jobs:
           STEP05_REVIEW_PYTHON: ${{ runner.temp }}/venv-review/bin/python
           STEP05_REVIEW_HF_HOME: ${{ runner.temp }}/step05-review-cache
           HF_HUB_DISABLE_PROGRESS_BARS: "1"
+          PYTHONUNBUFFERED: "1"
         shell: bash
         run: |
           set -euo pipefail
