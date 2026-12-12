@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import atexit
+import argparse
 import difflib
 import json
 import os
@@ -24,7 +25,8 @@ from urllib.request import Request, urlopen
 
 # Input discovery supports the Step 01 sample at repository root and legacy dated data runs.
 _RUN_NAME_RE = re.compile(r"^\d{8}$")
-STEP01_INPUT_FILENAME = "Step_01_Collect_Candidates.json"
+STEP01_INPUT_FILENAME = "YouTube-Shorts-Automation.json"
+LEGACY_STEP01_INPUT_FILENAMES = ("Step_01_Collect_Candidates.json",)
 _THINK_TAG_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
 _WHITESPACE_RE = re.compile(r"\s+")
 _PUNCTUATION_RE = re.compile(r"[^\w\s]", re.UNICODE)
@@ -36,16 +38,26 @@ _JSON_FENCE_CLOSE_RE = re.compile(r"\s*\x60{3}$")
 _TRAILING_COMMA_RE = re.compile(r",\s*([}\]])")
 _GITHUB_OUTPUT_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _THUMBNAIL_TEXT_SCHEMA = {"type": "string", "minLength": 1, "maxLength": 26}
-def current_run_dir(data_root):
+def _step01_input_path(directory: Path) -> Path | None:
+    for filename in (STEP01_INPUT_FILENAME, *LEGACY_STEP01_INPUT_FILENAMES):
+        candidate = directory / filename
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def current_run_dir(data_root: Path) -> Path:
     candidates = [
         path for path in data_root.iterdir()
         if path.is_dir() and _RUN_NAME_RE.fullmatch(path.name)
-        and (path / STEP01_INPUT_FILENAME).is_file()
+        and _step01_input_path(path) is not None
     ] if data_root.exists() else []
     if not candidates:
-        raise FileNotFoundError("No Step 01 input JSON was found beside this script or in a YYYYMMDD run folder.")
+        raise FileNotFoundError(
+            "No YouTube-Shorts-Automation.json or legacy Step 01 input was found "
+            "beside this script or in a YYYYMMDD run folder."
+        )
     return max(candidates, key=lambda item: item.name)
-
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -790,25 +802,28 @@ def configure_run_paths() -> None:
         configured_run_dir = os.getenv("RUN_DATA_DIR", "").strip()
         if configured_run_dir:
             RUN_DIR = Path(configured_run_dir).expanduser().resolve()
-            preferred = RUN_DIR / STEP01_INPUT_FILENAME
-            STEP01_CANDIDATES_PATH = preferred
-            if not STEP01_CANDIDATES_PATH.is_file():
-                raise FileNotFoundError(f"No Step 01 input found in RUN_DATA_DIR: {RUN_DIR}")
+            STEP01_CANDIDATES_PATH = _step01_input_path(RUN_DIR)
+            if STEP01_CANDIDATES_PATH is None:
+                raise FileNotFoundError(
+                    f"No YouTube-Shorts-Automation.json or legacy Step 01 input found in RUN_DATA_DIR: {RUN_DIR}"
+                )
         else:
             today_dir = ROOT / datetime.now().astimezone().strftime("%Y%m%d")
-            preferred = today_dir / STEP01_INPUT_FILENAME
-            if preferred.is_file():
-                RUN_DIR, STEP01_CANDIDATES_PATH = today_dir, preferred
-            elif (ROOT / STEP01_INPUT_FILENAME).is_file():
-                RUN_DIR, STEP01_CANDIDATES_PATH = ROOT, ROOT / STEP01_INPUT_FILENAME
+            STEP01_CANDIDATES_PATH = _step01_input_path(today_dir) if today_dir.is_dir() else None
+            if STEP01_CANDIDATES_PATH is not None:
+                RUN_DIR = today_dir
             else:
-                RUN_DIR = current_run_dir(ROOT)
-                preferred = RUN_DIR / STEP01_INPUT_FILENAME
-                STEP01_CANDIDATES_PATH = preferred
+                STEP01_CANDIDATES_PATH = _step01_input_path(ROOT)
+                if STEP01_CANDIDATES_PATH is not None:
+                    RUN_DIR = ROOT
+                else:
+                    RUN_DIR = current_run_dir(ROOT)
+                    STEP01_CANDIDATES_PATH = _step01_input_path(RUN_DIR)
+                    if STEP01_CANDIDATES_PATH is None:
+                        raise FileNotFoundError(f"No Step 01 input found in {RUN_DIR}")
     explicit_output = os.getenv("STEP02_OUTPUT_PATH", "").strip()
     default_output_name = "Step_02_Title_Generator_report.json"
     OUTPUT = Path(explicit_output).expanduser().resolve() if explicit_output else RUN_DIR / default_output_name
-
 
 def stamp() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -1040,9 +1055,13 @@ def trend_data(source_payload: dict[str, Any]) -> dict[str, Any]:
     """Prepare Step 01 title/context and popularity fields as compact trend evidence."""
     outer = source_payload
     source_data = outer.get("data") if isinstance(outer.get("data"), dict) else outer
-    raw_rows = source_data.get("data", [])
+    raw_rows = source_data.get("data")
+    if not isinstance(raw_rows, list) or not raw_rows:
+        raw_rows = source_data.get("videos")
+    if not isinstance(raw_rows, list) or not raw_rows:
+        raw_rows = source_data.get("items", [])
     if not isinstance(raw_rows, list):
-        raw_rows = source_data.get("videos", [])
+        raw_rows = []
     rows: list[dict[str, Any]] = []
     low_value_title_removed: list[str] = []
     spam_context_compressed_count = 0
@@ -1063,12 +1082,26 @@ def trend_data(source_payload: dict[str, Any]) -> dict[str, Any]:
             video_id = None
             views, likes = None, None
         elif isinstance(row, dict):
-            title = row.get("title")
-            context = row.get("context", row.get("description", ""))
-            published_at = row.get("published_at", row.get("publishedAt"))
-            video_id = row.get("video_id")
-            views = optional_count(row.get("views"))
-            likes = optional_count(row.get("likes"))
+            snippet = row.get("snippet")
+            if isinstance(snippet, dict):
+                title = snippet.get("title")
+                description = str(snippet.get("description") or "").strip()
+                tags = snippet.get("tags")
+                tag_context = ", ".join(str(tag).strip() for tag in tags if str(tag).strip()) if isinstance(tags, list) else ""
+                context = " ".join(part for part in (description, f"Tags: {tag_context}" if tag_context else "") if part)
+                published_at = snippet.get("publishedAt")
+                video_id = row.get("id")
+                statistics_payload = row.get("statistics")
+                statistics_payload = statistics_payload if isinstance(statistics_payload, dict) else {}
+                views = optional_count(statistics_payload.get("viewCount"))
+                likes = optional_count(statistics_payload.get("likeCount"))
+            else:
+                title = row.get("title")
+                context = row.get("context", row.get("description", ""))
+                published_at = row.get("published_at", row.get("publishedAt"))
+                video_id = row.get("video_id")
+                views = optional_count(row.get("views"))
+                likes = optional_count(row.get("likes"))
         else:
             continue
         if isinstance(title, str) and title.strip():
@@ -1213,8 +1246,9 @@ def trend_data(source_payload: dict[str, Any]) -> dict[str, Any]:
         "videoCategoryId": str(outer.get("videoCategoryId") or source_data.get("videoCategoryId") or ""),
         "category_name": str(outer.get("category_name") or source_data.get("category_name") or "General"),
         "region_code": str(outer.get("region_code") or source_data.get("region_code") or "US"),
-        "window_hours": 48,
-        "count_48h": len(rows),
+        "window_hours": source_data.get("window_hours"),
+        "count_48h": len(rows) if source_data.get("window_hours") == 48 else None,
+        "count": len(rows),
         "titles": titles,
         "trend_evidence": evidence,
         "hook_patterns": hook_patterns,
@@ -1950,7 +1984,7 @@ def _candidate_rank_key(row: dict[str, Any]) -> tuple[int, int, int, int]:
     return (-int(gates_pass), -int(score or 0), -int(row.get("length_score", 0)), int(row.get("order_idx", 0)))
 
 
-def run_pipeline() -> dict[str, Any]:
+def run_pipeline(*, save_result: bool = True) -> dict[str, Any]:
     source_payload = load_json(STEP01_CANDIDATES_PATH)
     source = trend_data(source_payload)
     source["tone_tag"] = str(source_payload.get("tone_tag") or "category-appropriate conversational").strip()
@@ -2651,13 +2685,18 @@ def run_pipeline() -> dict[str, Any]:
 
     if data["status"] == "selected":
         data["output"] = [data["final_selection"]["title"], data["final_selection"]["thumbnail_text"]]
-        atomic_save_json(OUTPUT, data)
-        print(f"[Step 02] Unified result saved: {OUTPUT.name}", flush=True)
-    else:
+        if save_result:
+            atomic_save_json(OUTPUT, data)
+            print(f"[Step 02] Unified result saved: {OUTPUT.name}", flush=True)
+        else:
+            print("[Step 02] Evaluation complete; result was not saved.", flush=True)
+    elif save_result:
         atomic_save_json(OUTPUT, {
             "status": "generation_failed",
             "attempts": data.get("attempts", []),
         })
+    else:
+        print("[Step 02] Evaluation ended without a selection; result was not saved.", flush=True)
     return data
 
 
@@ -2684,9 +2723,18 @@ def _write_github_output(name: str, value: str) -> None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Generate and evaluate Step 02 title candidates.")
+    parser.add_argument(
+        "--no-save",
+        action="store_true",
+        help="Run through candidate evaluation without writing a result file or GitHub output.",
+    )
+    args = parser.parse_args()
+
     configure_run_paths()
-    _write_github_output("result_file", output_path_label())
-    result = run_pipeline()
+    if not args.no_save:
+        _write_github_output("result_file", output_path_label())
+    result = run_pipeline(save_result=not args.no_save)
     if result.get("status") == "generation_failed":
         raise SystemExit(1)
 
