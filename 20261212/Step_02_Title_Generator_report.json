@@ -121,10 +121,10 @@
         "visual_emphasis": 5
       },
       "percentages": {
-        "condition_situation": 0.0,
+        "condition_situation": 0,
         "question_curiosity": 22.2,
-        "how_to_information": 0.0,
-        "contrast_reversal": 0.0,
+        "how_to_information": 0,
+        "contrast_reversal": 0,
         "visual_emphasis": 55.6
       },
       "note": "Patterns may overlap; descriptive corpus statistics, not a quality judgment."
@@ -434,7 +434,7 @@
       "thumbnail_gate": {
         "status": "pass",
         "reason": "candidate_evaluator_semantic_review",
-        "jaccard_similarity": 0.0
+        "jaccard_similarity": 0
       },
       "evaluation": {
         "candidate_id": "R1_CURIOSITY_2",
@@ -592,5 +592,9 @@
       "passed_hard_gates": true,
       "feedback": "Candidate Evaluator: Good curiosity angle, but slightly less direct than source title."
     }
+  ],
+  "output": [
+    "Girlfriend Plans Extreme Amusement Park Day for Boyfriend",
+    "Park Adventure\nDay"
   ]
 }
