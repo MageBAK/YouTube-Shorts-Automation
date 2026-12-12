@@ -1085,7 +1085,7 @@ _ROLE_SCHEMAS = {
     "story_architect": _object_schema({
         "story_angle": _TEXT, "core_promise": _TEXT, "audience_takeaway": _TEXT,
         "beats": {"type": "array", "minItems": 5, "maxItems": 9,
-                  "items": _object_schema({"beat_id": _TEXT, "purpose": _TEXT, "key_point": _TEXT})},
+                  "items": _object_schema({"beat_id": _TEXT, "act": {"type": "string", "enum": ["HOOK", "BUILD_UP", "CLIMAX", "PAYOFF"]}, "purpose": _TEXT, "key_point": _TEXT})},
         "fact_safety_notes": {"type": "array", "items": _TEXT},
     }),
     "narrative_writer": _SCRIPT_SCHEMA,
@@ -1287,12 +1287,12 @@ Step 1 trend title/description examples are style inspiration only, never facts 
 {json.dumps(trend_examples, ensure_ascii=False)}
 Create 5–9 sequential beats for a 35–55 second YouTube Short.
 Each beat must add a clear narrative step and give the Narrative Writer a concrete communication goal.
-Plan a spoken opening, a logical development, and a memorable payoff.
+Use four ordered acts: HOOK (first beat only), BUILD_UP (one or more beats), CLIMAX (one or more beats), PAYOFF (last beat only). Assign each beat its act. Build tension through a supported contrast or unanswered question, not invented events. If the source has no documented climax, use the strongest supported contrast. Avoid chronological diary-style lists.
 Use plain, conversational ideas rather than abstract essay concepts. Avoid repeating the exact title or thumbnail phrase.
 Only use what the approved title, thumbnail and selected source anchor support. Do not invent scenes, events, locations, statistics, quotations, motives, or sources.
 Do not write dialogue or full narration.
 Return ONLY JSON:
-{{"story_angle":"...","core_promise":"...","audience_takeaway":"...","beats":[{{"beat_id":"beat_01","purpose":"...","key_point":"..."}}],"fact_safety_notes":["..."]}}"""
+{{"story_angle":"...","core_promise":"...","audience_takeaway":"...","beats":[{{"beat_id":"beat_01","act":"HOOK","purpose":"...","key_point":"..."}}],"fact_safety_notes":["..."]}}"""
 
 def validate_story_architecture(payload):
     beats=payload.get("beats")
@@ -1312,7 +1312,10 @@ def validate_story_architecture(payload):
         key_point=str(beat.get("key_point","")).strip()
         if not purpose or not key_point:
             raise ValueError(f"Story Architect beat {index} requires purpose and key_point.")
-        normalized.append({"beat_id":f"beat_{index:02d}","purpose":purpose,"key_point":key_point})
+        normalized.append({"beat_id":f"beat_{index:02d}","act":beat.get("act"),"purpose":purpose,"key_point":key_point})
+    acts = [beat["act"] for beat in normalized]
+    if acts[0] != "HOOK" or acts[-1] != "PAYOFF" or not re.fullmatch(r"HOOK (?:BUILD_UP )+(?:CLIMAX )+PAYOFF", " ".join(str(act) for act in acts)):
+        raise ValueError("Beats must follow HOOK, BUILD_UP, CLIMAX, PAYOFF in order.")
     notes=payload.get("fact_safety_notes",[])
     if isinstance(notes,str):
         notes=[notes]
@@ -1342,7 +1345,7 @@ Step 1 trend examples are style references only, never facts about this video:
 Requirements:
 - Write 95–145 spoken words in natural US English; aim for 105–125 words for about 45 seconds.
 - Scene narration is the entire spoken script. Put the exact hook sentence at the start of scene_01 and the exact ending sentence at the end of the final scene. The hook/ending fields are metadata copies of those spoken sentences; do not omit them from scenes or speak them twice.
-- Build a clear progression. Every scene must add a new point or move the story forward; no padding.\n- Never use semicolons (;) or em dashes (—) in spoken lines; use periods or commas instead.
+- Follow the four acts: immediate hook, escalating supported contrast, strongest supported moment, memorable payoff. Avoid diary-style And then / Next transitions. End with a specific callback, contrast or natural question, never a generic perfect-day summary. Avoid repeating descriptive adjectives or salient content words three or more times. Read aloud mentally: short complete sentences, natural breaths, varied rhythm, no fragments or literary filler.\n- Never use semicolons (;) or em dashes (—) in spoken lines; use periods or commas instead.
 - Use concrete, everyday spoken language. Prefer clear actions and plain descriptions over abstract or literary wording. Avoid terms such as "duality", "chasm", "facade", "tangible", "boundless", and "undeniable".
 - Do not repeat the exact full title or thumbnail phrase anywhere in narration.
 - Stay within facts supported by the approved title, thumbnail and selected source anchor. Do not invent events, locations, possessions, dialogue, statistics, motives, sources, or claims. Trend examples are not evidence about this video.
@@ -1354,7 +1357,7 @@ Return ONLY JSON:
 "hook":"opening spoken sentence","ending":"final spoken sentence",
 "scenes":[{{"scene_id":"scene_01","narration":"complete narration including the exact hook"}}]}}"""
 
-def build_content_editor_prompt(selected, script, revision_feedback=None, revision_round=0, max_revisions=3):
+def build_content_editor_prompt(selected, script, revision_feedback=None, revision_round=0, max_revisions=3, source=None):
     scene_count = len(script.get("scenes", []))
     revision = (
         f"Revision round {revision_round} of {max_revisions}. Apply the Quality Reviewer feedback precisely: {revision_feedback}\n"
@@ -1364,7 +1367,9 @@ def build_content_editor_prompt(selected, script, revision_feedback=None, revisi
     return f"""You are the Content Editor. Edit only the spoken script and preserve its supported meaning.
 Approved title (preserve exactly as metadata): {selected['title']}
 Approved thumbnail text (support its promise; do not quote it): {selected.get('thumbnail_text') or "(not supplied)"}
+Selected source anchor: {json.dumps((source or {}).get("source_anchor"), ensure_ascii=False)}
 {revision}
+- Read every line aloud mentally. Remove awkward fragments, repeated descriptive words (three or more uses), generic superlatives, diary-style transitions and literary filler. Preserve the four-act progression. Finish with a specific supported callback, contrast or natural question, not a generic summary.
 - Keep 95–145 spoken words; aim for 105–125. Add no filler.\n- Never use semicolons (;) or em dashes (—) in spoken lines; use periods or commas instead.
 - The first scene narration must begin with the exact hook sentence. The final scene narration must end with the exact ending sentence. Hook and ending metadata must match the spoken scene text exactly.
 - Use plain, concrete, conversational US English; remove abstract essay wording such as "duality", "chasm", "facade", "tangible", "boundless", and "undeniable".
@@ -1502,6 +1507,9 @@ Review:
 4. Does every scene move the story forward using concrete, conversational US English?
 5. Are claims limited to what the title/context supports?\n6. Do the spoken lines avoid semicolons (;) and em dashes (—)?
 Quality scoring:
+- Check source anchor explicitly: unsupported events or details cap score at 60 and require correction or rejection.
+- Deduct at least 25 for diary-style chronological lists without tension or payoff. Deduct at least 15 for repeated descriptive adjectives or salient content words (three or more uses), awkward fragments, or generic closing summaries. Identify the exact repeated words and weak lines. Do not penalize necessary names, function words or unavoidable subject references.
+- Require a clear hook, build-up, supported climax and specific payoff. Never demand an invented twist. On the final review use REJECT instead of REVISE for any unresolved major defect.
 - Deduct at least 25 points and choose REVISE if the script reads like an abstract summary, leans on literary abstractions, lacks a clear scene-to-scene progression, or is padded.
 - Exact title/thumbnail phrase repetition, hook/ending mismatch, or a word count outside 95–145 are major defects; choose REVISE and score no higher than 60.
 - A score of 90+ requires a natural spoken voice, clear progression, concrete language, exact hook/ending placement, and no filler.
@@ -1527,7 +1535,7 @@ def validate_quality_review(payload,allow_revise=True):
     reasons=payload.get("reasons")
     if isinstance(reasons,str):
         reasons=[reasons]
-    if not isinstance(reasons,list) or not all(isinstance(x,str) and x.strip() for x in reasons):
+    if not isinstance(reasons,list) or not reasons or not all(isinstance(x,str) and x.strip() for x in reasons):
         raise ValueError("Quality Reviewer reasons must be a non-empty list of strings.")
     instructions=str(payload.get("revision_instructions") or "").strip()
     if decision=="REVISE" and not instructions:
@@ -1549,6 +1557,8 @@ def generate(force: bool = False):
                 "Use --force to replace it."
             )
 
+    if force and OUTPUT.exists():
+        OUTPUT.unlink()
     source["source_anchor"] = resolve_source_anchor(selected, source)
     story_architecture, _, _ = invoke_step_role(
         "story_architect",
@@ -1565,7 +1575,7 @@ def generate(force: bool = False):
 
     edited_script, _, _ = invoke_step_role(
         "content_editor",
-        build_content_editor_prompt(selected, narrative_draft),
+        build_content_editor_prompt(selected, narrative_draft, source=source),
         lambda payload: validate_script_against_architecture(payload, selected["title"], story_architecture, selected.get("thumbnail_text", "")),
         temperature=.25, max_tokens=2400,
     )
@@ -1590,7 +1600,7 @@ def generate(force: bool = False):
         revised, _, _ = invoke_step_role(
             "content_editor",
             build_content_editor_prompt(
-                selected, final_script, quality_review["revision_instructions"], revision_round, 3
+                selected, final_script, quality_review["revision_instructions"], revision_round, 3, source=source
             ),
             lambda payload: validate_script_against_architecture(payload, selected["title"], story_architecture, selected.get("thumbnail_text", "")),
             temperature=.25, max_tokens=2400,
