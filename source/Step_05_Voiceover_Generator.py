@@ -1089,12 +1089,17 @@ def persist_expression_plan(path: Path, plan: dict[str, Any]) -> None:
         temporary.unlink(missing_ok=True)
 
 
-def apply_review_feedback(plan: dict[str, Any], scene_id: str, review: dict[str, Any]) -> bool:
-    """Apply Gemma's corrective prompt and optional global speaker recommendation."""
+def apply_review_feedback(
+    plan: dict[str, Any],
+    scene_id: str,
+    review: dict[str, Any],
+    allow_speaker_change: bool = False,
+) -> bool:
+    """Apply Gemma's corrective prompt; only the first scene may change the global speaker."""
     changed = False
     candidates = set(plan.get("speaker_candidates", []))
     recommended = str(review.get("recommended_speaker", "")).strip()
-    if review.get("speaker_change_recommended") and recommended in candidates and recommended != plan.get("speaker"):
+    if allow_speaker_change and review.get("speaker_change_recommended") and recommended in candidates and recommended != plan.get("speaker"):
         plan["speaker"] = recommended
         plan["speaker_reason"] = "Changed after first-scene audio review: " + str(review.get("review_notes") or "Gemma recommended a better voice match.")
         revised_profile = str(review.get("revised_voice_profile", "")).strip()
@@ -1158,7 +1163,7 @@ async def run_pipeline(force: bool = False, approve_subtitles: bool = False) -> 
             score = float(review.get("overall_score", 0))
             print(f"[Step 05][Scene Review] {scene_id}: {status} ({score:.1f}/5).", flush=True)
             if status != "passed":
-                changed = apply_review_feedback(plan, scene_id, review)
+                changed = apply_review_feedback(plan, scene_id, review, allow_speaker_change=(index == 0))
                 if not changed:
                     item = plan["scenes"][scene_id]
                     item["instruction"] += (
@@ -1171,7 +1176,7 @@ async def run_pipeline(force: bool = False, approve_subtitles: bool = False) -> 
             # The very first scene is the first voice identity checkpoint. If Gemma suggests a
             # different approved speaker even on PASS, apply it before proceeding to the other files.
             if index == 0 and review.get("speaker_change_recommended"):
-                if apply_review_feedback(plan, scene_id, review):
+                if apply_review_feedback(plan, scene_id, review, allow_speaker_change=True):
                     persist_expression_plan(plan_path, plan)
                     restart_generation = True
                     break
