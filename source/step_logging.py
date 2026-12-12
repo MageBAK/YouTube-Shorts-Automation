@@ -112,10 +112,21 @@ def run_with_report(step_id: str, step_name: str, main: Callable[[], Any]) -> An
     error: dict[str, str] | None = None
     result: Any = None
     failure: BaseException | None = None
+    execution_status = "success"
     try:
         result = main()
-        if isinstance(result, dict) and result.get("status") in {"generation_failed", "rejected", "REVIEW_ERROR"}:
+        if isinstance(result, dict) and result.get("status") in {"generation_failed", "rejected"}:
             raise RuntimeError(f"Step returned non-success status: {result.get('status')}")
+        # Step 06 intentionally exits zero when a scene review needs a resumable retry.
+        primary_output = STEP_FILES[step_id]["outputs"][0]
+        primary_path = run_dir / primary_output
+        if primary_path.is_file() and primary_path.suffix.lower() == ".json":
+            try:
+                manifest = json.loads(primary_path.read_text(encoding="utf-8"))
+                if isinstance(manifest, dict) and str(manifest.get("status", "")).upper() == "REVIEW_ERROR":
+                    execution_status = "needs_review"
+            except (OSError, json.JSONDecodeError):
+                pass
     except BaseException as exc:
         failure = exc
         error = {
@@ -138,7 +149,7 @@ def run_with_report(step_id: str, step_name: str, main: Callable[[], Any]) -> An
         "report_schema_version": REPORT_SCHEMA_VERSION,
         "step": f"Step {step_id}",
         "step_name": step_name.replace("_", " "),
-        "execution_status": "failed" if failure else "success",
+        "execution_status": "failed" if failure else execution_status,
         "started_at": started_at,
         "completed_at": finished_at,
         "duration_seconds": round(monotonic() - started_clock, 3),
