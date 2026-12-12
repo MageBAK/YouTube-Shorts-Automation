@@ -247,7 +247,7 @@ def fetch_recent_shorts(
         youtube_client = build("youtube", "v3", developerKey=api_key, cache_discovery=False)
 
     now_utc = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    cutoff = now_utc - timedelta(hours=48)
+    cutoff = now_utc - timedelta(hours=24)
 
     print(f"[Step 01] Requesting US Shorts metadata for category {category_id}.", flush=True)
     try:
@@ -291,7 +291,7 @@ def fetch_recent_shorts(
     videos: list[dict[str, Any]] = []
     seen_records: set[tuple[str, str]] = set()
     items = response.get("items", [])
-    print(f"[Step 01] YouTube API returned {len(items)} items; applying 48-hour and 180-second filters.", flush=True)
+    print(f"[Step 01] YouTube API returned {len(items)} items; applying 24-hour and 180-second filters.", flush=True)
 
     for item in items:
         if not isinstance(item, dict):
@@ -386,7 +386,7 @@ def save_collection(
 def main() -> None:
     step01_settings, categories_file = load_step01_settings()
     parser = argparse.ArgumentParser(
-        description="Candidate Collection: collect US YouTube Shorts published within the latest 48 hours."
+        description="Candidate Collection: collect US YouTube Shorts published within the latest 24 hours."
     )
     parser.add_argument("--category-id", help="Optional explicit YouTube video category ID")
     parser.add_argument("--region-code", default=step01_settings.get("region_code", "US"))
