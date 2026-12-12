@@ -45,7 +45,7 @@ def load_settings() -> dict[str, Any]:
         if not isinstance(settings["outputs"].get(key), str) or not settings["outputs"][key].strip():
             raise ValueError(f"Step 06 config output {key!r} is required.")
     if int(settings["review"].get("max_attempts_per_scene", 0)) < 1:
-        raise ValueError("Step 06 review.max_attempts must be at least 1.")
+        raise ValueError("Step 06 review.max_attempts_per_scene must be at least 1.")
     if not 0 <= int(settings["review"].get("pass_score", -1)) <= 100:
         raise ValueError("Step 06 review.pass_score must be between 0 and 100.")
     return settings
@@ -330,6 +330,9 @@ def generate(force: bool = False) -> None:
         and previous_manifest.get("status") == "REVIEW_ERROR"
         and cache_root.is_dir()
     )
+    if not resume:
+        # Candidate state is reusable only for an explicit REVIEW_ERROR resume.
+        shutil.rmtree(cache_root, ignore_errors=True)
     if not force and (
         output_path.exists()
         or any((RUN_DATA_DIR / name).exists() for name in image_names)
@@ -382,6 +385,7 @@ def generate(force: bool = False) -> None:
 
                 if not candidate_path.is_file() or candidate_path.stat().st_size < 500:
                     candidate_path.unlink(missing_ok=True)
+                    state_path.unlink(missing_ok=True)
                     with tempfile.TemporaryDirectory(
                         prefix=f".step06-scene-{scene_number:02d}-",
                         dir=staging,
