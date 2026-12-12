@@ -72,7 +72,7 @@ def audio_duration(path: Path) -> float:
 
 def require_approved(name: str, payload: dict[str, Any]) -> None:
     if payload.get("status") != "approved" or payload.get("approval", {}).get("status") != "approved":
-        raise ValueError(f"{name} must be manually approved before Step 08.")
+        raise ValueError(f"{name} must have an approved status before Step 08.")
 
 def scene_inputs() -> tuple[list[dict[str, Any]], float, dict[str, Any]]:
     script = read_json(SCRIPT_PATH)
