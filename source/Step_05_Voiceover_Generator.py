@@ -58,11 +58,21 @@ def build_context() -> dict[str, Any]:
         segments[f"scene_{index:02d}"] = narration.strip()
     segments["ending"] = script[-1].strip()
     allowed = set(segments)
+    subtitle_scene_order: list[str] = []
     for index, row in enumerate(subtitles, 1):
         if not isinstance(row, list) or len(row) != 2 or not all(isinstance(x, str) and x.strip() for x in row):
             raise ValueError(f"Invalid Step 04 row {index}.")
-        if row[0].strip() not in allowed:
+        scene_id = row[0].strip()
+        if scene_id not in allowed:
             raise ValueError(f"Step 04 row {index} references unknown scene {row[0]!r}.")
+        if not subtitle_scene_order or subtitle_scene_order[-1] != scene_id:
+            subtitle_scene_order.append(scene_id)
+    if subtitle_scene_order != list(segments):
+        raise ValueError(
+            "Step 04 scene coverage/order must exactly match Step 03 "
+            f"(hook → every scene → ending). Expected={list(segments)}; "
+            f"actual={subtitle_scene_order}."
+        )
     return {
         "title": str(title_data[0]).strip(),
         "thumbnail_text": str(title_data[1]).strip(),
@@ -238,14 +248,23 @@ def load_story_context(blocks: list[dict[str, Any]]) -> dict[str, Any]:
     if not title or not thumbnail_text:
         raise ValueError("Step 02 title and thumbnail text must both be non-empty.")
 
-    segments: dict[str, str] = {"hook": script_data[0].strip(), "ending": script_data[-1].strip()}
     scene_narrations = [item.strip() for item in script_data[1:-1]]
+    segments: dict[str, str] = {"hook": script_data[0].strip()}
     for index, narration in enumerate(scene_narrations, 1):
         segments[f"scene_{index:02d}"] = narration
+    segments["ending"] = script_data[-1].strip()
 
-    missing = sorted({str(block.get("scene_id")) for block in blocks} - set(segments))
-    if missing:
-        raise ValueError("Step 04 contains scene IDs not found in Step 03: " + ", ".join(missing))
+    expected_scene_order = list(segments)
+    actual_scene_order = list(dict.fromkeys(block["scene_id"] for block in blocks))
+    if actual_scene_order != expected_scene_order:
+        missing = [scene_id for scene_id in expected_scene_order if scene_id not in actual_scene_order]
+        unexpected = [scene_id for scene_id in actual_scene_order if scene_id not in expected_scene_order]
+        raise ValueError(
+            "Step 04 scene coverage/order must exactly match Step 03 "
+            "(hook → every scene → ending). "
+            f"Expected={expected_scene_order}; actual={actual_scene_order}; "
+            f"missing={missing}; unexpected={unexpected}."
+        )
 
     story_order = [script_data[0].strip(), *scene_narrations, script_data[-1].strip()]
     stop_words = {"about", "after", "again", "also", "from", "into", "just", "that", "their", "there", "these", "they", "this", "those", "with", "your"}
