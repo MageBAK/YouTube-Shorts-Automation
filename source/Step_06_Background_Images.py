@@ -180,6 +180,8 @@ def parse_json_object(text: str) -> dict[str, Any]:
     if final_positions:
         position, marker = max(final_positions, key=lambda item: item[0])
         candidate = candidate[position + len(marker):].strip()
+    elif "<channel|>" in candidate:
+        candidate = candidate.rsplit("<channel|>", 1)[-1].strip()
     elif any(marker in candidate for marker in ("<|channel>analysis", "<|channel>thought", "<channel|>analysis", "<channel|>thought")):
         raise ValueError("Gemma 4 returned a reasoning channel without a final response channel.")
     try:
@@ -415,8 +417,7 @@ def generate(force: bool = False) -> None:
                 }
             else:
                 # A reviewer/runtime error is not an image-quality failure.
-                # Let it abort immediately instead of deleting and regenerating
-                # an otherwise complete image set up to MAX_ATTEMPTS times.
+                # Preserve the complete generated set and stop without retrying generation.
                 print(f"[Step 06][Verify] Gemma 4 reviewing attempt {attempt}/{max_attempts}.", flush=True)
                 try:
                     review = review_candidate(
