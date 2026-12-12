@@ -366,7 +366,7 @@ def generate(force: bool = False) -> None:
                     })
                     temp_manifest = output_path.with_name(output_path.name + ".tmp")
                     temp_manifest.write_text(
-                        json.dumps(previous, ensure_ascii=False, indent=2) + "\\n",
+                        json.dumps(previous, ensure_ascii=False, indent=2) + "\n",
                         encoding="utf-8",
                     )
                     os.replace(temp_manifest, output_path)
