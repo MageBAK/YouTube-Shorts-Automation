@@ -17,7 +17,6 @@ jobs:
     timeout-minutes: 60
     env:
       YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
-      STEP02_MODEL_PATH: ${{ runner.temp }}/ai/model/google_gemma-4-E4B-it-Q4_K_M.gguf
     steps:
       - name: Check out main
         uses: actions/checkout@v5
@@ -60,7 +59,7 @@ jobs:
           curl -fsSL --retry 3 --retry-all-errors --continue-at - \
             "${AUTH_HEADER[@]}" \
             "https://huggingface.co" \
-            -o "${STEP02_MODEL_PATH}"
+            -o "${AI_DIR}/model/google_gemma-4-E4B-it-Q4_K_M.gguf"
 
       - name: Configure llama-server path
         run: |
@@ -72,6 +71,7 @@ jobs:
           fi
           chmod +x "${SERVER_PATH}"
           SERVER_DIR="$(dirname "${SERVER_PATH}")"
+          echo "STEP02_MODEL_PATH=${RUNNER_TEMP}/ai/model/google_gemma-4-E4B-it-Q4_K_M.gguf" >> "${GITHUB_ENV}"
           echo "LLAMA_SERVER_PATH=${SERVER_PATH}" >> "${GITHUB_ENV}"
           echo "LD_LIBRARY_PATH=${SERVER_DIR}:${SERVER_DIR}/../lib:${LD_LIBRARY_PATH:-}" >> "${GITHUB_ENV}"
 
