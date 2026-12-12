@@ -181,9 +181,9 @@ jobs:
           echo "STEP02_OUTPUT_PATH=$RUN_DATA_DIR/Step_02_Title_Generator.json" >> "$GITHUB_ENV"
           echo "STEP02_HISTORY_ROOT=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
 
-      - name: Remove Stale Step 02 Output
+      - name: Clear Obsolete Step 02 Sidecars
         shell: bash
-        run: rm -f "$RUN_DATA_DIR/Step_02_Title_Generator.json"
+        run: rm -f "$RUN_DATA_DIR/Step_02_Title_Generator_source.json" "$RUN_DATA_DIR/Step_02_Title_Generator_report.json"
 
       - name: Execute Title Generation Pipeline
         id: run_step02
@@ -226,7 +226,7 @@ jobs:
               print(f"ATTEMPT {item.get('attempt', '?')}: {attempt_status}" + (f" | {detail}" if detail else ""))
           PY
 
-      - name: Save Final Title and Thumbnail Copy
+      - name: Save Unified Step 02 Result
         if: always() && hashFiles(format('{0}/Step_02_Title_Generator.json', steps.run_date.outputs.run_date)) != ''
         shell: bash
         run: |
