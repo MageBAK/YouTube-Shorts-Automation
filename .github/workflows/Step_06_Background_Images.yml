@@ -273,6 +273,36 @@ jobs:
         run: |
           set -euo pipefail
           python -m py_compile source/Step_06_Background_Images.py
+          python - <<'PY'
+          import importlib.util
+          from pathlib import Path
+
+          source = Path("source/Step_06_Background_Images.py")
+          spec = importlib.util.spec_from_file_location("step06_background_images", source)
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+
+          settings = module.load_settings()
+          assert settings["review"]["max_attempts"] == 3
+          assert settings["outputs"]["image_prefix"] == "Step_06_Background_Images"
+
+          output = (
+              '<|channel>analysis\\n'
+              '{"thought": "not the final answer"}\\n'
+              '<|channel>final\\n'
+              '{"overall_status": "PASS", "overall_score": 92}'
+          )
+          parsed = module.parse_json_object(output)
+          assert parsed["overall_status"] == "PASS" and parsed["overall_score"] == 92
+
+          try:
+              module.parse_json_object('<|channel>analysis\\n{"thought": "incomplete"}')
+          except ValueError:
+              pass
+          else:
+              raise SystemExit("Reasoning-only Gemma output must not be parsed as the final review.")
+          print("Step 06 config and Gemma final-channel parser checks passed.")
+          PY
           python source/Step_06_Background_Images.py --force
 
       - name: Validate SDXL Turbo model cache contents
