@@ -851,12 +851,11 @@ def stable_candidate_sort(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]
     )
 
 # --- Inlined from State_Machine.py ---
-# Legacy state-machine helper limit; the active pipeline uses MAX_ROUNDS below.
+# Legacy state-machine helper limit; run_pipeline iterates until both title types pass.
 MAX_ATTEMPTS = 3
 MAX_LOCK_COLLISIONS = 3
 AUTO_PASS_MIN_SCORE = 85
 PARTIAL_LOCK_MIN_SCORE = 85
-MAX_ROUNDS = 10
 
 
 @dataclass
@@ -2144,6 +2143,8 @@ Step 1 evidence, up to 10 ranked by views/hour: {json.dumps(evidence, ensure_asc
 Observed title patterns: {json.dumps(source.get('hook_patterns', {}), ensure_ascii=False, separators=(',', ':'))}
 Category archetypes: {json.dumps(archetypes, ensure_ascii=False, separators=(',', ':'))}
 Progressive evidence window: {source.get('evidence_window_count', len(evidence))} ranked source(s). Focus rank: {source.get('focus_rank') or 'none'}.
+Exploration mode: {source.get('exploration_mode', 'progressive_evidence')}. Required angle: {source.get('angle_instruction') or 'none'}.
+Prior candidates to avoid: {json.dumps(source.get('avoid_prior_candidates', []), ensure_ascii=False, separators=(',', ':'))}
 Create exactly one candidate for each requested type: {', '.join(requested_types)}.
 Type directions: {' '.join(type_instructions)}
 Rules:
@@ -2151,6 +2152,7 @@ Rules:
 - Create an original title angle. Do not copy or lightly rephrase any Step 1 title, preserve its sentence skeleton, or reuse four or more consecutive distinctive words. Keep names and necessary topic terms when needed.
 - A source description and its tags belong only to its paired source title. Treat tags as weak hints.
 - Use only the Focus rank title and its paired context as the factual subject for each candidate. Prioritize the newly opened rank; if no new rank is available, try a different supported angle from the focus source. Other evidence rows may inform broad title structure only; never combine their people, events, or facts.
+- Follow the Required angle when provided. Do not reuse a prior candidate's title framing or thumbnail phrasing from the avoidance list.
 - If Focus rank is none, use category/archetype-level ideas only and make no specific factual claims.
 - Views/hour is the primary structure-performance signal; views and like rate are secondary. Metrics never prove video content.
 - Title target visual width 48–58. No hashtags, numeric prefixes, or forbidden terms: {forbidden}.
@@ -2335,7 +2337,7 @@ def run_pipeline() -> dict[str, Any]:
     source["tone_tag_source"] = "upstream" if source_payload.get("tone_tag") else "category_fallback"
     data: dict[str, Any] = {
         "schema_version": 2,
-        "pipeline_version": "4.3",
+        "pipeline_version": "4.4",
         "created_at": stamp(),
         "status": "running",
         "source": {key: value for key, value in source.items() if key not in {"titles", "trend_evidence"}},
@@ -2606,21 +2608,79 @@ def run_pipeline() -> dict[str, Any]:
         return evaluated
 
     round_number = 0
-    while round_number < MAX_ROUNDS and set(locked) != set(title_types):
+    while set(locked) != set(title_types):
         round_number += 1
         requested_types = [title_type for title_type in title_types if title_type not in locked]
         evidence_rows = source.get("trend_evidence", [])[:10]
-        evidence_window_count = min(round_number, len(evidence_rows))
-        focus_rank = min(round_number, len(evidence_rows)) if evidence_window_count else None
+        if round_number <= 10:
+            evidence_window_count = min(round_number, len(evidence_rows))
+            round_evidence = evidence_rows[:evidence_window_count]
+            focus_index = min(round_number - 1, len(round_evidence) - 1) if round_evidence else None
+            focus_source_item = round_evidence[focus_index] if focus_index is not None else None
+            exploration_mode = "progressive_evidence"
+            angle_mode = None
+            angle_instruction = ""
+        else:
+            rotation_step = round_number - 11
+            if evidence_rows:
+                focus_index = rotation_step % len(evidence_rows)
+                focus_source_item = evidence_rows[focus_index]
+                round_evidence = [focus_source_item]
+                evidence_window_count = 1
+                exploration_mode = "single_source_rotation"
+            else:
+                focus_index = None
+                focus_source_item = None
+                round_evidence = []
+                evidence_window_count = 0
+                exploration_mode = "category_archetype_rotation"
+            angle_cycle = ("question", "contrast", "outcome", "archetype")
+            angle_mode = angle_cycle[rotation_step % len(angle_cycle)]
+            if angle_mode == "question":
+                angle_instruction = "Use a truthful question-led hook that opens a specific curiosity gap."
+            elif angle_mode == "contrast":
+                angle_instruction = "Use a supported contrast, reversal, or before-versus-after framing."
+            elif angle_mode == "outcome":
+                angle_instruction = "Lead with a source-supported outcome, consequence, or result."
+            else:
+                archetypes = source.get("archetypes", [])
+                if archetypes:
+                    archetype_index = (rotation_step // len(angle_cycle)) % len(archetypes)
+                    archetype = archetypes[archetype_index]
+                    angle_instruction = (
+                        "Use this title structure without treating it as a factual claim: "
+                        + str(archetype.get("template") or archetype.get("pattern") or "")[:220]
+                    )
+                else:
+                    angle_instruction = "Use a distinct category-level archetype with a new sentence structure."
+        focus_rank = focus_source_item.get("rank") if focus_source_item else None
         round_source = dict(source)
-        round_source["trend_evidence"] = evidence_rows[:evidence_window_count]
-        round_source["titles"] = source.get("titles", [])[:evidence_window_count]
-        round_source["hook_patterns"] = title_pattern_summary(round_source["trend_evidence"])
+        round_source["trend_evidence"] = round_evidence
+        round_source["titles"] = [{"title": item["title"]} for item in round_evidence]
+        round_source["hook_patterns"] = title_pattern_summary(round_evidence)
         round_source["evidence_window_count"] = evidence_window_count
         round_source["focus_rank"] = focus_rank
+        round_source["exploration_mode"] = exploration_mode
+        round_source["angle_mode"] = angle_mode
+        round_source["angle_instruction"] = angle_instruction
+        avoid_prior = []
+        seen_prior = set()
+        for previous in reversed(data["candidates"]):
+            title = str(previous.get("title") or "").strip()
+            thumbnail = str(previous.get("thumbnail_text") or "").strip()
+            key = normalize_title(title)
+            if not key or key in seen_prior:
+                continue
+            seen_prior.add(key)
+            avoid_prior.append({"title": title[:100], "thumbnail_text": thumbnail[:50]})
+            if len(avoid_prior) >= 8:
+                break
+        round_source["avoid_prior_candidates"] = list(reversed(avoid_prior))
+        angle_label = angle_mode or "new-evidence-priority"
         print(
-            f"[Step 02] === Round {round_number}/{MAX_ROUNDS}; window={evidence_window_count}; "
-            f"focus_rank={focus_rank}; requested={requested_types}; locked={sorted(locked)} ===",
+            f"[Step 02] === Round {round_number}; mode={exploration_mode}; "
+            f"window={evidence_window_count}; focus_rank={focus_rank}; angle={angle_label}; "
+            f"requested={requested_types}; locked={sorted(locked)} ===",
             flush=True,
         )
         if not requested_types:
@@ -2716,6 +2776,8 @@ def run_pipeline() -> dict[str, Any]:
             "phase": "generation_and_review",
             "evidence_window_count": evidence_window_count,
             "focus_source_rank": focus_rank,
+            "exploration_mode": exploration_mode,
+            "angle_mode": angle_mode,
             "requested_types": requested_types,
             "generated_count": len(generated),
             "generator_error": generator_error,
@@ -2751,18 +2813,7 @@ def run_pipeline() -> dict[str, Any]:
             print("[Step 02] Both title types are locked; skipping remaining rounds.", flush=True)
             break
 
-    round_limit_reached = set(locked) != set(title_types)
-    data["round_limit_reached"] = round_limit_reached
-    data["unlocked_types_at_round_limit"] = [
-        title_type for title_type in title_types if title_type not in locked
-    ] if round_limit_reached else []
-    data["selection_mode"] = "round_limit_best_available" if round_limit_reached else "all_types_locked"
-    if round_limit_reached:
-        print(
-            f"[Step 02] Round limit {MAX_ROUNDS} reached; selecting best available candidate(s) "
-            f"for unlocked types {data['unlocked_types_at_round_limit']}.",
-            flush=True,
-        )
+    data["selection_mode"] = "all_types_locked"
 
     finalists = []
     finalist_titles: set[str] = set()
