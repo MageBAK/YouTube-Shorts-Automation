@@ -4,7 +4,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: youtube-shorts-automation-main
+  cancel-in-progress: false
 
 jobs:
   collect-candidates:
@@ -12,11 +16,12 @@ jobs:
     timeout-minutes: 10
     env:
       YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
-      RUN_DATA_DIR: run-data
       PYTHONUNBUFFERED: "1"
     steps:
-      - name: Check out source
+      - name: Check out main
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -27,25 +32,36 @@ jobs:
       - name: Install YouTube API dependency
         run: python -m pip install -e ".[step01]"
 
-      - name: Collect and save candidate data
+      - name: Collect candidates and save run log
+        id: collect
+        continue-on-error: true
         shell: bash
         run: |
-          mkdir -p "$RUN_DATA_DIR"
           {
             echo "Started at: $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
             echo "Source: YouTube-Shorts-Automation.py"
             echo "Fetching most popular US videos; keeping videos from the last 24 hours, up to 180 seconds."
             python YouTube-Shorts-Automation.py
-            echo "Saved JSON: $RUN_DATA_DIR/YouTube-Shorts-Automation.json"
+            result=$?
+            echo "Collection exit code: $result"
             echo "Finished at: $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
-          } 2>&1 | tee "$RUN_DATA_DIR/YouTube-Shorts-Automation.log"
+            exit "$result"
+          } 2>&1 | tee YouTube-Shorts-Automation.log
 
-      - name: Upload JSON and run log
+      - name: Commit JSON and log beside source
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: YouTube-Shorts-Automation
-          path: |
-            run-data/YouTube-Shorts-Automation.json
-            run-data/YouTube-Shorts-Automation.log
-          if-no-files-found: warn
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add YouTube-Shorts-Automation.json YouTube-Shorts-Automation.log
+          if git diff --cached --quiet; then
+            echo "No JSON or log changes to commit."
+          else
+            git commit -m "Save YouTube candidate data and run log"
+            git push origin HEAD:main
+          fi
+
+      - name: Report collection failure
+        if: steps.collect.outcome == 'failure'
+        run: exit 1
