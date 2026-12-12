@@ -1,4 +1,4 @@
-name: YouTube-Shorts-Automation
+name: "YouTube Shorts Automation"
 
 on:
   workflow_dispatch:
