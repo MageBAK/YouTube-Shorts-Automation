@@ -2737,6 +2737,14 @@ def main() -> dict[str, Any]:
     })
     result.setdefault("timings", {})["total_seconds"] = result.get("timings", {}).get("step02_total_seconds", 0.0) + step01_elapsed
 
+    # Keep the unmodified YouTube API response at the beginning of the final JSON.
+    result["source"] = {
+        "items": source_payload["items"],
+        "collected_at": source_payload["collected_at"],
+        "region_code": source_payload["region_code"],
+    }
+    result = {"source": result.pop("source"), **result}
+
     output_path.write_text(
         json.dumps(result, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
