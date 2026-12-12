@@ -64,10 +64,17 @@ jobs:
           step04 = json.loads((run_dir / "Step_04_Subtitle_Builder.json").read_text(encoding="utf-8"))
           settings = json.loads(Path("config/Step_05_Voiceover_Generator.json").read_text(encoding="utf-8"))
 
-          if not isinstance(step02, list) or len(step02) < 2 or any(
-              not isinstance(value, str) or not value.strip() for value in step02[:2]
-          ):
-              raise SystemExit("Step 02 must contain a non-empty [title, thumbnail_text] pair.")
+          if isinstance(step02, dict):
+              selection = step02.get("final_selection")
+              if step02.get("status") != "selected" or not isinstance(selection, dict):
+                  raise SystemExit("Step 02 report must have status=selected and final_selection.")
+              if any(not isinstance(selection.get(key), str) or not selection[key].strip() for key in ("title", "thumbnail_text")):
+                  raise SystemExit("Step 02 final_selection must contain title and thumbnail_text.")
+          elif isinstance(step02, list) and len(step02) >= 2:
+              if any(not isinstance(value, str) or not value.strip() for value in step02[:2]):
+                  raise SystemExit("Historical Step 02 title pair must contain non-empty strings.")
+          else:
+              raise SystemExit("Step 02 must contain a selected report or historical title pair.")
           if not isinstance(step03, list) or len(step03) < 7 or any(
               not isinstance(value, str) or not value.strip() for value in step03
           ):
