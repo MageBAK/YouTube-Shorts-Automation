@@ -2741,7 +2741,10 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    from step_logging import run_with_report
-    run_with_report("02", "Title_Generator", main)
+    if "--no-save" in sys.argv:
+        main()
+    else:
+        from step_logging import run_with_report
+        run_with_report("02", "Title_Generator", main)
 
 
