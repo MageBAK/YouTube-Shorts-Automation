@@ -2705,6 +2705,30 @@ def _json_items_one_per_line(value: Any, level: int = 0, path: tuple[str, ...] =
                 "{\n" + child_indent + '"items": ' + items_body
                 + "\n" + child_indent + "], " + metadata + " }"
             )
+        if path == () and all(key in value for key in (
+            "source", "schema_version", "pipeline_version", "created_at", "status", "timings"
+        )):
+            source_json = _json_items_one_per_line(value["source"], level + 1, ("source",))
+            metadata_keys = ("schema_version", "pipeline_version", "created_at", "status")
+            metadata = ", ".join(
+                f'{json.dumps(key, ensure_ascii=False)}: {json.dumps(value[key], ensure_ascii=False)}'
+                for key in metadata_keys
+            )
+            metadata += ', "timings": ' + json.dumps(value["timings"], ensure_ascii=False, separators=(",", ": "))
+            lines = [
+                f'{child_indent}"source": {source_json},',
+                f"{child_indent}{metadata},",
+            ]
+            remaining = [
+                (key, item) for key, item in value.items()
+                if key not in {"source", *metadata_keys, "timings"}
+            ]
+            lines.extend(
+                f'{child_indent}{json.dumps(key, ensure_ascii=False)}: '
+                f'{_json_items_one_per_line(item, level + 1, (str(key),))}'
+                for key, item in remaining
+            )
+            return "{\n" + "\n".join(lines) + f"\n{indent}" + "}"
         lines = [
             f'{child_indent}{json.dumps(key, ensure_ascii=False)}: '
             f'{_json_items_one_per_line(item, level + 1, path + (str(key),))}'
