@@ -1,8 +1,7 @@
 {
   "schema_version": 2,
-  "pipeline_version": "3.4",
-  "run_id": "bb84f281-7425-4c4b-b71f-4c4a03860843",
-  "created_at": "2026-12-12T01:10:21+00:00",
+  "pipeline_version": "4.1",
+  "created_at": "2026-12-12T02:16:05+00:00",
   "status": "selected",
   "source": {
     "collected_at": "2026-12-12T00:23:47+00:00",
@@ -10,123 +9,23 @@
     "category_name": "Film & Animation",
     "region_code": "US",
     "window_hours": 48,
-    "count_48h": 9,
-    "trend_evidence": [
-      {
-        "rank": 1,
-        "video_id": "Q_RP8jSVCkY",
-        "title": "She Took Her SLEEPY Boyfriend on the CRAZIEST Amusement Park Rides! 🎢😂",
-        "context": "He just wants to sleep, but his girlfriend has a full amusement park adventure planned! 🎢 From carousel rides to water attractions and a terrifying",
-        "views": 23044846,
-        "likes": 109231,
-        "like_rate": 0.0047399318702325026,
-        "views_per_hour": 601928.8494188325,
-        "published_at": "2026-12-10T10:06:41Z"
-      },
-      {
-        "rank": 2,
-        "video_id": "L1KA210V0no",
-        "title": "I DID REAL STEEL IN REAL LIFE 🤖🥊",
-        "context": "",
-        "views": 9498567,
-        "likes": 214164,
-        "like_rate": 0.022546979981296126,
-        "views_per_hour": 268835.8218811912,
-        "published_at": "2026-12-10T13:03:51Z"
-      },
-      {
-        "rank": 3,
-        "video_id": "BYNEkXDumYM",
-        "title": "Patrick Jane 300 IQ The Mentalist",
-        "context": "Patrick Jane 300 IQ The Mentalist Tags: thementalist, patrickjane, series",
-        "views": 5865263,
-        "likes": 230027,
-        "like_rate": 0.03921853120652902,
-        "views_per_hour": 155826.415651314,
-        "published_at": "2026-12-10T10:45:24Z"
-      },
-      {
-        "rank": 4,
-        "video_id": "_aYTmxupuBk",
-        "title": "Did anyone else catch these names?🤣",
-        "context": "In this humorous video, funny text (We didn't even realize they've been spamming celebrity name-drop puns throughout the entire movie) x Penguins of",
-        "views": 3981677,
-        "likes": 173645,
-        "like_rate": 0.043611021185294536,
-        "views_per_hour": 152640.77438316634,
-        "published_at": "2026-12-10T22:18:40Z"
-      },
-      {
-        "rank": 5,
-        "video_id": "zqH_Or5bKvw",
-        "title": "Who Are the Real Monsters? | The Twilight Zone S01E36",
-        "context": "Series Used: The Twilight Zone S01E36 Editing Software: After Effects 2025 / Adobe Premiere Pro 2025 / Adobe Audition 2025 / Topaz Video AI / CapCut",
-        "views": 6098500,
-        "likes": 234522,
-        "like_rate": 0.038455685824383044,
-        "views_per_hour": 152444.50307949758,
-        "published_at": "2026-12-10T08:23:30Z"
-      },
-      {
-        "rank": 6,
-        "video_id": "5-Rcx4NWQPM",
-        "title": "Kai Cenat Was Not Worthy Of Thor's Hammer! 😂😭",
-        "context": "Kai Cenat Is Not Worthy Of Thor's Hammer! 😂😭 Credit: Kai Cenat Tags: kaicenat, kai cenat, kai, streamer, kai cenat funny moments",
-        "views": 3410077,
-        "likes": 45356,
-        "like_rate": 0.013300579429731353,
-        "views_per_hour": 150144.65222655726,
-        "published_at": "2026-12-11T01:41:04Z"
-      },
-      {
-        "rank": 7,
-        "video_id": "Wf5AleZFXbg",
-        "title": "Clayface Is A Menance",
-        "context": "teen titans go funny teen titans go clips teen titans go memes teen titans go moments teen titans funny teen titans clips teen titans memes teen Tags: teentitansgo, memes, gaming",
-        "views": 4891201,
-        "likes": 72989,
-        "like_rate": 0.014922510851629283,
-        "views_per_hour": 146504.06523005242,
-        "published_at": "2026-12-10T15:00:37Z"
-      },
-      {
-        "rank": 8,
-        "video_id": "JboL8t23A3Y",
-        "title": "I had her figured all wrong. And she was the one who stood up for me.",
-        "context": "Tags: love, emotionalmovies, healing, movieclips, Love Finds a Home",
-        "views": 4051141,
-        "likes": 209512,
-        "like_rate": 0.05171678793702811,
-        "views_per_hour": 86312.32711325746,
-        "published_at": "2026-12-10T01:27:38Z"
-      },
-      {
-        "rank": 9,
-        "video_id": "2XOHz04988A",
-        "title": "Follow Doakes,Maria began her investigation into the Bay Butcher",
-        "context": "Tags: dexter, community",
-        "views": 2210611,
-        "likes": 82016,
-        "like_rate": 0.03710105486673142,
-        "views_per_hour": 56843.87682945122,
-        "published_at": "2026-12-10T09:30:26Z"
-      }
-    ],
+    "count_48h": 0,
+    "trend_evidence": [],
     "hook_patterns": {
-      "sample_count": 9,
+      "sample_count": 0,
       "counts": {
         "condition_situation": 0,
-        "question_curiosity": 2,
+        "question_curiosity": 0,
         "how_to_information": 0,
         "contrast_reversal": 0,
-        "visual_emphasis": 5
+        "visual_emphasis": 0
       },
       "percentages": {
         "condition_situation": 0.0,
-        "question_curiosity": 22.2,
+        "question_curiosity": 0.0,
         "how_to_information": 0.0,
         "contrast_reversal": 0.0,
-        "visual_emphasis": 55.6
+        "visual_emphasis": 0.0
       },
       "note": "Patterns may overlap; descriptive corpus statistics, not a quality judgment."
     },
@@ -137,559 +36,305 @@
         "Subscribe for day 3 😭🤷‍♂️"
       ],
       "spam_context_compressed_count": 0,
-      "valid_count": 9,
+      "valid_count": 0,
       "low_engagement_removed_count": 0,
-      "low_engagement_cutoff": 0.003710105486673142,
-      "category_median_like_rate": 0.03710105486673142,
+      "low_engagement_cutoff": null,
+      "category_median_like_rate": null,
       "low_engagement_removed": [],
       "recent_topic_dedup": {
-        "history_days": [],
-        "history_video_id_count": 0,
-        "history_title_count": 0,
-        "excluded_count": 0,
-        "excluded": []
+        "history_days": [
+          "20261212"
+        ],
+        "history_video_id_count": 9,
+        "history_title_count": 9,
+        "excluded_count": 9,
+        "excluded": [
+          {
+            "title": "Who Are the Real Monsters? | The Twilight Zone S01E36",
+            "video_id": "zqH_Or5bKvw",
+            "reason": "recent_video_id"
+          },
+          {
+            "title": "Patrick Jane 300 IQ The Mentalist",
+            "video_id": "BYNEkXDumYM",
+            "reason": "recent_video_id"
+          },
+          {
+            "title": "Did anyone else catch these names?🤣",
+            "video_id": "_aYTmxupuBk",
+            "reason": "recent_video_id"
+          },
+          {
+            "title": "I DID REAL STEEL IN REAL LIFE 🤖🥊",
+            "video_id": "L1KA210V0no",
+            "reason": "recent_video_id"
+          },
+          {
+            "title": "I had her figured all wrong. And she was the one who stood up for me.",
+            "video_id": "JboL8t23A3Y",
+            "reason": "recent_video_id"
+          },
+          {
+            "title": "She Took Her SLEEPY Boyfriend on the CRAZIEST Amusement Park Rides! 🎢😂",
+            "video_id": "Q_RP8jSVCkY",
+            "reason": "recent_video_id"
+          },
+          {
+            "title": "Kai Cenat Was Not Worthy Of Thor's Hammer! 😂😭",
+            "video_id": "5-Rcx4NWQPM",
+            "reason": "recent_video_id"
+          },
+          {
+            "title": "Clayface Is A Menance",
+            "video_id": "Wf5AleZFXbg",
+            "reason": "recent_video_id"
+          },
+          {
+            "title": "Follow Doakes,Maria began her investigation into the Bay Butcher",
+            "video_id": "2XOHz04988A",
+            "reason": "recent_video_id"
+          }
+        ]
       },
-      "ranking_method": "views_per_hour_then_views_then_like_rate",
-      "top_10_count": 9
+      "ranking_method": "step01_order_fallback",
+      "top_10_count": 0
     },
     "tone_tag": "category-appropriate conversational",
     "tone_tag_source": "category_fallback",
-    "usable_count": 9,
-    "band": "weak_trend",
-    "trend_percent": 60,
-    "general_pattern_percent": 40,
+    "usable_count": 0,
+    "band": "category_only",
+    "trend_percent": 0,
+    "general_pattern_percent": 100,
     "rejected_titles": [],
-    "archetypes": []
+    "archetypes": [
+      {
+        "archetype_id": "P1",
+        "pattern": "🤯 [Genre/Style] Movies That Will BLOW Your Mind!",
+        "purpose": "Curiosity/High Energy Hook. Excellent for drawing in viewers who enjoy intense or surprising content.",
+        "template": "🤯 [Genre/Style] Movies That Will BLOW Your Mind!"
+      },
+      {
+        "archetype_id": "P2",
+        "pattern": "Top [Number] Must-Watch Animated Films You Missed!",
+        "purpose": "Direct/Listicle. Appeals to viewers looking for curated recommendations and easy consumption.",
+        "template": "Top [Number] Must-Watch Animated Films You Missed!"
+      },
+      {
+        "archetype_id": "P3",
+        "pattern": "Animation Secrets: What Makes These Films So Good?",
+        "purpose": "Educational/Deep Dive Hook. Targets viewers interested in the craft, technique, or behind-the-scenes aspects.",
+        "template": "Animation Secrets: What Makes These Films So Good?"
+      },
+      {
+        "archetype_id": "P4",
+        "pattern": "If You Like [Popular Franchise], Watch These!",
+        "purpose": "Relatability/Recommendation. Uses established IP appeal to pull in fans of specific genres or styles.",
+        "template": "If You Like [Popular Franchise], Watch These!"
+      },
+      {
+        "archetype_id": "P5",
+        "pattern": "The Craziest Movie Moments in Animation 🎬",
+        "purpose": "Action/Visual Hook. Focuses purely on high-impact, shareable visual moments, perfect for quick cuts.",
+        "template": "The Craziest Movie Moments in Animation 🎬"
+      }
+    ]
   },
   "attempts": [
     {
-      "attempt": 1,
+      "phase": "template_synthesizer",
+      "metadata": {
+        "role": "template_synthesizer",
+        "role_name": "Template Synthesizer",
+        "status": "success",
+        "manufacturer": "bartowski",
+        "model_id": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+        "model": "google_gemma-4-E4B-it-Q4_K_M.gguf",
+        "provider": "llama.cpp-direct",
+        "json_retry": 0
+      }
+    },
+    {
+      "round": 1,
+      "phase": "initial",
       "status": "evaluated",
-      "generated_count": 12,
-      "generator_errors": [],
+      "evaluated_ids": [
+        "R1_CURIOSITY_2",
+        "R1_DIRECT_3"
+      ],
+      "refiner_rejections": [],
+      "scores": [
+        {
+          "candidate_id": "R1_CURIOSITY_2",
+          "type": "curiosity",
+          "total": 78,
+          "hard_gates": {
+            "content_alignment": "pass",
+            "thumbnail_non_overlap": "pass",
+            "expectation_matching": "pass",
+            "expectation_score": 4
+          },
+          "passed_hard_gates": true
+        },
+        {
+          "candidate_id": "R1_DIRECT_3",
+          "type": "direct",
+          "total": 86,
+          "hard_gates": {
+            "content_alignment": "pass",
+            "thumbnail_non_overlap": "pass",
+            "expectation_matching": "pass",
+            "expectation_score": 4
+          },
+          "passed_hard_gates": true
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "phase": "generation_and_review",
+      "requested_types": [
+        "direct",
+        "curiosity"
+      ],
+      "generated_count": 2,
+      "generator_error": null,
       "rule_rejections": [
         {
-          "candidate_id": "A1_DIRECT_2",
-          "title": "I Did Real Steel In Real Life",
-          "reasons": [
-            "thumbnail_repeats_two_consecutive_title_words"
-          ]
-        },
-        {
-          "candidate_id": "A1_DIRECT_5",
-          "title": "Twilight Zone: Who Are The Monsters?",
-          "reasons": [
-            "thumbnail_jaccard_ge_0_50"
-          ]
-        },
-        {
-          "candidate_id": "A1_CURIOSITY_8",
-          "title": "Seeing Real Steel in Real Life Is Wild",
-          "reasons": [
-            "thumbnail_repeats_two_consecutive_title_words"
-          ]
-        },
-        {
-          "candidate_id": "A1_CURIOSITY_9",
-          "title": "The Mentalist's IQ: Can He Solve This?",
-          "reasons": [
-            "thumbnail_repeats_two_consecutive_title_words"
-          ]
-        },
-        {
-          "candidate_id": "A1_CURIOSITY_10",
-          "title": "Funny Puns Hidden in Movie Names?",
+          "candidate_id": "R1_DIRECT_1",
+          "title": "Top 5 Must-See Animated Films of 2026",
           "reasons": [
             "thumbnail_repeats_two_consecutive_title_words"
           ]
         }
       ],
-      "candidate_rejections": [],
-      "post_refiner_rejections": [],
-      "selected_ids": [
-        "A1_DIRECT_1",
-        "A1_DIRECT_3",
-        "A1_DIRECT_4",
-        "A1_DIRECT_6",
-        "A1_CURIOSITY_7",
-        "A1_CURIOSITY_11",
-        "A1_CURIOSITY_12"
+      "candidate_repairs": [
+        {
+          "candidate_id": "R1_DIRECT_1",
+          "repair_attempt": 1,
+          "passed": false,
+          "error": "RoleExecutionError: Gemma-4-E4B-it could not execute Candidate Repair: RuntimeError: Gemma-4-E4B-it inference request failed: HTTP 500: {\"error\":{\"code\":500,\"message\":\"The model produced output that does not match the expected peg-gemma4 format\",\"type\":\"server_error\"}}"
+        },
+        {
+          "candidate_id": "R1_DIRECT_1",
+          "repair_attempt": 2,
+          "passed": false,
+          "error": "RoleExecutionError: Gemma-4-E4B-it could not execute Candidate Repair: RuntimeError: Gemma-4-E4B-it inference request failed: HTTP 500: {\"error\":{\"code\":500,\"message\":\"The model produced output that does not match the expected peg-gemma4 format\",\"type\":\"server_error\"}}"
+        }
+      ],
+      "targeted_regenerations": [
+        "direct"
+      ],
+      "accepted_count": 2,
+      "evaluated_count": 2,
+      "evaluation_error": null,
+      "newly_locked_types": [
+        "direct"
+      ],
+      "locked_types": [
+        "direct"
+      ],
+      "feedback": {}
+    },
+    {
+      "round": 2,
+      "phase": "initial",
+      "status": "evaluated",
+      "evaluated_ids": [
+        "R2_CURIOSITY_4"
+      ],
+      "refiner_rejections": [
+        {
+          "candidate_id": "R2_CURIOSITY_4",
+          "title": "Animation Techniques That Change How You See Movies",
+          "reasons": [
+            "thumbnail_repeats_two_consecutive_title_words"
+          ]
+        }
+      ],
+      "scores": [
+        {
+          "candidate_id": "R2_CURIOSITY_4",
+          "type": "curiosity",
+          "total": 92,
+          "hard_gates": {
+            "content_alignment": "pass",
+            "thumbnail_non_overlap": "pass",
+            "expectation_matching": "pass",
+            "expectation_score": 4
+          },
+          "passed_hard_gates": true
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "phase": "generation_and_review",
+      "requested_types": [
+        "curiosity"
+      ],
+      "generated_count": 1,
+      "generator_error": null,
+      "rule_rejections": [],
+      "candidate_repairs": [],
+      "targeted_regenerations": [],
+      "accepted_count": 1,
+      "evaluated_count": 1,
+      "evaluation_error": null,
+      "newly_locked_types": [
+        "curiosity"
       ],
       "locked_types": [
         "curiosity",
         "direct"
       ],
-      "partial_lock": false
+      "feedback": {
+        "curiosity": "Previous total 78; gates={'content_alignment': 'pass', 'thumbnail_non_overlap': 'pass', 'expectation_matching': 'pass', 'expectation_score': 4}; Candidate Evaluator: Good curiosity hook, but thumbnail is too vague."
+      }
     }
   ],
   "candidates": [
     {
-      "candidate_id": "A1_DIRECT_1",
+      "candidate_id": "R1_DIRECT_1",
       "attempt": 1,
       "type": "direct",
-      "title": "She Took Her Sleepy Boyfriend on Park Rides",
-      "thumbnail_text": "Park Ride Fun",
+      "title": "Top 5 Must-See Animated Films of 2026",
+      "thumbnail_text": "Best Animated\nFilms Now",
       "order_idx": 0,
-      "visual_width": 43,
-      "length_score": 2,
-      "raw_title": "She Took Her Sleepy Boyfriend on Park Rides",
-      "raw_thumbnail_text": "Park Adventure",
-      "refiner_history": [
-        {
-          "phase": "initial",
-          "input": {
-            "title": "She Took Her Sleepy Boyfriend on Park Rides",
-            "thumbnail_text": "Park Adventure"
-          },
-          "output": {
-            "title": "She Took Her Sleepy Boyfriend on Park Rides",
-            "thumbnail_text": "Park Ride Fun"
-          }
-        }
-      ],
-      "thumbnail_gate": {
-        "status": "pass",
-        "reason": "candidate_evaluator_semantic_review",
-        "jaccard_similarity": 0.3333
-      },
-      "evaluation": {
-        "candidate_id": "A1_DIRECT_1",
-        "scores": {
-          "content_alignment": 28,
-          "click_potential": 23,
-          "clarity": 14,
-          "novelty": 9,
-          "retention_potential": 9,
-          "thumbnail_synergy": 5,
-          "length_score": 2,
-          "excluded_dimensions": [],
-          "available_max": 100,
-          "raw_total": 90,
-          "normalization": "candidate_evaluator_single_model",
-          "total": 90
-        },
-        "hard_gates": {
-          "content_alignment": "pass",
-          "thumbnail_non_overlap": "pass",
-          "expectation_matching": "pass",
-          "expectation_score": 4
-        },
-        "semantic_duplicate": false,
-        "duplicate_of": null,
-        "redundancy_reason": "None",
-        "feedback": "Candidate Evaluator: Good match to source R1. Clear and engaging.",
-        "hard_gate_pass": true,
-        "passed_hard_gates": true,
-        "score_pass": true
-      }
+      "raw_title": "Top 5 Must-See Animated Films of 2026",
+      "raw_thumbnail_text": "Best Animated\nFilms Now",
+      "refiner_history": []
     },
     {
-      "candidate_id": "A1_DIRECT_2",
+      "candidate_id": "R1_CURIOSITY_2",
       "attempt": 1,
-      "type": "direct",
-      "title": "I Did Real Steel In Real Life",
-      "thumbnail_text": "Real Steel Bop",
+      "type": "curiosity",
+      "title": "What Gives These Animated Films Their Power?",
+      "thumbnail_text": "Animation's De",
       "order_idx": 1,
-      "visual_width": 29,
-      "length_score": 2,
-      "raw_title": "I Did Real Steel In Real Life",
-      "raw_thumbnail_text": "Real Steel Bop",
-      "refiner_history": []
-    },
-    {
-      "candidate_id": "A1_DIRECT_3",
-      "attempt": 1,
-      "type": "direct",
-      "title": "Patrick Jane: The Mentalist Genius",
-      "thumbnail_text": "Jane's Clevers",
-      "order_idx": 2,
-      "visual_width": 34,
-      "length_score": 2,
-      "raw_title": "Patrick Jane: The Mentalist Genius",
-      "raw_thumbnail_text": "Jane's IQ",
+      "raw_title": "What Makes These Animation Films So Powerful?",
+      "raw_thumbnail_text": "Animation's De\neper Magic",
       "refiner_history": [
         {
           "phase": "initial",
           "input": {
-            "title": "Patrick Jane: The Mentalist Genius",
-            "thumbnail_text": "Jane's IQ"
+            "title": "What Makes These Animation Films So Powerful?",
+            "thumbnail_text": "Animation's De\neper Magic"
           },
           "output": {
-            "title": "Patrick Jane: The Mentalist Genius",
-            "thumbnail_text": "Jane's Clevers"
+            "title": "What Gives These Animated Films Their Power?",
+            "thumbnail_text": "Animation's De"
           }
         }
       ],
-      "thumbnail_gate": {
-        "status": "pass",
-        "reason": "candidate_evaluator_semantic_review",
-        "jaccard_similarity": 0.1667
-      },
-      "evaluation": {
-        "candidate_id": "A1_DIRECT_3",
-        "scores": {
-          "content_alignment": 29,
-          "click_potential": 24,
-          "clarity": 15,
-          "novelty": 8,
-          "retention_potential": 8,
-          "thumbnail_synergy": 5,
-          "length_score": 2,
-          "excluded_dimensions": [],
-          "available_max": 100,
-          "raw_total": 91,
-          "normalization": "candidate_evaluator_single_model",
-          "total": 91
-        },
-        "hard_gates": {
-          "content_alignment": "pass",
-          "thumbnail_non_overlap": "pass",
-          "expectation_matching": "pass",
-          "expectation_score": 4
-        },
-        "semantic_duplicate": false,
-        "duplicate_of": null,
-        "redundancy_reason": "None",
-        "feedback": "Candidate Evaluator: Strong match to source R3. Clear and intriguing.",
-        "hard_gate_pass": true,
-        "passed_hard_gates": true,
-        "score_pass": true
-      }
-    },
-    {
-      "candidate_id": "A1_DIRECT_4",
-      "attempt": 1,
-      "type": "direct",
-      "title": "Funny Celebrity Name-Drop Puns in Movie",
-      "thumbnail_text": "Funny Movie Pw",
-      "order_idx": 3,
-      "visual_width": 39,
-      "length_score": 2,
-      "raw_title": "Funny Celebrity Name-Drop Puns in Movie",
-      "raw_thumbnail_text": "Movie Puns",
-      "refiner_history": [
-        {
-          "phase": "initial",
-          "input": {
-            "title": "Funny Celebrity Name-Drop Puns in Movie",
-            "thumbnail_text": "Movie Puns"
-          },
-          "output": {
-            "title": "Funny Celebrity Name-Drop Puns in Movie",
-            "thumbnail_text": "Funny Movie Pw"
-          }
-        }
-      ],
-      "thumbnail_gate": {
-        "status": "pass",
-        "reason": "candidate_evaluator_semantic_review",
-        "jaccard_similarity": 0.2857
-      },
-      "evaluation": {
-        "candidate_id": "A1_DIRECT_4",
-        "scores": {
-          "content_alignment": 27,
-          "click_potential": 24,
-          "clarity": 14,
-          "novelty": 9,
-          "retention_potential": 8,
-          "thumbnail_synergy": 5,
-          "length_score": 2,
-          "excluded_dimensions": [],
-          "available_max": 100,
-          "raw_total": 89,
-          "normalization": "candidate_evaluator_single_model",
-          "total": 89
-        },
-        "hard_gates": {
-          "content_alignment": "pass",
-          "thumbnail_non_overlap": "pass",
-          "expectation_matching": "pass",
-          "expectation_score": 4
-        },
-        "semantic_duplicate": false,
-        "duplicate_of": null,
-        "redundancy_reason": "None",
-        "feedback": "Candidate Evaluator: Good match to source R4. Captures the humor well.",
-        "hard_gate_pass": true,
-        "passed_hard_gates": true,
-        "score_pass": true
-      }
-    },
-    {
-      "candidate_id": "A1_DIRECT_5",
-      "attempt": 1,
-      "type": "direct",
-      "title": "Twilight Zone: Who Are The Monsters?",
-      "thumbnail_text": "Zone Monsters",
-      "order_idx": 4,
-      "visual_width": 36,
-      "length_score": 2,
-      "raw_title": "Twilight Zone: Who Are The Monsters?",
-      "raw_thumbnail_text": "Zone Monsters",
-      "refiner_history": []
-    },
-    {
-      "candidate_id": "A1_DIRECT_6",
-      "attempt": 1,
-      "type": "direct",
-      "title": "Kai Cenat and Thor's Hammer Moment",
-      "thumbnail_text": "Kai Meets Thor",
-      "order_idx": 5,
-      "visual_width": 34,
-      "length_score": 2,
-      "raw_title": "Kai Cenat and Thor's Hammer Moment",
-      "raw_thumbnail_text": "Kai vs Thor",
-      "refiner_history": [
-        {
-          "phase": "initial",
-          "input": {
-            "title": "Kai Cenat and Thor's Hammer Moment",
-            "thumbnail_text": "Kai vs Thor"
-          },
-          "output": {
-            "title": "Kai Cenat and Thor's Hammer Moment",
-            "thumbnail_text": "Kai Meets Thor"
-          }
-        }
-      ],
-      "thumbnail_gate": {
-        "status": "pass",
-        "reason": "candidate_evaluator_semantic_review",
-        "jaccard_similarity": 0.2857
-      },
-      "evaluation": {
-        "candidate_id": "A1_DIRECT_6",
-        "scores": {
-          "content_alignment": 28,
-          "click_potential": 23,
-          "clarity": 14,
-          "novelty": 9,
-          "retention_potential": 9,
-          "thumbnail_synergy": 5,
-          "length_score": 2,
-          "excluded_dimensions": [],
-          "available_max": 100,
-          "raw_total": 90,
-          "normalization": "candidate_evaluator_single_model",
-          "total": 90
-        },
-        "hard_gates": {
-          "content_alignment": "pass",
-          "thumbnail_non_overlap": "pass",
-          "expectation_matching": "pass",
-          "expectation_score": 4
-        },
-        "semantic_duplicate": false,
-        "duplicate_of": null,
-        "redundancy_reason": "None",
-        "feedback": "Candidate Evaluator: Strong match to source R6. Clear and engaging.",
-        "hard_gate_pass": true,
-        "passed_hard_gates": true,
-        "score_pass": true
-      }
-    },
-    {
-      "candidate_id": "A1_CURIOSITY_7",
-      "attempt": 1,
-      "type": "curiosity",
-      "title": "What Happened When He Took Her to the Park?",
-      "thumbnail_text": "Park Date Unve\nils",
-      "order_idx": 6,
-      "visual_width": 43,
-      "length_score": 2,
-      "raw_title": "What Happened When He Took Her to the Park?",
-      "raw_thumbnail_text": "Park Date Gone",
-      "refiner_history": [
-        {
-          "phase": "initial",
-          "input": {
-            "title": "What Happened When He Took Her to the Park?",
-            "thumbnail_text": "Park Date Gone"
-          },
-          "output": {
-            "title": "What Happened When He Took Her to the Park?",
-            "thumbnail_text": "Park Date Unve\nils"
-          }
-        }
-      ],
-      "thumbnail_gate": {
-        "status": "pass",
-        "reason": "candidate_evaluator_semantic_review",
-        "jaccard_similarity": 0.1667
-      },
-      "evaluation": {
-        "candidate_id": "A1_CURIOSITY_7",
-        "scores": {
-          "content_alignment": 25,
-          "click_potential": 22,
-          "clarity": 13,
-          "novelty": 8,
-          "retention_potential": 8,
-          "thumbnail_synergy": 4,
-          "length_score": 2,
-          "excluded_dimensions": [],
-          "available_max": 100,
-          "raw_total": 82,
-          "normalization": "candidate_evaluator_single_model",
-          "total": 82
-        },
-        "hard_gates": {
-          "content_alignment": "pass",
-          "thumbnail_non_overlap": "pass",
-          "expectation_matching": "pass",
-          "expectation_score": 3
-        },
-        "semantic_duplicate": true,
-        "duplicate_of": "A1_CURIOSITY_11",
-        "redundancy_reason": "Similar curiosity angle to R1/R7, but less specific.",
-        "feedback": "Candidate Evaluator: Decent curiosity hook, but less specific than source R1.",
-        "hard_gate_pass": true,
-        "passed_hard_gates": true,
-        "score_pass": false
-      }
-    },
-    {
-      "candidate_id": "A1_CURIOSITY_8",
-      "attempt": 1,
-      "type": "curiosity",
-      "title": "Seeing Real Steel in Real Life Is Wild",
-      "thumbnail_text": "Real Steel Foe",
-      "order_idx": 7,
-      "visual_width": 38,
-      "length_score": 2,
-      "raw_title": "Seeing Real Steel in Real Life Is Wild",
-      "raw_thumbnail_text": "Real Steel Foe",
-      "refiner_history": []
-    },
-    {
-      "candidate_id": "A1_CURIOSITY_9",
-      "attempt": 1,
-      "type": "curiosity",
-      "title": "The Mentalist's IQ: Can He Solve This?",
-      "thumbnail_text": "Patrick Jane's\nIQ Test",
-      "order_idx": 8,
-      "visual_width": 40,
-      "length_score": 2,
-      "raw_title": "The Mentalist's IQ: Can He Solve This?",
-      "raw_thumbnail_text": "Patrick Jane's\nIQ Test",
-      "refiner_history": []
-    },
-    {
-      "candidate_id": "A1_CURIOSITY_10",
-      "attempt": 1,
-      "type": "curiosity",
-      "title": "Funny Puns Hidden in Movie Names?",
-      "thumbnail_text": "Hidden Movie G\names",
-      "order_idx": 9,
-      "visual_width": 33,
-      "length_score": 2,
-      "raw_title": "Funny Puns Hidden in Movie Names?",
-      "raw_thumbnail_text": "Hidden Movie G\names",
-      "refiner_history": []
-    },
-    {
-      "candidate_id": "A1_CURIOSITY_11",
-      "attempt": 1,
-      "type": "curiosity",
-      "title": "Twilight Zone Mystery: Who Are the Monsters?",
-      "thumbnail_text": "Strange Zone\nBe-",
-      "order_idx": 10,
       "visual_width": 44,
       "length_score": 2,
-      "raw_title": "Twilight Zone Mystery: Who Are the Monsters?",
-      "raw_thumbnail_text": "Zone's Strange\nCreatures",
-      "refiner_history": [
-        {
-          "phase": "initial",
-          "input": {
-            "title": "Twilight Zone Mystery: Who Are the Monsters?",
-            "thumbnail_text": "Zone's Strange\nCreatures"
-          },
-          "output": {
-            "title": "Twilight Zone Mystery: Who Are the Monsters?",
-            "thumbnail_text": "Strange Zone\nBe-"
-          }
-        }
-      ],
       "thumbnail_gate": {
         "status": "pass",
         "reason": "candidate_evaluator_semantic_review",
-        "jaccard_similarity": 0.2
+        "jaccard_similarity": 0.0
       },
       "evaluation": {
-        "candidate_id": "A1_CURIOSITY_11",
-        "scores": {
-          "content_alignment": 29,
-          "click_potential": 24,
-          "clarity": 15,
-          "novelty": 9,
-          "retention_potential": 9,
-          "thumbnail_synergy": 5,
-          "length_score": 2,
-          "excluded_dimensions": [],
-          "available_max": 100,
-          "raw_total": 93,
-          "normalization": "candidate_evaluator_single_model",
-          "total": 93
-        },
-        "hard_gates": {
-          "content_alignment": "pass",
-          "thumbnail_non_overlap": "pass",
-          "expectation_matching": "pass",
-          "expectation_score": 5
-        },
-        "semantic_duplicate": false,
-        "duplicate_of": null,
-        "redundancy_reason": "None",
-        "feedback": "Candidate Evaluator: Excellent match to source R5. High curiosity factor.",
-        "hard_gate_pass": true,
-        "passed_hard_gates": true,
-        "score_pass": true
-      }
-    },
-    {
-      "candidate_id": "A1_CURIOSITY_12",
-      "attempt": 1,
-      "type": "curiosity",
-      "title": "Streamers Test Thor's Power",
-      "thumbnail_text": "Streamers Meet",
-      "order_idx": 11,
-      "visual_width": 27,
-      "length_score": 2,
-      "raw_title": "When Streamers Challenge Thor's Might",
-      "raw_thumbnail_text": "Kai vs. Thor",
-      "refiner_history": [
-        {
-          "phase": "initial",
-          "input": {
-            "title": "When Streamers Challenge Thor's Might",
-            "thumbnail_text": "Kai vs. Thor"
-          },
-          "output": {
-            "title": "When Streamers Challenge Thor's Might",
-            "thumbnail_text": "Streamers Meet\nGod"
-          }
-        },
-        {
-          "phase": "revision",
-          "input": {
-            "title": "When Streamers Challenge Thor's Might",
-            "thumbnail_text": "Streamers Meet\nGod"
-          },
-          "output": {
-            "title": "Streamers Test Thor's Power",
-            "thumbnail_text": "Streamers Meet"
-          }
-        }
-      ],
-      "thumbnail_gate": {
-        "status": "pass",
-        "reason": "candidate_evaluator_semantic_review",
-        "jaccard_similarity": 0.1667
-      },
-      "evaluation": {
-        "candidate_id": "A1_CURIOSITY_12",
+        "candidate_id": "R1_CURIOSITY_2",
         "scores": {
           "content_alignment": 25,
           "click_potential": 20,
@@ -708,31 +353,226 @@
           "content_alignment": "pass",
           "thumbnail_non_overlap": "pass",
           "expectation_matching": "pass",
-          "expectation_score": 3
+          "expectation_score": 4
         },
         "semantic_duplicate": false,
         "duplicate_of": null,
         "redundancy_reason": "None",
-        "feedback": "Candidate Evaluator: Title matches context hint; synergy is weak.",
+        "feedback": "Candidate Evaluator: Good curiosity hook, but thumbnail is too vague.",
         "hard_gate_pass": true,
         "passed_hard_gates": true,
         "score_pass": false
+      },
+      "round": 1
+    },
+    {
+      "candidate_id": "R1_DIRECT_3",
+      "attempt": 1,
+      "type": "direct",
+      "title": "Animated Films You Should Watch in 2026",
+      "thumbnail_text": "See The Best",
+      "order_idx": 2,
+      "raw_title": "Must-Watch Animated Films to See in 2026",
+      "raw_thumbnail_text": "See The Best",
+      "refiner_history": [
+        {
+          "phase": "initial",
+          "input": {
+            "title": "Must-Watch Animated Films to See in 2026",
+            "thumbnail_text": "See The Best"
+          },
+          "output": {
+            "title": "Animated Films You Should Watch in 2026",
+            "thumbnail_text": "See The Best"
+          }
+        },
+        {
+          "phase": "finalist",
+          "input": {
+            "title": "Animated Films You Should Watch in 2026",
+            "thumbnail_text": "See The Best"
+          },
+          "output": {
+            "title": "Animated Films To Watch This Year",
+            "thumbnail_text": "See The Best"
+          }
+        }
+      ],
+      "visual_width": 39,
+      "length_score": 2,
+      "thumbnail_gate": {
+        "status": "pass",
+        "reason": "candidate_evaluator_semantic_review",
+        "jaccard_similarity": 0.0
+      },
+      "evaluation": {
+        "candidate_id": "R1_DIRECT_3",
+        "scores": {
+          "content_alignment": 28,
+          "click_potential": 22,
+          "clarity": 14,
+          "novelty": 7,
+          "retention_potential": 9,
+          "thumbnail_synergy": 4,
+          "length_score": 2,
+          "excluded_dimensions": [],
+          "available_max": 100,
+          "raw_total": 86,
+          "normalization": "candidate_evaluator_single_model",
+          "total": 86
+        },
+        "hard_gates": {
+          "content_alignment": "pass",
+          "thumbnail_non_overlap": "pass",
+          "expectation_matching": "pass",
+          "expectation_score": 4
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Candidate Evaluator: Clear recommendation title, good synergy with thumbnail.",
+        "hard_gate_pass": true,
+        "passed_hard_gates": true,
+        "score_pass": true
+      },
+      "round": 1
+    },
+    {
+      "candidate_id": "R2_CURIOSITY_4",
+      "attempt": 2,
+      "type": "curiosity",
+      "title": "Animation Techniques That Change How You See Movies",
+      "thumbnail_text": "Beyond the Pix",
+      "order_idx": 3,
+      "raw_title": "Animation Techniques That Change How You See Movies",
+      "raw_thumbnail_text": "Beyond the Pix",
+      "refiner_history": [
+        {
+          "phase": "initial",
+          "input": {
+            "title": "Animation Techniques That Change How You See Movies",
+            "thumbnail_text": "Beyond the Pix"
+          },
+          "rejections": [
+            {
+              "candidate_id": "R2_CURIOSITY_4",
+              "title": "Animation Techniques That Change How You See Movies",
+              "reasons": [
+                "thumbnail_repeats_two_consecutive_title_words"
+              ]
+            }
+          ]
+        },
+        {
+          "phase": "finalist",
+          "input": {
+            "title": "Animation Techniques That Change How You See Movies",
+            "thumbnail_text": "Beyond the Pix"
+          },
+          "output": {
+            "title": "Animation Techniques That Change How You See Movies",
+            "thumbnail_text": "Beyond The Pix"
+          }
+        }
+      ],
+      "visual_width": 51,
+      "length_score": 5,
+      "thumbnail_gate": {
+        "status": "pass",
+        "reason": "candidate_evaluator_semantic_review",
+        "jaccard_similarity": 0.0
+      },
+      "evaluation": {
+        "candidate_id": "R2_CURIOSITY_4",
+        "scores": {
+          "content_alignment": 28,
+          "click_potential": 22,
+          "clarity": 14,
+          "novelty": 9,
+          "retention_potential": 9,
+          "thumbnail_synergy": 5,
+          "length_score": 5,
+          "excluded_dimensions": [],
+          "available_max": 100,
+          "raw_total": 92,
+          "normalization": "candidate_evaluator_single_model",
+          "total": 92
+        },
+        "hard_gates": {
+          "content_alignment": "pass",
+          "thumbnail_non_overlap": "pass",
+          "expectation_matching": "pass",
+          "expectation_score": 4
+        },
+        "semantic_duplicate": false,
+        "duplicate_of": null,
+        "redundancy_reason": "None",
+        "feedback": "Candidate Evaluator: Good curiosity hook. Thumbnail complements the title well.",
+        "hard_gate_pass": true,
+        "passed_hard_gates": true,
+        "score_pass": true
+      },
+      "round": 2
+    }
+  ],
+  "finalists": [
+    {
+      "candidate_id": "R1_DIRECT_3",
+      "type": "direct",
+      "title": "Animated Films You Should Watch in 2026",
+      "thumbnail_text": "See The Best",
+      "score": 86,
+      "hard_gates": {
+        "content_alignment": "pass",
+        "thumbnail_non_overlap": "pass",
+        "expectation_matching": "pass",
+        "expectation_score": 4
+      }
+    },
+    {
+      "candidate_id": "R2_CURIOSITY_4",
+      "type": "curiosity",
+      "title": "Animation Techniques That Change How You See Movies",
+      "thumbnail_text": "Beyond the Pix",
+      "score": 92,
+      "hard_gates": {
+        "content_alignment": "pass",
+        "thumbnail_non_overlap": "pass",
+        "expectation_matching": "pass",
+        "expectation_score": 4
       }
     }
   ],
   "final_selection": {
-    "title": "Twilight Zone Mystery: Who Are the Monsters?",
-    "thumbnail_text": "Strange Zone\nBe-"
+    "title": "Animation Techniques That Change How You See Movies",
+    "thumbnail_text": "Beyond The Pix"
   },
-  "ranked_candidates": [
+  "finalist_evaluations": [
     {
-      "rank": 1,
-      "candidate_id": "A1_CURIOSITY_11",
+      "candidate_id": "R1_DIRECT_3",
+      "type": "direct",
+      "title": "Animated Films To Watch This Year",
+      "thumbnail_text": "See The Best",
+      "before_score": 86,
+      "total_score": 84,
+      "score_delta": -2,
+      "hard_gates": {
+        "content_alignment": "pass",
+        "thumbnail_non_overlap": "pass",
+        "expectation_matching": "pass",
+        "expectation_score": 4
+      },
+      "passed_hard_gates": true,
+      "feedback": "Candidate Evaluator: Clear, direct recommendation for film lovers. Thumbnail is generic."
+    },
+    {
+      "candidate_id": "R2_CURIOSITY_4",
       "type": "curiosity",
-      "title": "Twilight Zone Mystery: Who Are the Monsters?",
-      "thumbnail_text": "Strange Zone\nBe-",
-      "total_score": 93,
-      "length_score": 2,
+      "title": "Animation Techniques That Change How You See Movies",
+      "thumbnail_text": "Beyond The Pix",
+      "before_score": 92,
+      "total_score": 96,
+      "score_delta": 4,
       "hard_gates": {
         "content_alignment": "pass",
         "thumbnail_non_overlap": "pass",
@@ -740,15 +580,38 @@
         "expectation_score": 5
       },
       "passed_hard_gates": true,
-      "feedback": "Candidate Evaluator: Excellent match to source R5. High curiosity factor."
+      "feedback": "Candidate Evaluator: Strong curiosity hook about animation's impact. Synergy is high."
+    }
+  ],
+  "locked_types": [
+    "curiosity",
+    "direct"
+  ],
+  "ranked_candidates": [
+    {
+      "rank": 1,
+      "candidate_id": "R2_CURIOSITY_4",
+      "type": "curiosity",
+      "title": "Animation Techniques That Change How You See Movies",
+      "thumbnail_text": "Beyond the Pix",
+      "total_score": 92,
+      "length_score": 5,
+      "hard_gates": {
+        "content_alignment": "pass",
+        "thumbnail_non_overlap": "pass",
+        "expectation_matching": "pass",
+        "expectation_score": 4
+      },
+      "passed_hard_gates": true,
+      "feedback": "Candidate Evaluator: Good curiosity hook. Thumbnail complements the title well."
     },
     {
       "rank": 2,
-      "candidate_id": "A1_DIRECT_3",
+      "candidate_id": "R1_DIRECT_3",
       "type": "direct",
-      "title": "Patrick Jane: The Mentalist Genius",
-      "thumbnail_text": "Jane's Clevers",
-      "total_score": 91,
+      "title": "Animated Films You Should Watch in 2026",
+      "thumbnail_text": "See The Best",
+      "total_score": 86,
       "length_score": 2,
       "hard_gates": {
         "content_alignment": "pass",
@@ -757,75 +620,24 @@
         "expectation_score": 4
       },
       "passed_hard_gates": true,
-      "feedback": "Candidate Evaluator: Strong match to source R3. Clear and intriguing."
+      "feedback": "Candidate Evaluator: Clear recommendation title, good synergy with thumbnail."
     },
     {
       "rank": 3,
-      "candidate_id": "A1_DIRECT_1",
-      "type": "direct",
-      "title": "She Took Her Sleepy Boyfriend on Park Rides",
-      "thumbnail_text": "Park Ride Fun",
-      "total_score": 90,
-      "length_score": 2,
-      "hard_gates": {
-        "content_alignment": "pass",
-        "thumbnail_non_overlap": "pass",
-        "expectation_matching": "pass",
-        "expectation_score": 4
-      },
-      "passed_hard_gates": true,
-      "feedback": "Candidate Evaluator: Good match to source R1. Clear and engaging."
-    },
-    {
-      "rank": 4,
-      "candidate_id": "A1_DIRECT_6",
-      "type": "direct",
-      "title": "Kai Cenat and Thor's Hammer Moment",
-      "thumbnail_text": "Kai Meets Thor",
-      "total_score": 90,
-      "length_score": 2,
-      "hard_gates": {
-        "content_alignment": "pass",
-        "thumbnail_non_overlap": "pass",
-        "expectation_matching": "pass",
-        "expectation_score": 4
-      },
-      "passed_hard_gates": true,
-      "feedback": "Candidate Evaluator: Strong match to source R6. Clear and engaging."
-    },
-    {
-      "rank": 5,
-      "candidate_id": "A1_DIRECT_4",
-      "type": "direct",
-      "title": "Funny Celebrity Name-Drop Puns in Movie",
-      "thumbnail_text": "Funny Movie Pw",
-      "total_score": 89,
-      "length_score": 2,
-      "hard_gates": {
-        "content_alignment": "pass",
-        "thumbnail_non_overlap": "pass",
-        "expectation_matching": "pass",
-        "expectation_score": 4
-      },
-      "passed_hard_gates": true,
-      "feedback": "Candidate Evaluator: Good match to source R4. Captures the humor well."
-    },
-    {
-      "rank": 6,
-      "candidate_id": "A1_CURIOSITY_12",
+      "candidate_id": "R1_CURIOSITY_2",
       "type": "curiosity",
-      "title": "Streamers Test Thor's Power",
-      "thumbnail_text": "Streamers Meet",
+      "title": "What Gives These Animated Films Their Power?",
+      "thumbnail_text": "Animation's De",
       "total_score": 78,
       "length_score": 2,
       "hard_gates": {
         "content_alignment": "pass",
         "thumbnail_non_overlap": "pass",
         "expectation_matching": "pass",
-        "expectation_score": 3
+        "expectation_score": 4
       },
       "passed_hard_gates": true,
-      "feedback": "Candidate Evaluator: Title matches context hint; synergy is weak."
+      "feedback": "Candidate Evaluator: Good curiosity hook, but thumbnail is too vague."
     }
   ]
 }
