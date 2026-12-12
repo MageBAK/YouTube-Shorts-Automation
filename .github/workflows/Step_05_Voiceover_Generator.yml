@@ -301,6 +301,12 @@ jobs:
           audio=run_dir / "Step_05_Voiceover_Generator.mp3"; srt=run_dir / "Step_05_Voiceover_Generator.srt"
           if not audio.is_file() or audio.stat().st_size<1024: raise SystemExit("Final MP3 missing or too small.")
           if not srt.is_file() or srt.stat().st_size<20: raise SystemExit("Final SRT missing or too small.")
+          script = json.loads((run_dir / "Step_03_Script_Generation.json").read_text(encoding="utf-8"))
+          expected_scenes = {"hook", *[f"scene_{i:02d}" for i in range(1, len(script) - 1)], "ending"}
+          scene_dir = run_dir / "Step_05_Scene_Audio"
+          actual_scenes = {path.stem for path in scene_dir.glob("*.mp3") if path.is_file() and path.stat().st_size > 500}
+          if actual_scenes != expected_scenes:
+              raise SystemExit(f"Scene audio files mismatch. Missing={sorted(expected_scenes-actual_scenes)}, extra={sorted(actual_scenes-expected_scenes)}")
           entries=[x for x in srt.read_text(encoding="utf-8").strip().split("\n\n") if x.strip()]
           if not entries: raise SystemExit("Final SRT contains no entries.")
           duration=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",str(audio)],text=True).strip())
