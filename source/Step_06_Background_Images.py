@@ -155,13 +155,35 @@ def generate_one(
     if not has_model_metadata:
         command.append("--download")
 
+    time_binary = Path("/usr/bin/time")
+    if not time_binary.is_file():
+        raise FileNotFoundError("GNU time is required for Step 06 child-process Peak RSS diagnostics.")
+
+    timed_command = [str(time_binary), "-v", *command]
+    started_at = time.monotonic()
     completed = subprocess.run(
-        command,
+        timed_command,
         cwd=ROOT,
         text=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         check=False,
+    )
+    elapsed_seconds = time.monotonic() - started_at
+    rss_match = re.search(
+        r"Maximum resident set size \(kbytes\):\s*(\d+)",
+        completed.stdout or "",
+    )
+    peak_rss_kb = int(rss_match.group(1)) if rss_match else None
+    print(
+        f"[Step 06][Timing] {scene_id} attempt {attempt}: "
+        f"generated in {elapsed_seconds:.1f}s"
+        + (
+            f"; OnnxStream Peak RSS {peak_rss_kb / 1024:.1f} MiB ({peak_rss_kb} kB)"
+            if peak_rss_kb is not None else
+            "; Peak RSS unavailable (GNU time did not report a value)"
+        ),
+        flush=True,
     )
     if completed.returncode != 0:
         detail = (completed.stdout or "")[-5000:]
