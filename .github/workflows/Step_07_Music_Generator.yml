@@ -109,8 +109,8 @@ jobs:
               if handle.getnchannels() != 1 or handle.getsampwidth() != 2 or handle.getframerate() != 22050:
                   raise SystemExit("Generated music WAV format is invalid.")
               duration = handle.getnframes() / handle.getframerate()
-          if manifest.get("status") != "awaiting_manual_review":
-              raise SystemExit("Music manifest has an unexpected status.")
+          if manifest.get("status") != "approved" or manifest.get("approval", {}).get("status") != "approved":
+              raise SystemExit("Music manifest was not automatically approved.")
           if abs(duration - manifest["music"]["duration_seconds"]) > 0.02:
               raise SystemExit("Music duration does not match the manifest.")
           if not manifest["music"].get("scene_arrangement"):
