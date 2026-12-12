@@ -2689,27 +2689,54 @@ def fetch_youtube_items() -> tuple[list[dict[str, Any]], str]:
 def main() -> dict[str, Any]:
     global RUN_DIR
     RUN_DIR = ROOT
-    total_started_at = time.monotonic()
+    mode = os.environ.get("YOUTUBE_PIPELINE_MODE", "all").strip().lower()
+    output_path = ROOT / "YouTube-Shorts-Automation.json"
 
-    step01_started_at = time.monotonic()
-    items, collected_at = fetch_youtube_items()
-    step01_elapsed = round(time.monotonic() - step01_started_at, 2)
-    source_payload = {
-        "items": items,
-        "collected_at": collected_at,
-        "region_code": "US",
-    }
+    if mode == "collect":
+        step01_started_at = time.monotonic()
+        items, collected_at = fetch_youtube_items()
+        source_payload = {
+            "items": items,
+            "collected_at": collected_at,
+            "region_code": "US",
+            "_step01_elapsed_seconds": round(time.monotonic() - step01_started_at, 2),
+        }
+        output_path.write_text(
+            json.dumps(source_payload, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        return source_payload
+
+    if mode == "evaluate":
+        if not output_path.is_file():
+            raise FileNotFoundError("Step 01 output YouTube-Shorts-Automation.json was not found.")
+        source_payload = json.loads(output_path.read_text(encoding="utf-8"))
+        if not isinstance(source_payload, dict) or not isinstance(source_payload.get("items"), list):
+            raise ValueError("Step 01 output does not contain an items list.")
+        step01_elapsed = float(source_payload.pop("_step01_elapsed_seconds", 0.0))
+    elif mode == "all":
+        step01_started_at = time.monotonic()
+        items, collected_at = fetch_youtube_items()
+        step01_elapsed = round(time.monotonic() - step01_started_at, 2)
+        source_payload = {
+            "items": items,
+            "collected_at": collected_at,
+            "region_code": "US",
+        }
+    else:
+        raise ValueError("YOUTUBE_PIPELINE_MODE must be collect, evaluate, or all.")
+
     result = run_pipeline(source_payload)
-    result["role_logs"].insert(0, {
+    role_logs = result.setdefault("role_logs", [])
+    role_logs.insert(0, {
         "role": "step01_collect_candidates",
         "role_name": "YouTube Data API Fetch",
         "status": "success",
         "elapsed_seconds": step01_elapsed,
-        "items_count": len(items),
+        "items_count": len(source_payload["items"]),
     })
-    result["timings"]["total_seconds"] = round(time.monotonic() - total_started_at, 2)
+    result.setdefault("timings", {})["total_seconds"] = result.get("timings", {}).get("step02_total_seconds", 0.0) + step01_elapsed
 
-    output_path = ROOT / "YouTube-Shorts-Automation.json"
     output_path.write_text(
         json.dumps(result, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",

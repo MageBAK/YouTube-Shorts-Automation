@@ -29,9 +29,17 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install YouTube Data API client
+        run: python -m pip install -q --disable-pip-version-check google-api-python-client
+
+      - name: Collect candidates from YouTube Data API
+        env:
+          YOUTUBE_PIPELINE_MODE: collect
+        run: python YouTube-Shorts-Automation.py
+
       - name: Restore AI runtime and model cache
         id: cache-ai
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/ai
           key: ai-ubuntu-x64-llama-b13159-gemma4-e4b-q4km-d35a3aa7-v1
@@ -77,15 +85,15 @@ jobs:
 
       - name: Save AI runtime and model cache
         if: steps.cache-ai.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: ${{ runner.temp }}/ai
           key: ${{ steps.cache-ai.outputs.cache-primary-key }}
 
-      - name: Collect candidates & evaluate
-        run: |
-          python -m pip install -q --disable-pip-version-check google-api-python-client
-          python YouTube-Shorts-Automation.py
+      - name: Evaluate candidates with AI
+        env:
+          YOUTUBE_PIPELINE_MODE: evaluate
+        run: python YouTube-Shorts-Automation.py
 
       - name: Commit result JSON
         if: always()
