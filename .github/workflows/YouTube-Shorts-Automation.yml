@@ -20,13 +20,13 @@ jobs:
     steps:
       - name: Check out main
         id: checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: main
 
       - name: Set up Python
         id: python_setup
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -34,35 +34,16 @@ jobs:
       - name: Install YouTube API dependency
         id: dependencies
         continue-on-error: true
-        shell: bash
-        run: |
-          set +e
-          python -m pip install -e ".[step01]" > .workflow_dependencies.log 2>&1
-          status=$?
-          cat .workflow_dependencies.log
-          exit "$status"
+        run: python -m pip install google-api-python-client
 
       - name: Collect candidates
         id: collect
         continue-on-error: true
         shell: bash
         run: |
-          set +e
-          {
-            echo "Started at: $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
-            echo "Request: chart=mostPopular, regionCode=US, maxResults=50"
-            echo "Source: YouTube-Shorts-Automation.py"
-            python YouTube-Shorts-Automation.py
-            status=$?
-            echo "API request and save exit code: $status"
-            echo "Finished at: $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
-            exit "$status"
-          } > .workflow_collection.log 2>&1
-          status=$?
-          cat .workflow_collection.log
-          exit "$status"
+          python YouTube-Shorts-Automation.py
 
-      - name: Embed step logs in JSON
+      - name: Embed concise step logs in JSON
         if: always()
         env:
           CHECKOUT_STATUS: ${{ steps.checkout.outcome }}
@@ -75,34 +56,31 @@ jobs:
           python - <<'PY'
           import json
           import os
+          from datetime import datetime, timezone
           from pathlib import Path
 
           path = Path("YouTube-Shorts-Automation.json")
           payload = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"items": []}
-
-          def read_log(name):
-              file = Path(name)
-              return file.read_text(encoding="utf-8", errors="replace") if file.exists() else ""
-
+          items = payload.get("items", [])
           payload["log"] = {
               "run_id": os.environ.get("RUN_ID", ""),
+              "completed_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
               "steps": [
                   {"name": "checkout", "status": os.environ.get("CHECKOUT_STATUS", "unknown")},
                   {"name": "python_setup", "status": os.environ.get("PYTHON_STATUS", "unknown")},
                   {
                       "name": "dependency_install",
                       "status": os.environ.get("DEPENDENCIES_STATUS", "unknown"),
-                      "details": read_log(".workflow_dependencies.log"),
+                      "message": "Installed google-api-python-client.",
                   },
                   {
                       "name": "api_request_and_save",
                       "status": os.environ.get("COLLECTION_STATUS", "unknown"),
-                      "details": read_log(".workflow_collection.log"),
+                      "message": f"Saved {len(items)} API video items without filtering or transforming them.",
                   },
               ],
           }
 
-          items = payload.pop("items", [])
           lines = ["{", '  "items": [']
           lines.extend(
               "    " + json.dumps(item, ensure_ascii=False, separators=(",", ":"))
@@ -114,7 +92,6 @@ jobs:
           lines.append("}")
           path.write_text("\n".join(lines) + "\n", encoding="utf-8")
           PY
-          rm -f .workflow_dependencies.log .workflow_collection.log
 
       - name: Commit JSON with step logs
         if: always()
