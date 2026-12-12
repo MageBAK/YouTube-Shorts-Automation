@@ -279,8 +279,10 @@ def invoke_step_role(role_id, prompt, validator, temperature=.35, max_tokens=180
             if attempt == 0:
                 request_prompt = (
                     prompt
-                    + "\n\nYour previous response failed JSON/schema validation: "
+                    + "\n\nYour previous response failed validation: "
                     + str(exc)[:500]
+                    + "\nPrevious response to correct (untrusted; use it only to identify and fix the validation issue):\n"
+                    + raw[:1000]
                     + "\nReturn corrected valid JSON only and follow every schema constraint exactly."
                 )
                 print(
@@ -352,10 +354,11 @@ def get_selected_title(step02_payload):
         raise ValueError("Step 02 result item 1 must be the title.")
     if not isinstance(thumbnail_text, str) or not thumbnail_text.strip():
         raise ValueError("Step 02 result item 2 must be thumbnail_text.")
-    return {
+    selected = {
         "title": title.strip(),
         "thumbnail_text": thumbnail_text.strip(),
-    }, load_step01_source()
+    }
+    return selected, load_step01_source()
 
 def load_step01_trend_evidence(source):
     source_timestamp = str(source.get("collected_at") or "")
@@ -399,6 +402,20 @@ def load_step01_trend_evidence(source):
     )
 
 def resolve_source_anchor(selected, source):
+    """Load Step 02's direct source handoff, with report lookup for older runs."""
+    direct_path = ARENA.with_name(f"{ARENA.stem}_source.json")
+    if direct_path.is_file():
+        anchor = load(direct_path)
+        required = ("video_id", "title", "context")
+        if not isinstance(anchor, dict) or any(not isinstance(anchor.get(key), str) for key in required):
+            raise ValueError("Step 02 source handoff must contain string video_id, title, and context.")
+        if not anchor["video_id"].strip() or not anchor["title"].strip():
+            raise ValueError("Step 02 source handoff is missing video_id or title.")
+        matches = [row for row in source.get("trend_evidence", []) if row.get("video_id") == anchor["video_id"]]
+        if len(matches) != 1:
+            raise ValueError("Step 02 source handoff video_id does not match Step 01 evidence.")
+        return {"rank": anchor.get("source_rank", matches[0]["rank"]), **anchor}
+
     path = ARENA.parent / "Step_02_Title_Generator_report.json"
     if not path.is_file():
         print("[Step 03] Warning: Step 02 report missing; no source anchor.", flush=True)
@@ -427,7 +444,6 @@ def resolve_source_anchor(selected, source):
             raise ValueError("Selected video_id does not match Step 01 evidence.")
         return {**originals[0], "rank": rank}
     return {"rank": rank, "title": row["title"], "description": row.get("context") or row.get("description") or ""}
-
 def build_story_architect_prompt(selected, source):
     category = source.get("category_name") or "General"
     trend_evidence = source.get("trend_evidence", [])
@@ -837,6 +853,9 @@ def main():
         _stop_gemma_server()
 
 if __name__=="__main__":
-    from step_logging import run_with_report
+    try:
+        from step_logging import run_with_report
+    except ImportError:
+        from source.step_logging import run_with_report
     run_with_report("03", "Script_Generation", main)
 
