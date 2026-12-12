@@ -1593,18 +1593,18 @@ _THUMBNAIL_DANGLING_ENDINGS = {
     "that", "which", "who", "whose", "because", "my", "your", "his",
     "her", "their", "our", "its", "this", "these", "those", "so", "yet",
 }
-_SPAM_REPEAT_RE = re.compile(r"\\b((?:\\w+)(?:\\s+\\w+){0,2})\\b(?:\\s+\\1\\b){2,}", re.IGNORECASE)
+_SPAM_REPEAT_RE = re.compile(r"\b((?:\w+)(?:\s+\w+){0,2})\b(?:\s+\1\b){2,}", re.IGNORECASE)
 _LOW_VALUE_TITLE_RE = re.compile(
-    r"^(?:subscribe(?:\\s+for\\s+(?:day|part|episode)\\s*\\d+)?\\b|"
-    r"follow\\s+(?:me|us)(?:\\s+for\\s+more)?\\b|"
-    r"(?:part|day|episode)\\s*\\d+\\b|wait\\s+for\\s+it\\b)",
+    r"^(?:subscribe(?:\s+for\s+(?:day|part|episode)\s*\d+)?\b|"
+    r"follow\s+(?:me|us)(?:\s+for\s+more)?\b|"
+    r"(?:part|day|episode)\s*\d+\b|wait\s+for\s+it\b)",
     re.IGNORECASE,
 )
 
 
 def _compress_spam_context(text: str) -> str:
     """Collapse a short phrase repeated three or more times in uploader context."""
-    return _WHITESPACE_RE.sub(" ", _SPAM_REPEAT_RE.sub(r"\\1", text)).strip()
+    return _WHITESPACE_RE.sub(" ", _SPAM_REPEAT_RE.sub(r"\1", text)).strip()
 
 
 _POSSESSIVE_DANGLING_ADJECTIVES = {
