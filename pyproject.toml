@@ -23,6 +23,7 @@ step08 = [
     "soundfile>=0.12.1",
     "numpy>=1.26.0",
     "huggingface_hub>=0.26.0",
+    "torchsde",
 ]
 
 [tool.setuptools]
