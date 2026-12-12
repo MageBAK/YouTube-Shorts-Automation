@@ -327,7 +327,7 @@ jobs:
           test -d "$RUN_DATA_DIR/Step_05_Scene_Audio"
           test -d "$RUN_DATA_DIR/Step_05_Scene_Reviews"
           find "$RUN_DATA_DIR/Step_05_Scene_Audio" -maxdepth 1 -type f -name "*.mp3" -size +500c | grep -q .
-          git add -- "$RUN_DATE/Step_05_Voiceover_Generator.mp3" "$RUN_DATE/Step_05_Voiceover_Generator.srt" "$RUN_DATE/Step_05_Expression_Plan.json" "$RUN_DATE/Step_05_Scene_Audio" "$RUN_DATE/Step_05_Scene_Reviews"
+          git add -- "$RUN_DATE/Step_05_Voiceover_Generator.mp3" "$RUN_DATE/Step_05_Voiceover_Generator.srt" "$RUN_DATE/Step_05_Expression_Plan.json" "$RUN_DATE/Step_05_Scene_Audio" "$RUN_DATE/Step_05_Scene_Reviews" "$RUN_DATE/Step_05_Voiceover_Generator_report.json"
           if git diff --cached --quiet; then
             echo "No new Step 05 output was produced."
             exit 1
