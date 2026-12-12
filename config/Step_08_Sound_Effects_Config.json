@@ -6,8 +6,8 @@
     "id": "stabilityai/stable-audio-open-1.0",
     "provider": "stabilityai",
     "torch_dtype": "float16",
-    "generation_seconds": 4,
-    "num_inference_steps": 100,
+    "generation_seconds": 3,
+    "num_inference_steps": 40,
     "guidance_scale": 7,
     "negative_prompt": "speech, talking, singing, music, melody, song, vocals, distortion, clipping, harsh noise"
   },
