@@ -9,7 +9,7 @@ from pathlib import Path
 from googleapiclient.discovery import build
 
 OUTPUT_PATH = Path(os.getenv("RUN_DATA_DIR", ".")) / "YouTube-Shorts-Automation.json"
-DURATION_RE = re.compile(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\\.\d+)?)S)?")
+DURATION_RE = re.compile(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?")
 
 
 def duration_seconds(value):
