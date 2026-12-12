@@ -9,7 +9,7 @@ from typing import Any
 # Run-folder helpers.
 _RUN_NAME_RE = re.compile(r"^\d{8}$")
 _STEP01_OUTPUT_NAME = "Step_01_Collect_Candidates.json"
-_STEP02_OUTPUT_NAME = "Step_02_Title_Generator.json"
+_STEP02_OUTPUT_NAME = "Step_02_Title_Generator_report.json"
 
 ROLE_DISPLAY_NAMES = {
     "story_architect": "Story Architect",
