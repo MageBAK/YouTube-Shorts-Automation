@@ -650,8 +650,10 @@ async def generate(
         timeline: list[dict[str, Any]] = []
         cursor = 0.0
         silence_cfg = load(CFG)
-        threshold_db = float(silence_cfg.get("silence_noise_db", -45))
-        min_silence = float(silence_cfg.get("silence_min_duration_seconds", 0.12))
+        threshold_db = float(silence_cfg.get("scene_edge_silence_threshold_db", -45))
+        min_silence = float(silence_cfg.get("scene_edge_silence_min_duration_seconds", 0.12))
+        if not silence_cfg.get("scene_edge_trim_enabled", True):
+            threshold_db, min_silence = -120.0, 9999.0
         for scene_id in context["segments"]:
             if scene_id not in block_paths:
                 continue
