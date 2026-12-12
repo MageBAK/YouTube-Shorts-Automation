@@ -195,7 +195,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- "$RUN_DATE/Step_08_Sound_Effects.json"
+          git add -- "$RUN_DATE/Step_08_Sound_Effects.json" "$RUN_DATE/Step_08_Sound_Effects_report.json"
           shopt -s nullglob
           SFX_FILES=( "$RUN_DATE"/Step_08_sfx_*.wav )
           if [ "${#SFX_FILES[@]}" -gt 0 ]; then
