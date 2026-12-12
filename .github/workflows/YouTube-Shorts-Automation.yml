@@ -24,21 +24,28 @@ jobs:
           python-version: "3.12"
           cache: pip
 
-      - name: Install Step 01 dependencies
+      - name: Install YouTube API dependency
         run: python -m pip install -e ".[step01]"
 
-      - name: Collect candidates
+      - name: Collect and save candidate data
         shell: bash
         run: |
-          args=(--region-code "${{ inputs.region_code || 'US' }}" --max-results "${{ inputs.max_results || '50' }}")
-          if [[ -n "${{ inputs.category_id }}" ]]; then
-            args+=(--category-id "${{ inputs.category_id }}")
-          fi
-          python YouTube-Shorts-Automation.py "${args[@]}" --output "$RUN_DATA_DIR/YouTube-Shorts-Automation.json"
+          mkdir -p "$RUN_DATA_DIR"
+          {
+            echo "Started at: $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+            echo "Source: YouTube-Shorts-Automation.py"
+            echo "Fetching most popular US videos; keeping videos from the last 24 hours, up to 180 seconds."
+            python YouTube-Shorts-Automation.py
+            echo "Saved JSON: $RUN_DATA_DIR/YouTube-Shorts-Automation.json"
+            echo "Finished at: $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          } 2>&1 | tee "$RUN_DATA_DIR/YouTube-Shorts-Automation.log"
 
-      - name: Upload collected candidates
+      - name: Upload JSON and run log
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: YouTube-Shorts-Automation
-          path: run-data/YouTube-Shorts-Automation.json
-          if-no-files-found: error
+          path: |
+            run-data/YouTube-Shorts-Automation.json
+            run-data/YouTube-Shorts-Automation.log
+          if-no-files-found: warn
