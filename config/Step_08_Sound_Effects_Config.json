@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "step": "08",
+  "name": "Sound Effects",
+  "model": {
+    "id": "stabilityai/stable-audio-open-1.0",
+    "provider": "stabilityai",
+    "torch_dtype": "float16",
+    "generation_seconds": 4,
+    "num_inference_steps": 100,
+    "guidance_scale": 7,
+    "negative_prompt": "speech, talking, singing, music, melody, song, vocals, distortion, clipping, harsh noise"
+  },
+  "generation": {
+    "max_cues": 2,
+    "max_effect_seconds": 3
+  },
+  "audio": {
+    "peak_limit": 0.85,
+    "mix_volume": 0.22,
+    "format": "wav",
+    "sample_rate": "model_native"
+  },
+  "inputs": {
+    "script": "Step_03_Script_Generation.json",
+    "subtitles": "Step_04_Subtitle_Builder.json",
+    "voiceover": "Step_05_Voiceover_Generator.mp3",
+    "backgrounds": "Step_06_Background_Images.json",
+    "music_manifest": "Step_07_Music_Generator.json"
+  },
+  "outputs": {
+    "manifest": "Step_08_Sound_Effects.json",
+    "audio_pattern": "Step_08_sfx_NN.wav"
+  },
+  "review": {
+    "required": true,
+    "initial_status": "awaiting_manual_review",
+    "approval_status": "pending"
+  }
+}
