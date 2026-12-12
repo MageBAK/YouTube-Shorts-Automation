@@ -2633,12 +2633,16 @@ def run_pipeline() -> dict[str, Any]:
             for row in finalists
         )
         originals = [dict(row) for row in finalists]
+        before_scores = {
+            row["candidate_id"]: row.get("evaluation", {}).get("scores", {}).get("total")
+            for row in originals
+        }
         final_refiner_rejections = []
         try:
             revised = _run_title_copy_refiner(
                 finalists, final_feedback, resolve_current_year(source),
                 tone_tag=source.get("tone_tag", "category-appropriate conversational"),
-                temperature=0.33,
+                temperature=0.35,
             )
             valid_revised, final_refiner_rejections = validate_post_refiner_candidates(
                 revised, ""
@@ -2689,11 +2693,21 @@ def run_pipeline() -> dict[str, Any]:
                 "thumbnail_text": winner["thumbnail_text"],
             }
             data["finalist_evaluations"] = [
-                {"type": row["type"], "title": row["title"],
-                 "thumbnail_text": row["thumbnail_text"],
-                 "total_score": row.get("evaluation", {}).get("scores", {}).get("total"),
-                 "hard_gates": row.get("evaluation", {}).get("hard_gates", {}),
-                 "feedback": row.get("evaluation", {}).get("feedback", "")}
+                {
+                    "type": row["type"],
+                    "title": row["title"],
+                    "thumbnail_text": row["thumbnail_text"],
+                    "before_score": before_scores.get(row["candidate_id"]),
+                    "total_score": row.get("evaluation", {}).get("scores", {}).get("total"),
+                    "score_delta": (
+                        row.get("evaluation", {}).get("scores", {}).get("total") - before_scores[row["candidate_id"]]
+                        if isinstance(before_scores.get(row["candidate_id"]), int)
+                        and isinstance(row.get("evaluation", {}).get("scores", {}).get("total"), int)
+                        else None
+                    ),
+                    "hard_gates": row.get("evaluation", {}).get("hard_gates", {}),
+                    "feedback": row.get("evaluation", {}).get("feedback", ""),
+                }
                 for row in final_evaluated
             ]
             data["status"] = "selected"
