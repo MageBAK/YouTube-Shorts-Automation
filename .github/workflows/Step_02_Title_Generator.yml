@@ -185,9 +185,11 @@ jobs:
         shell: bash
         run: rm -f "$RUN_DATA_DIR/Step_02_Title_Generator.json"
 
-      - name: Execute Five-Role Title Pipeline
+      - name: Execute Title Generation Pipeline
         id: run_step02
         continue-on-error: true
+        env:
+          PYTHONUNBUFFERED: "1"
         run: python source/Step_02_Title_Generator.py
 
       - name: Report Pipeline Failure Details
