@@ -15,6 +15,15 @@ step03 = ["huggingface_hub[hf_transfer]"]
 step05-tts = ["qwen-tts", "soundfile", "huggingface_hub"]
 step05-review = ["qwen-asr", "soundfile", "huggingface_hub"]
 step06 = ["Pillow", "huggingface_hub[hf_xet]"]
+step08 = [
+    "diffusers>=0.32.0",
+    "transformers>=4.46.0",
+    "accelerate>=1.1.0",
+    "torch>=2.5.0",
+    "soundfile>=0.12.1",
+    "numpy>=1.26.0",
+    "huggingface_hub>=0.26.0",
+]
 
 [tool.setuptools]
 py-modules = []
