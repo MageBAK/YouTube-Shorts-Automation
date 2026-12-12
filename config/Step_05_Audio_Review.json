@@ -29,5 +29,9 @@
     "create_timing_json": false
   },
   "gemma_min_score": 3.5,
-  "gemma_fail_score": 2.5
+  "gemma_fail_score": 2.5,
+  "scene_edge_trim_enabled": true,
+  "scene_edge_silence_min_duration_seconds": 0.12,
+  "scene_edge_silence_threshold_db": -45,
+  "scene_edge_preserve_internal_pauses": true
 }
