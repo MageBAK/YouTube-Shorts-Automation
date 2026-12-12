@@ -166,8 +166,10 @@ def load_pipeline(settings: dict[str, Any]) -> StableAudioPipeline:
     token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_HUB_TOKEN")
     dtype_name = settings["model"].get("torch_dtype", "float16")
     dtype = torch.float16 if dtype_name == "float16" and torch.cuda.is_available() else torch.float32
+    model_dir = Path(os.environ.get("STABLE_AUDIO_MODEL_DIR", "")).expanduser()
+    model_source = str(model_dir) if model_dir.is_dir() and any(model_dir.iterdir()) else MODEL_ID
     pipe = StableAudioPipeline.from_pretrained(
-        MODEL_ID, torch_dtype=dtype, token=token or None,
+        model_source, torch_dtype=dtype, token=token or None,
     )
     if torch.cuda.is_available():
         pipe = pipe.to("cuda")
