@@ -249,7 +249,7 @@ def review_prompt(
         "scene_id, status PASS or FAIL, score integer 0-100, and reason. "
         f"PASS requires score >= {pass_score}. Be conservative and concise. Context: "
         + json.dumps(context, ensure_ascii=False, separators=(",", ":"))
-        + " Respond immediately with the raw JSON object only. Do not output thinking or markdown."
+
     )
 
 
@@ -270,7 +270,6 @@ def review_candidate(
         "--threads", str(max(1, min(int(review_settings["max_threads"]), os.cpu_count() or 1))),
         "--n-predict", str(int(review_settings["max_prediction_tokens"])), "--temp", "0",
         "--jinja", "--no-warmup",
-        "--log-disable",
     ]
     if bool(review_settings.get("no_mmproj_offload", False)):
         command.append("--no-mmproj-offload")
