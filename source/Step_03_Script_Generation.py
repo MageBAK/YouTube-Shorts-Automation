@@ -405,7 +405,7 @@ def resolve_source_anchor(selected, source):
             raise ValueError("Step 02 source handoff video_id does not match Step 01 evidence.")
         return {"rank": anchor.get("source_rank", matches[0]["rank"]), **anchor}
 
-    path = ARENA.parent / "Step_02_Title_Generator_report.json"
+    path = ARENA.with_name(f"{ARENA.stem}_report.json")
     if not path.is_file():
         print("[Step 03] Warning: Step 02 report missing; no source anchor.", flush=True)
         return None
