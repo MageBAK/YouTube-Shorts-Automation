@@ -19,7 +19,7 @@ from PIL import Image, ImageEnhance, ImageOps
 REPO_ROOT = Path(__file__).resolve().parents[1] if Path(__file__).resolve().parent.name == "source" else Path(__file__).resolve().parent
 ROOT = REPO_ROOT
 RUN_DATA_DIR = Path(os.getenv("RUN_DATA_DIR", str(ROOT))).expanduser().resolve()
-CONFIG_PATH = ROOT / "config" / "Step_06_Background_Images_Config.json"
+CONFIG_PATH = ROOT / "source" / "Step_06_Background_Images_Config.json"
 
 
 def load_json(path: Path) -> Any:

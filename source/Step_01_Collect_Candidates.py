@@ -19,7 +19,7 @@ from typing import Any
 import uuid
 
 STEP01_CANDIDATES_FILENAME = "Step_01_Collect_Candidates.json"
-STEP99_UPLOAD_COMPLETED_FILENAME = "config/Step_99_Upload_Completed.json"
+STEP99_UPLOAD_COMPLETED_FILENAME = "source/Step_99_Upload_Completed.json"
 _SCRIPT_DIR = Path(__file__).resolve().parent
 ROOT_DIR = _SCRIPT_DIR.parent if _SCRIPT_DIR.name == "source" else _SCRIPT_DIR
 DEFAULT_OUTPUT = Path(os.getenv("RUN_DATA_DIR", str(ROOT_DIR))) / STEP01_CANDIDATES_FILENAME
@@ -72,7 +72,7 @@ def load_step01_settings(root_dir: Path = ROOT_DIR) -> tuple[dict[str, Any], Pat
     """Load Candidate Collection settings and the category list path."""
     state_path = root_dir / STEP99_UPLOAD_COMPLETED_FILENAME
     step01: dict[str, Any] = {"region_code": "US", "max_results": 50}
-    common_path = root_dir / "config" / "Common.json"
+    common_path = root_dir / "source" / "Common.json"
     if common_path.is_file():
         common = json.loads(common_path.read_text(encoding="utf-8"))
         configured = common.get("steps", {}).get("step_01", {}) if isinstance(common, dict) else {}

@@ -69,7 +69,7 @@ jobs:
               run_dir / "Step_06_Background_Images.json",
               run_dir / "Step_07_Music_Generator.json",
               run_dir / "Step_07_Music_Generator.wav",
-              Path("config/Step_08_Sound_Effects_Config.json"),
+              Path("source/Step_08_Sound_Effects_Config.json"),
           ]
           missing = [str(path) for path in required if not path.is_file()]
           if missing:

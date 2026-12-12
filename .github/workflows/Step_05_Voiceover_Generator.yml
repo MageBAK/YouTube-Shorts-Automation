@@ -62,7 +62,7 @@ jobs:
           step02 = json.loads((run_dir / "Step_02_Title_Generator.json").read_text(encoding="utf-8"))
           step03 = json.loads((run_dir / "Step_03_Script_Generation.json").read_text(encoding="utf-8"))
           step04 = json.loads((run_dir / "Step_04_Subtitle_Builder.json").read_text(encoding="utf-8"))
-          settings = json.loads(Path("config/Step_05_Voiceover_Generator.json").read_text(encoding="utf-8"))
+          settings = json.loads(Path("source/Step_05_Voiceover_Generator.json").read_text(encoding="utf-8"))
 
           if isinstance(step02, dict):
               selection = step02.get("final_selection")
