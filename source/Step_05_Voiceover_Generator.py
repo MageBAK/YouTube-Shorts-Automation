@@ -1125,6 +1125,9 @@ async def run_pipeline(force: bool = False, approve_subtitles: bool = False) -> 
     context_blocks = validate_approved_subtitles(load_json(STEP04_PATH))
     context = load_story_context(context_blocks)
     plan_path = RUN_DATA_DIR / "Step_05_Expression_Plan.json"
+    review_dir = RUN_DATA_DIR / "Step_05_Scene_Reviews"
+    shutil.rmtree(review_dir, ignore_errors=True)
+    review_dir.mkdir(parents=True, exist_ok=True)
     plan = create_plan()
     persist_expression_plan(plan_path, plan)
     scene_order = list(context["segments"])
@@ -1159,6 +1162,10 @@ async def run_pipeline(force: bool = False, approve_subtitles: bool = False) -> 
                     f"{type(exc).__name__}: {exc}"
                 ) from exc
             scene_results[scene_id] = review
+            (review_dir / f"{scene_id}.json").write_text(
+                json.dumps(review, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
             status = review.get("verdict")
             score = float(review.get("overall_score", 0))
             print(f"[Step 05][Scene Review] {scene_id}: {status} ({score:.1f}/5).", flush=True)
@@ -1194,6 +1201,10 @@ async def run_pipeline(force: bool = False, approve_subtitles: bool = False) -> 
             f"[Step 05][Final Review] {final_review.get('status')} "
             f"({float(final_review.get('score', 0)):.1f}/100).",
             flush=True,
+        )
+        (review_dir / "final_review.json").write_text(
+            json.dumps(final_review, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
         )
         if final_review.get("status") != "PASS":
             feedback = "; ".join(final_review.get("errors", []) + final_review.get("warnings", []))
