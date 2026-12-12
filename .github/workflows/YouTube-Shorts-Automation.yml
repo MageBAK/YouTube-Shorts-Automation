@@ -35,7 +35,11 @@ jobs:
           python YouTube-Shorts-Automation.py
 
       - name: Commit result JSON
+        if: always()
         run: |
+          if [ ! -f YouTube-Shorts-Automation.json ]; then
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add YouTube-Shorts-Automation.json
