@@ -44,8 +44,8 @@ def load_settings() -> dict[str, Any]:
     for key in ("manifest", "image_prefix"):
         if not isinstance(settings["outputs"].get(key), str) or not settings["outputs"][key].strip():
             raise ValueError(f"Step 06 config output {key!r} is required.")
-    if int(settings["review"].get("max_attempts_per_scene", 0)) < 1:
-        raise ValueError("Step 06 review.max_attempts_per_scene must be at least 1.")
+    if settings["review"].get("retry_until_pass") is not True:
+        raise ValueError("Step 06 review.retry_until_pass must be true.")
     if not 0 <= int(settings["review"].get("pass_score", -1)) <= 100:
         raise ValueError("Step 06 review.pass_score must be between 0 and 100.")
     return settings
@@ -310,7 +310,6 @@ def generate(force: bool = False) -> None:
     scenes = scene_rows(settings)
     output_path = RUN_DATA_DIR / settings["outputs"]["manifest"]
     image_prefix = settings["outputs"]["image_prefix"]
-    max_attempts = int(settings["review"]["max_attempts_per_scene"])
     pass_score = int(settings["review"]["pass_score"])
     configured = {
         "ONNXSTREAM_BIN": os.environ.get("ONNXSTREAM_BIN", "").strip(),
@@ -374,14 +373,12 @@ def generate(force: bool = False) -> None:
             # A scene selected before a reviewer error is already safely persisted.
             previous_scene = previous_scenes.get(scene_id, {}) if resume else {}
             if (
-                previous_scene.get("status") in ("PASS", "BEST_EFFORT")
+                previous_scene.get("status") == "PASS"
                 and final_image.is_file()
                 and final_image.stat().st_size >= 500
             ):
                 scene_results.append(previous_scene)
                 selected_indices.add(index)
-                if previous_scene.get("status") == "BEST_EFFORT":
-                    final_status = "BEST_EFFORT"
                 continue
 
             scene_cache = cache_root / f"scene_{scene_number:02d}"
@@ -392,7 +389,8 @@ def generate(force: bool = False) -> None:
             review_error: dict[str, Any] | None = None
             next_prompt: str | None = None
 
-            for attempt in range(1, max_attempts + 1):
+            attempt = 1
+            while True:
                 candidate_path = scene_cache / f"attempt_{attempt:02d}.jpg"
                 state_path = scene_cache / f"attempt_{attempt:02d}.json"
 
@@ -408,7 +406,7 @@ def generate(force: bool = False) -> None:
                         generated_path = attempt_dir / image_names[index]
                         print(
                             f"[Step 06][Generate] scene {scene_number}/{len(scenes)} {scene_id}, "
-                            f"attempt {attempt}/{max_attempts}"
+                            f"attempt {attempt}"
                             + (" (using revised prompt)" if next_prompt else ""),
                             flush=True,
                         )
@@ -441,7 +439,7 @@ def generate(force: bool = False) -> None:
 
                 if stored_review is None:
                     print(
-                        f"[Step 06][Verify] {scene_id} attempt {attempt}/{max_attempts}",
+                        f"[Step 06][Verify] {scene_id} attempt {attempt}",
                         flush=True,
                     )
                     try:
@@ -502,6 +500,7 @@ def generate(force: bool = False) -> None:
                         f"for attempt {attempt + 1}.",
                         flush=True,
                     )
+                attempt += 1
 
             if review_error is not None:
                 scene_results.append({
@@ -521,15 +520,14 @@ def generate(force: bool = False) -> None:
 
             if not candidate_records:
                 raise RuntimeError(f"No generated image candidate exists for scene {scene_id}.")
-            passing = next((item for item in candidate_records if item["status"] == "PASS"), None)
-            selected = passing or max(candidate_records, key=lambda item: item["score"])
+            selected = next((item for item in candidate_records if item["status"] == "PASS"), None)
+            if selected is None:
+                raise RuntimeError(f"Scene {scene_id} exited its retry loop without a PASS review.")
             staged_selected = staging / image_names[index]
             shutil.copy2(selected["path"], staged_selected)
             selected_images.append((staged_selected, final_image))
             selected_indices.add(index)
-            scene_status = "PASS" if passing else "BEST_EFFORT"
-            if not passing:
-                final_status = "BEST_EFFORT"
+            scene_status = "PASS"
             scene_results.append({
                 "scene_id": scene_id,
                 "status": scene_status,
@@ -560,7 +558,8 @@ def generate(force: bool = False) -> None:
 
         manifest = {
             "status": final_status,
-            "attempts_per_scene_max": max_attempts,
+            "attempts_per_scene_max": None,
+            "retry_policy": "until_pass",
             "scene_count": len(scenes),
             "completed_scene_count": len(selected_indices),
             "engine": str(settings["engine"]["name"]),
