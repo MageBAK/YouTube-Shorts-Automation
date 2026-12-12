@@ -132,7 +132,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- "$RUN_DATE/Step_07_Music_Generator.wav" "$RUN_DATE/Step_07_Music_Generator.json"
+          git add -- "$RUN_DATE/Step_07_Music_Generator.wav" "$RUN_DATE/Step_07_Music_Generator.json" "$RUN_DATE/Step_07_Music_Generator_report.json"
           if git diff --cached --quiet; then
             echo "No new Step 07 output was produced."
             exit 1
