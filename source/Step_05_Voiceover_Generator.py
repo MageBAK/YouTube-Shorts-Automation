@@ -607,6 +607,7 @@ async def generate(
     srt_path: Path | None = None,
     approve_subtitles: bool = False,
     expression_plan_path: Path | None = None,
+    only_scene_ids: set[str] | None = None,
 ) -> None:
     settings = load_settings()
     payload = load_json(subtitle_path)
@@ -646,6 +647,8 @@ async def generate(
         block_meta: dict[str, list[tuple[dict[str, Any], float]]] = {}
         for index, block in enumerate(blocks, 1):
             scene_id = block["scene_id"]
+            if only_scene_ids is not None and scene_id not in only_scene_ids:
+                continue
             segment_path = stage_root / f"block_{index:03d}.wav"
             text_value = " ".join(str(block["text"]).split())
             duration = synthesize_block(model, text_value, segment_path, settings, expressions[scene_id])
@@ -660,11 +663,32 @@ async def generate(
         if not silence_cfg.get("scene_edge_trim_enabled", True):
             threshold_db, min_silence = -120.0, 9999.0
         for scene_id in context["segments"]:
+            scene_mp3 = staged_scene_dir / f"{scene_id}.mp3"
+            timing_path = staged_scene_dir / f"{scene_id}.timing.json"
             if scene_id not in block_paths:
+                if only_scene_ids is None:
+                    continue
+                existing_audio = scene_dir / f"{scene_id}.mp3"
+                existing_timing = scene_dir / f"{scene_id}.timing.json"
+                if not existing_audio.is_file() or not existing_timing.is_file():
+                    raise RuntimeError(f"Cannot reuse previously passing scene {scene_id}; audio/timing metadata is missing.")
+                shutil.copy2(existing_audio, scene_mp3)
+                timing_data = load_json(existing_timing)
+                scene_audio_paths.append(scene_mp3)
+                for item in timing_data.get("blocks", []):
+                    timeline.append({
+                        "block_id": item["block_id"], "scene_id": scene_id,
+                        "start_seconds": round(cursor + float(item["start_seconds"]), 3),
+                        "end_seconds": round(cursor + float(item["end_seconds"]), 3),
+                        "duration_seconds": round(float(item["end_seconds"]) - float(item["start_seconds"]), 3),
+                        "speaker": settings["speaker"],
+                        "expression": expressions[scene_id]["label"],
+                        "expression_instruction": expressions[scene_id]["instruction"],
+                    })
+                cursor += probe_duration(scene_mp3)
                 continue
             raw_scene = stage_root / f"{scene_id}.raw.wav"
             trimmed_scene = stage_root / f"{scene_id}.trimmed.wav"
-            scene_mp3 = staged_scene_dir / f"{scene_id}.mp3"
             concatenate_wav(block_paths[scene_id], raw_scene, stage_root)
             leading, trailing, trimmed_duration = trim_scene_silence(raw_scene, trimmed_scene, threshold_db, min_silence)
             subprocess.run(
@@ -674,11 +698,17 @@ async def generate(
             )
             scene_audio_paths.append(scene_mp3)
             original_cursor = 0.0
+            scene_block_timings = []
             for block, block_duration in block_meta[scene_id]:
                 raw_start, raw_end = original_cursor, original_cursor + block_duration
                 adjusted_start = max(0.0, raw_start - leading)
                 adjusted_end = min(trimmed_duration, max(adjusted_start + 0.02, raw_end - leading))
                 if adjusted_end > adjusted_start:
+                    scene_block_timings.append({
+                        "block_id": block["block_id"],
+                        "start_seconds": round(adjusted_start, 3),
+                        "end_seconds": round(adjusted_end, 3),
+                    })
                     timeline.append({
                         "block_id": block["block_id"], "scene_id": scene_id,
                         "start_seconds": round(cursor + adjusted_start, 3),
@@ -688,6 +718,10 @@ async def generate(
                         "expression_instruction": expressions[scene_id]["instruction"],
                     })
                 original_cursor = raw_end
+            timing_path.write_text(
+                json.dumps({"duration_seconds": probe_duration(scene_mp3), "blocks": scene_block_timings}, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
             print(f"[Step 05][Silence] {scene_id}: removed {leading:.2f}s leading / {trailing:.2f}s trailing silence.", flush=True)
             cursor += probe_duration(scene_mp3)
         concatenate_audio(scene_audio_paths, staged_audio, stage_root)
@@ -1139,6 +1173,7 @@ async def run_pipeline(force: bool = False, approve_subtitles: bool = False) -> 
     for block in context_blocks:
         subtitles_by_scene.setdefault(block["scene_id"], []).append(block["text"])
     pass_number = 0
+    failed_scene_ids: set[str] | None = None
     while True:
         pass_number += 1
         print(f"[Step 05][Voiceover] generation/review cycle {pass_number}.", flush=True)
@@ -1147,6 +1182,7 @@ async def run_pipeline(force: bool = False, approve_subtitles: bool = False) -> 
             subtitle_path=STEP04_PATH,
             approve_subtitles=True,
             expression_plan_path=plan_path,
+            only_scene_ids=failed_scene_ids,
         )
         scene_dir = RUN_DATA_DIR / "Step_05_Scene_Audio"
         restart_generation = False
@@ -1174,7 +1210,10 @@ async def run_pipeline(force: bool = False, approve_subtitles: bool = False) -> 
             score = float(review.get("overall_score", 0))
             print(f"[Step 05][Scene Review] {scene_id}: {status} ({score:.1f}/5).", flush=True)
             if status != "passed":
+                original_speaker = plan.get("speaker")
                 changed = apply_review_feedback(plan, scene_id, review, allow_speaker_change=(index == 0))
+                speaker_changed = plan.get("speaker") != original_speaker
+                failed_scene_ids = None if speaker_changed else {scene_id}
                 if not changed:
                     item = plan["scenes"][scene_id]
                     item["instruction"] += (
@@ -1190,6 +1229,7 @@ async def run_pipeline(force: bool = False, approve_subtitles: bool = False) -> 
                 original_speaker = plan.get("speaker")
                 apply_review_feedback(plan, scene_id, review, allow_speaker_change=True)
                 if plan.get("speaker") != original_speaker:
+                    failed_scene_ids = None
                     persist_expression_plan(plan_path, plan)
                     restart_generation = True
                     break
@@ -1213,6 +1253,7 @@ async def run_pipeline(force: bool = False, approve_subtitles: bool = False) -> 
             encoding="utf-8",
         )
         if final_review.get("status") != "PASS":
+            failed_scene_ids = None
             feedback = "; ".join(final_review.get("errors", []) + final_review.get("warnings", []))
             for scene_id in scene_order:
                 plan["scenes"][scene_id]["instruction"] += (
