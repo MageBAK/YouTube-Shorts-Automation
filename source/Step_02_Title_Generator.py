@@ -1068,12 +1068,15 @@ def recent_topic_history(category_id: str, run_dir: Path) -> dict[str, Any]:
         folder_date = datetime.strptime(folder.name, "%Y%m%d").date()
         if not first_date <= folder_date <= run_date:
             continue
-        debug_filename = f"{OUTPUT.stem}_debug.json" if isinstance(OUTPUT, Path) else "Step_02_Title_Generator_debug.json"
-        debug_path = folder / debug_filename
-        if not debug_path.is_file():
+        report_filename = f"{OUTPUT.stem}_report.json" if isinstance(OUTPUT, Path) else "Step_02_Title_Generator_report.json"
+        legacy_debug_filename = f"{OUTPUT.stem}_debug.json" if isinstance(OUTPUT, Path) else "Step_02_Title_Generator_debug.json"
+        report_path = folder / report_filename
+        legacy_debug_path = folder / legacy_debug_filename
+        history_path = report_path if report_path.is_file() else legacy_debug_path
+        if not history_path.is_file():
             continue
         try:
-            payload = json.loads(debug_path.read_text(encoding="utf-8"))
+            payload = json.loads(history_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
         source = payload.get("source") if isinstance(payload, dict) else None
@@ -2736,12 +2739,12 @@ def run_pipeline() -> dict[str, Any]:
             "attempts": data.get("attempts", []),
         })
 
-    debug_output = OUTPUT.with_name(f"{OUTPUT.stem}_debug.json")
+    report_output = OUTPUT.with_name(f"{OUTPUT.stem}_report.json")
     try:
-        atomic_save_json(debug_output, data)
-        print(f"[Step 02] Debug report saved: {debug_output.name}", flush=True)
+        atomic_save_json(report_output, data)
+        print(f"[Step 02] Report saved: {report_output.name}", flush=True)
     except OSError as exc:
-        print(f"[Step 02] Debug report could not be saved: {type(exc).__name__}: {exc}", flush=True)
+        print(f"[Step 02] Report could not be saved: {type(exc).__name__}: {exc}", flush=True)
     return data
 
 
