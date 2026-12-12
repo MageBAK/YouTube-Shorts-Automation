@@ -6,13 +6,10 @@ from datetime import datetime,timezone
 from pathlib import Path
 from typing import Any
 
-# Inlined run-folder helpers.
-import re as _run_re
-from datetime import datetime as _RunDateTime
-from zoneinfo import ZoneInfo as _RunZoneInfo, ZoneInfoNotFoundError as _RunZoneInfoNotFoundError
-_RUN_NAME_RE = _run_re.compile(r"^\d{8}$")
+# Run-folder helpers.
+_RUN_NAME_RE = re.compile(r"^\d{8}$")
 _STEP01_OUTPUT_NAME = "Step_01_Collect_Candidates.json"
-_LEGACY_STEP01_OUTPUT_NAME = "Step_01_YT_Most_Population.json"
+_STEP02_OUTPUT_NAME = "Step_02_Title_Generator.json"
 
 ROLE_DISPLAY_NAMES = {
     "story_architect": "Story Architect",
@@ -25,23 +22,17 @@ def current_run_dir(data_root):
     candidates = [
         path for path in data_root.iterdir()
         if path.is_dir() and _RUN_NAME_RE.fullmatch(path.name)
-        and ((path / _STEP01_OUTPUT_NAME).is_file() or (path / _LEGACY_STEP01_OUTPUT_NAME).is_file())
+        and (path / _STEP01_OUTPUT_NAME).is_file()
     ] if data_root.exists() else []
     if not candidates:
         raise FileNotFoundError("No Step 01 input was found in a YYYYMMDD run folder.")
     return max(candidates, key=lambda item: item.name)
-def step_output(data_root, filename):
-    if Path(filename).name != filename or not filename.startswith("Step_"): raise ValueError("Run artifact filenames must be simple Step_-prefixed names.")
-    return current_run_dir(data_root) / filename
-
-
 import subprocess
 
 ROOT=Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
-STEP02_OUTPUT_NAMES=("Step_02_Title_Generator.json","Step_02_Shorts_Title_Pipeline.json")
 RUN_DIR=Path(os.getenv("RUN_DATA_DIR", str(ROOT))).expanduser().resolve()
-ARENA=RUN_DIR/STEP02_OUTPUT_NAMES[0]
+ARENA=RUN_DIR/_STEP02_OUTPUT_NAME
 OUTPUT=RUN_DIR/"Step_03_Script_Generation.json"
 
 _GEMMA_MODEL_ID = "gemma-4-e4b-it"
@@ -180,14 +171,14 @@ def configure_run_paths():
         ARENA=Path(input_override).expanduser().resolve()
         RUN_DIR=ARENA.parent
     else:
-        root_candidates=[Path(os.getenv("RUN_DATA_DIR", str(ROOT))).expanduser().resolve()/name for name in STEP02_OUTPUT_NAMES]
+        root_candidates=[Path(os.getenv("RUN_DATA_DIR", str(ROOT))).expanduser().resolve()/_STEP02_OUTPUT_NAME]
         existing=next((path for path in root_candidates if path.is_file()),None)
         if existing is not None:
             ARENA=existing
             RUN_DIR=existing.parent
         else:
             RUN_DIR=current_run_dir(ROOT)
-            ARENA=next((RUN_DIR/name for name in STEP02_OUTPUT_NAMES if (RUN_DIR/name).is_file()),RUN_DIR/STEP02_OUTPUT_NAMES[0])
+            ARENA=RUN_DIR/_STEP02_OUTPUT_NAME
     output_override=os.getenv("STEP03_OUTPUT_PATH","").strip()
     OUTPUT=Path(output_override).expanduser().resolve() if output_override else RUN_DIR/"Step_03_Script_Generation.json"
     if not ARENA.is_file():
@@ -321,9 +312,7 @@ def load_step01_source():
     """Restore source metadata from the Step 01 artifact next to this run."""
     candidates = (
         RUN_DIR / _STEP01_OUTPUT_NAME,
-        RUN_DIR / _LEGACY_STEP01_OUTPUT_NAME,
         ROOT / _STEP01_OUTPUT_NAME,
-        ROOT / _LEGACY_STEP01_OUTPUT_NAME,
     )
     for path in dict.fromkeys(candidates):
         if not path.is_file():
