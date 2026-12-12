@@ -146,12 +146,12 @@ jobs:
             echo "::error::Required Step 01 query result not found: $INPUT_PATH"
             exit 1
           fi
-          export STEP01_INPUT_FILENAME
+          export INPUT_PATH
           python - <<'PY'
           import json
           import os
           from pathlib import Path
-          result = json.loads(Path(os.environ["STEP01_INPUT_FILENAME"]).read_text(encoding="utf-8"))
+          result = json.loads(Path(os.environ["INPUT_PATH"]).read_text(encoding="utf-8"))
           if not isinstance(result, dict):
               raise SystemExit("Step 01 result must be a JSON object.")
           if not str(result.get("videoCategoryId", "")).strip():
