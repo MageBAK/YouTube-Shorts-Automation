@@ -937,18 +937,23 @@ def recent_topic_history(category_id: str, run_dir: Path) -> dict[str, Any]:
         folder_date = datetime.strptime(folder.name, "%Y%m%d").date()
         if not first_date <= folder_date < run_date:
             continue
+        result_path = folder / (OUTPUT.name if isinstance(OUTPUT, Path) else "Step_02_Title_Generator.json")
         report_filename = f"{OUTPUT.stem}_report.json" if isinstance(OUTPUT, Path) else "Step_02_Title_Generator_report.json"
         legacy_debug_filename = f"{OUTPUT.stem}_debug.json" if isinstance(OUTPUT, Path) else "Step_02_Title_Generator_debug.json"
         report_path = folder / report_filename
         legacy_debug_path = folder / legacy_debug_filename
-        history_path = report_path if report_path.is_file() else legacy_debug_path
-        if not history_path.is_file():
-            continue
-        try:
-            payload = json.loads(history_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
-        source = payload.get("source") if isinstance(payload, dict) else None
+        source = None
+        for history_path in (result_path, report_path, legacy_debug_path):
+            if not history_path.is_file():
+                continue
+            try:
+                payload = json.loads(history_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            candidate_source = payload.get("source") if isinstance(payload, dict) else None
+            if isinstance(candidate_source, dict):
+                source = candidate_source
+                break
         if not isinstance(source, dict) or str(source.get("videoCategoryId", "")) != category_id:
             continue
         evidence = source.get("used_source_evidence")
@@ -2648,29 +2653,13 @@ def run_pipeline() -> dict[str, Any]:
     ]
 
     if data["status"] == "selected":
-        atomic_save_json(
-            OUTPUT,
-            [data["final_selection"]["title"], data["final_selection"]["thumbnail_text"]],
-            compact=True,
-        )
-        focus_source = data.get("final_selection", {}).get("focus_source")
-        if not isinstance(focus_source, dict):
-            raise ValueError("Selected Step 02 candidate has no focus_source.")
-        source_output = OUTPUT.with_name(f"{OUTPUT.stem}_source.json")
-        atomic_save_json(source_output, focus_source)
-        print(f"[Step 02] Source handoff saved: {source_output.name}", flush=True)
+        atomic_save_json(OUTPUT, data)
+        print(f"[Step 02] Unified result saved: {OUTPUT.name}", flush=True)
     else:
         atomic_save_json(OUTPUT, {
             "status": "generation_failed",
             "attempts": data.get("attempts", []),
         })
-
-    report_output = OUTPUT.with_name(f"{OUTPUT.stem}_report.json")
-    try:
-        atomic_save_json(report_output, data)
-        print(f"[Step 02] Report saved: {report_output.name}", flush=True)
-    except OSError as exc:
-        print(f"[Step 02] Report could not be saved: {type(exc).__name__}: {exc}", flush=True)
     return data
 
 
