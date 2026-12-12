@@ -1,0 +1,300 @@
+{
+  "schema_version": 1,
+  "status": "awaiting_manual_review",
+  "approval": {
+    "status": "pending",
+    "reviewed_at": null,
+    "reviewer_note": ""
+  },
+  "source": {
+    "script_file": "Step_03_Script_Generation.json",
+    "subtitles_file": "Step_04_Subtitle_Builder.json",
+    "voiceover_file": "Step_05_Voiceover_Generator.mp3",
+    "voice_direction_file": "Step_05_Expression_Plan.json",
+    "background_images_file": "Step_06_Background_Images.json"
+  },
+  "music_file": "Step_07_Music_Generator.wav",
+  "music": {
+    "duration_seconds": 63.28,
+    "sample_rate": 22050,
+    "channels": 1,
+    "bit_depth": 16,
+    "format": "wav",
+    "bpm": 90,
+    "key": "E",
+    "mode": "natural_minor",
+    "composition": "Original procedural composition dynamically arranged from the approved narration, Gemma voice direction, and generated scene imagery.",
+    "voice_profile": "Dynamic, authoritative, and slightly dramatic documentary narrator.",
+    "selected_speaker": "ryan",
+    "average_energy": 0.188,
+    "dynamic_profile": {
+      "profile_type": "dynamic_story_derived",
+      "topic_context": "Imagine immense wealth existing right in the heart of the most impoverished setting. The area is rough. Shacks are packed tightly together. Life here is tough, defined by struggle and cramped living. Then you see him. He moves through the busy alleys, just another person among the crowd, not standing out at first. But one small thing catches your eye. An expensive watch shines on his wrist, a small bit of polish against the dirt. He moves through the mess with a strange calm. There is a quiet distance between him and the surrounding hurry, a feeling you can sense. The reality slowly becomes clear. This man, fitting in with the poverty, has a fortune far beyond this area. It is a silent, hidden world, a secret kept under the dust.",
+      "dominant_mood": "tense",
+      "mood_progression": [
+        "tense",
+        "tense",
+        "tense",
+        "curious",
+        "tense",
+        "tense",
+        "curious"
+      ],
+      "energy_progression": [
+        0.132,
+        0.156,
+        0.152,
+        0.186,
+        0.18,
+        0.212,
+        0.301
+      ],
+      "voice": {
+        "speaker": "ryan",
+        "profile": "Dynamic, authoritative, and slightly dramatic documentary narrator.",
+        "scene_directions": [
+          {
+            "scene_id": "hook",
+            "emotion": "Intriguing",
+            "delivery": "Measured and compelling",
+            "pace": "Slightly deliberate",
+            "emphasis": "immense wealth"
+          },
+          {
+            "scene_id": "scene_01",
+            "emotion": "Grave",
+            "delivery": "Grounded and descriptive",
+            "pace": "Steady",
+            "emphasis": "struggle and cramped living"
+          },
+          {
+            "scene_id": "scene_02",
+            "emotion": "Observational",
+            "delivery": "Neutral but focused",
+            "pace": "Even",
+            "emphasis": "just another person"
+          },
+          {
+            "scene_id": "scene_03",
+            "emotion": "Intrigued",
+            "delivery": "Sharp and sudden",
+            "pace": "Slight pause before the object",
+            "emphasis": "expensive watch"
+          },
+          {
+            "scene_id": "scene_04",
+            "emotion": "Pensive",
+            "delivery": "Controlled and reflective",
+            "pace": "Slightly slower",
+            "emphasis": "quiet distance"
+          },
+          {
+            "scene_id": "scene_05",
+            "emotion": "Dramatic realization",
+            "delivery": "Building intensity",
+            "pace": "Accelerating slightly",
+            "emphasis": "fortune far beyond"
+          },
+          {
+            "scene_id": "ending",
+            "emotion": "Mysterious",
+            "delivery": "Whispered intensity",
+            "pace": "Slow and drawn out",
+            "emphasis": "silent, hidden world"
+          }
+        ]
+      },
+      "visual_profile": {
+        "brightness": 0.293,
+        "saturation": 0.269,
+        "contrast": 0.361
+      },
+      "tempo_bpm": 90,
+      "key": "E",
+      "mode": "natural_minor",
+      "design": "Original score derived per video; no fixed genre/profile presets."
+    },
+    "scene_arrangement": [
+      {
+        "scene_id": "hook",
+        "start_seconds": 0.0,
+        "end_seconds": 6.28,
+        "energy": 0.132,
+        "mood": "tense"
+      },
+      {
+        "scene_id": "scene_01",
+        "start_seconds": 6.28,
+        "end_seconds": 15.458,
+        "energy": 0.156,
+        "mood": "tense"
+      },
+      {
+        "scene_id": "scene_02",
+        "start_seconds": 15.458,
+        "end_seconds": 25.602,
+        "energy": 0.152,
+        "mood": "tense"
+      },
+      {
+        "scene_id": "scene_03",
+        "start_seconds": 25.602,
+        "end_seconds": 36.229,
+        "energy": 0.186,
+        "mood": "curious"
+      },
+      {
+        "scene_id": "scene_04",
+        "start_seconds": 36.229,
+        "end_seconds": 48.305,
+        "energy": 0.18,
+        "mood": "tense"
+      },
+      {
+        "scene_id": "scene_05",
+        "start_seconds": 48.305,
+        "end_seconds": 57.483,
+        "energy": 0.212,
+        "mood": "tense"
+      },
+      {
+        "scene_id": "ending",
+        "start_seconds": 57.483,
+        "end_seconds": 63.28,
+        "energy": 0.301,
+        "mood": "curious"
+      }
+    ],
+    "scene_analysis": [
+      {
+        "energy": 0.132,
+        "mood": "tense",
+        "visual": {
+          "brightness": 0.3052794484783496,
+          "saturation": 0.21368219195507104,
+          "contrast": 0.40259727784799443
+        },
+        "emotion": "Intriguing",
+        "delivery": "Measured and compelling",
+        "pace": "Slightly deliberate",
+        "subtitle_word_count": 13,
+        "subtitle_emphasis": 0.0,
+        "subtitle_text": "Imagine immense wealth existing right in the heart of the most impoverished setting.",
+        "scene_id": "hook",
+        "narration_word_count": 13,
+        "image_file": "Step_06_Background_Images_01.jpg"
+      },
+      {
+        "energy": 0.156,
+        "mood": "tense",
+        "visual": {
+          "brightness": 0.34769163357843136,
+          "saturation": 0.28033918724804224,
+          "contrast": 0.45812062129005887
+        },
+        "emotion": "Grave",
+        "delivery": "Grounded and descriptive",
+        "pace": "Steady",
+        "subtitle_word_count": 19,
+        "subtitle_emphasis": 0.0,
+        "subtitle_text": "The area is rough. Shacks are packed tightly together. Life here is tough, defined by struggle and cramped living.",
+        "scene_id": "scene_01",
+        "narration_word_count": 19,
+        "image_file": "Step_06_Background_Images_02.jpg"
+      },
+      {
+        "energy": 0.152,
+        "mood": "tense",
+        "visual": {
+          "brightness": 0.2860636279105392,
+          "saturation": 0.20542918454935616,
+          "contrast": 0.41915831675917686
+        },
+        "emotion": "Observational",
+        "delivery": "Neutral but focused",
+        "pace": "Even",
+        "subtitle_word_count": 21,
+        "subtitle_emphasis": 0.0,
+        "subtitle_text": "Then you see him. He moves through the busy alleys, just another person among the crowd, not standing out at first.",
+        "scene_id": "scene_02",
+        "narration_word_count": 21,
+        "image_file": "Step_06_Background_Images_03.jpg"
+      },
+      {
+        "energy": 0.186,
+        "mood": "curious",
+        "visual": {
+          "brightness": 0.28092084078839863,
+          "saturation": 0.3227856942763949,
+          "contrast": 0.2617845016598303
+        },
+        "emotion": "Intrigued",
+        "delivery": "Sharp and sudden",
+        "pace": "Slight pause before the object",
+        "subtitle_word_count": 22,
+        "subtitle_emphasis": 0.0,
+        "subtitle_text": "But one small thing catches your eye. An expensive watch shines on his wrist, a small bit of polish against the dirt.",
+        "scene_id": "scene_03",
+        "narration_word_count": 22,
+        "image_file": "Step_06_Background_Images_04.jpg"
+      },
+      {
+        "energy": 0.18,
+        "mood": "tense",
+        "visual": {
+          "brightness": 0.2725776168811274,
+          "saturation": 0.15844641921253125,
+          "contrast": 0.29457400398044337
+        },
+        "emotion": "Pensive",
+        "delivery": "Controlled and reflective",
+        "pace": "Slightly slower",
+        "subtitle_word_count": 25,
+        "subtitle_emphasis": 0.0,
+        "subtitle_text": "He moves through the mess with a strange calm. There is a quiet distance between him and the surrounding hurry, a feeling you can sense.",
+        "scene_id": "scene_04",
+        "narration_word_count": 25,
+        "image_file": "Step_06_Background_Images_05.jpg"
+      },
+      {
+        "energy": 0.212,
+        "mood": "tense",
+        "visual": {
+          "brightness": 0.30308884277982023,
+          "saturation": 0.25062844827971126,
+          "contrast": 0.35357409987148536
+        },
+        "emotion": "Dramatic realization",
+        "delivery": "Building intensity",
+        "pace": "Accelerating slightly",
+        "subtitle_word_count": 19,
+        "subtitle_emphasis": 0.0,
+        "subtitle_text": "The reality slowly becomes clear. This man, fitting in with the poverty, has a fortune far beyond this area.",
+        "scene_id": "scene_05",
+        "narration_word_count": 19,
+        "image_file": "Step_06_Background_Images_06.jpg"
+      },
+      {
+        "energy": 0.301,
+        "mood": "curious",
+        "visual": {
+          "brightness": 0.2567209595588235,
+          "saturation": 0.4508685222207566,
+          "contrast": 0.33626284173449567
+        },
+        "emotion": "Mysterious",
+        "delivery": "Whispered intensity",
+        "pace": "Slow and drawn out",
+        "subtitle_word_count": 12,
+        "subtitle_emphasis": 0.0,
+        "subtitle_text": "It is a silent, hidden world, a secret kept under the dust.",
+        "scene_id": "ending",
+        "narration_word_count": 12,
+        "image_file": "Step_06_Background_Images_07.jpg"
+      }
+    ],
+    "visual_source": "Step 06 background images; per-image brightness, saturation, and contrast measurements."
+  },
+  "generated_at": "2026-12-12T03:00:16+00:00",
+  "instructions": "Listen to the music with the approved voiceover. Set status and approval.status to approved before the next production stage."
+}
