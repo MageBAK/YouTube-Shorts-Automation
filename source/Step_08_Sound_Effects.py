@@ -169,7 +169,7 @@ def load_pipeline(settings: dict[str, Any]) -> StableAudioPipeline:
     model_dir = Path(os.environ.get("STABLE_AUDIO_MODEL_DIR", "")).expanduser()
     model_source = str(model_dir) if model_dir.is_dir() and any(model_dir.iterdir()) else MODEL_ID
     pipe = StableAudioPipeline.from_pretrained(
-        model_source, torch_dtype=dtype, token=token or None,
+        model_source, dtype=dtype, token=token or None,
     )
     if torch.cuda.is_available():
         pipe = pipe.to("cuda")
@@ -201,19 +201,12 @@ def generate_audio(pipe: StableAudioPipeline, prompt: str, seconds: float,
         raise RuntimeError("Stable Audio returned an invalid audio tensor.")
     if audio.shape[1] == 1:
         audio = np.repeat(audio, 2, axis=1)
-    vae = getattr(pipe, "vae", None)
-    vae_config = getattr(vae, "config", None)
-    sample_rate_value = (
+    vae_config = getattr(getattr(pipe, "vae", None), "config", {})
+    sample_rate = int(
         getattr(vae_config, "sampling_rate", None)
         or getattr(vae_config, "sample_rate", None)
+        or 44100
     )
-    if sample_rate_value is None:
-        raise RuntimeError(
-            "Stable Audio VAE config does not expose sampling_rate or sample_rate."
-        )
-    sample_rate = int(sample_rate_value)
-    if sample_rate <= 0:
-        raise RuntimeError(f"Stable Audio returned an invalid sample rate: {sample_rate}.")
     target_frames = int(round(seconds * sample_rate))
     audio = audio[:target_frames]
     fade_frames = min(int(0.025 * sample_rate), len(audio) // 2)
