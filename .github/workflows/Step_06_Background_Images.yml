@@ -287,16 +287,16 @@ jobs:
           assert settings["outputs"]["image_prefix"] == "Step_06_Background_Images"
 
           output = (
-              '<|channel>analysis\\n'
-              '{"thought": "not the final answer"}\\n'
-              '<|channel>final\\n'
+              '<|channel>analysis\n'
+              '{"thought": "not the final answer"}\n'
+              '<|channel>final\n'
               '{"overall_status": "PASS", "overall_score": 92}'
           )
           parsed = module.parse_json_object(output)
           assert parsed["overall_status"] == "PASS" and parsed["overall_score"] == 92
 
           try:
-              module.parse_json_object('<|channel>analysis\\n{"thought": "incomplete"}')
+              module.parse_json_object('<|channel>analysis\n{"thought": "incomplete"}')
           except ValueError:
               pass
           else:
