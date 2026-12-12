@@ -339,7 +339,12 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- "$RUN_DATE"/Step_06_Background_Images.json "$RUN_DATE"/Step_06_Background_Images_*.jpg
+          git add -- "$RUN_DATE"/Step_06_Background_Images.json
+          shopt -s nullglob
+          IMAGE_FILES=( "$RUN_DATE"/Step_06_Background_Images_*.jpg )
+          if [ "${#IMAGE_FILES[@]}" -gt 0 ]; then
+            git add -- "${IMAGE_FILES[@]}"
+          fi
           REVIEW_CACHE="$RUN_DATE/.step06-background-review-cache"
           if [ -d "$REVIEW_CACHE" ] || git ls-files --error-unmatch "$REVIEW_CACHE/**" >/dev/null 2>&1; then
             git add --all -- "$REVIEW_CACHE"
