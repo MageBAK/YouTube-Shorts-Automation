@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import atexit
+import difflib
 import json
 import os
 import re
@@ -402,6 +403,7 @@ Shared rules:
 - Thumbnail: 2–4 words preferred, 5 maximum; 12–22 characters preferred, 26 maximum; 1–2 lines, 14 characters maximum per line. Prefer common words of 8 letters or fewer. Never cut, abbreviate, or output a partial word. It must read as a complete, natural English phrase.
 - Make thumbnail copy complement the title; avoid repeating key wording or two consecutive content words.
 - Use archetypes as reusable structures, not factual claims. Evidence is sorted by views per hour, with views and like/view ratio as secondary signals. Use the performance metrics and aggregate hook-pattern summary only to weigh which title structures drew stronger response; they never establish video content. Tags are weak topic hints, not proof.
+- Create an original title angle. Do not copy or lightly rephrase any Step 1 title, preserve its sentence skeleton, or reuse four or more consecutive distinctive words. Keep names and necessary topic terms when needed.
 - No hashtags, numeric prefixes, unsupported claims, or excessive clickbait.
 - Forbidden terms: {forbidden_text}.
 {mix}
@@ -463,17 +465,17 @@ Evaluate every English title and thumbnail-text pair for category: {category_nam
 Step 1 titles and paired contexts are source evidence. Context combines cleaned uploader text and tags; both are unverified metadata and must not be blended across videos.
 Available Step 1 evidence (top 10 sorted by views/hour, then views and like rate; r=rank, t=title, c=context, v=views, l=likes, lr=like/view ratio, vph=views/hour): {json.dumps(evidence_brief, ensure_ascii=False, separators=(",", ":"))}
 Observed category-neutral title patterns: {json.dumps(pattern_summary or {}, ensure_ascii=False, separators=(",", ":"))}
-Use paired Step 1 text and category context for content alignment. Views per hour are the primary ranking signal, with views and like/view ratio as secondary engagement signals; use them and aggregate title-pattern frequencies to calibrate click_potential, never as evidence of video content. This metadata does not verify the actual video.
+Use paired Step 1 text and category context for content alignment. Compare each candidate title against all Step 1 titles for distinctive phrase overlap and sentence-structure imitation. Exact or lightly edited copies are not original, even if they are accurate. Views per hour are the primary ranking signal, with views and like/view ratio as secondary engagement signals; use them and aggregate title-pattern frequencies to calibrate click_potential, never as evidence of video content. This metadata does not verify the actual video.
 Each candidate includes its own thumbnail_text. Evaluate the pair together.
 Locked title to avoid: {locked_title or "None"}
 
 Hard Gates:
 1. Content Alignment: assess consistency with the candidate's paired Step 1 title/context. Do not mark pending; reject concrete claims not explicitly supported by its title or uploader text. Treat tags as weak hints, never as proof of events.
-2. Thumbnail Non-overlap and Completeness: require natural, complete US English that complements the title. Reject clipped fragments such as a possessive followed by an adjective with its noun omitted.
+2. Thumbnail Non-overlap, Completeness, and Natural English: require idiomatic US English, grammatical word order, and a complete standalone phrase that complements the title. Fail awkward constructions, unnatural word order, clipped fragments, or possessive/adjective phrases missing their noun, even when every token is a valid word. For example, "Names You See Appearing" is awkward and should fail. Score grammar and idiomatic phrasing under Clarity and Thumbnail Synergy.
 3. Expectation Matching: return expectation_score as a JSON integer from 1 to 5 only (never 0, null, a float, or a string); it passes only at >= 3. If uncertain, choose 1 (fail), never 0. The expectation_matching gate must agree with the score.
 
 Score dimensions (maximum 95; Python adds length up to 5):
-Content Alignment 30, Click Potential 25, Clarity 15, Novelty 10, Retention Potential 10, Thumbnail Synergy 5.
+Content Alignment 30, Click Potential 25, Clarity 15 (clear, grammatical, idiomatic title and thumbnail English), Novelty 10 (distinct from Step 1 source-title wording and structure), Retention Potential 10, Thumbnail Synergy 5 (natural, complementary thumbnail wording).
 
 Keep feedback under 100 characters and redundancy_reason under 80 characters. Never include a double-quote character (") inside any string value; use single quotes (') for quoted phrases instead. Output compact single-line JSON with no indentation or unnecessary whitespace.
 
@@ -740,11 +742,43 @@ THUMBNAIL_OVERLAP_STOP_WORDS = frozenset({
 })
 
 
+def source_title_similarity(left: str, right: str) -> tuple[float, float]:
+    """Return content-token Jaccard and normalized wording similarity."""
+    token_similarity = jaccard_similarity(left, right)
+    wording_similarity = difflib.SequenceMatcher(
+        None, normalize_title(left), normalize_title(right)
+    ).ratio()
+    return token_similarity, wording_similarity
+
+
+def shares_four_distinctive_words(left: str, right: str) -> bool:
+    """Detect a copied run of four consecutive non-stopword title tokens."""
+    left_words = [
+        word for word in normalize_title(left).split()
+        if word not in STOP_WORDS
+    ]
+    right_words = [
+        word for word in normalize_title(right).split()
+        if word not in STOP_WORDS
+    ]
+    if len(left_words) < 4 or len(right_words) < 4:
+        return False
+    right_phrases = {
+        tuple(right_words[index:index + 4])
+        for index in range(len(right_words) - 3)
+    }
+    return any(
+        tuple(left_words[index:index + 4]) in right_phrases
+        for index in range(len(left_words) - 3)
+    )
+
+
 def apply_python_rules(
     rows: Iterable[dict[str, Any]],
     locked_title: str | Iterable[str] = "",
     forbidden_terms: Iterable[str] = DEFAULT_FORBIDDEN_TERMS,
     thumbnail_jaccard_limit: float = 0.50,
+    source_titles: Iterable[str] = (),
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     rows = [dict(row) for row in rows]
     rows, duplicate_rejections = remove_exact_duplicates(rows)
@@ -756,6 +790,7 @@ def apply_python_rules(
     else:
         locked_titles = [str(item) for item in locked_title if str(item).strip()]
     normalized_locked_titles = {normalize_title(item) for item in locked_titles}
+    source_titles = [str(item).strip() for item in source_titles if str(item).strip()]
     for row in rows:
         title = str(row.get("title", "")).strip()
         reasons: list[str] = []
@@ -763,6 +798,15 @@ def apply_python_rules(
             reasons.append("forbidden_term")
         if normalize_title(title) in normalized_locked_titles:
             reasons.append("locked_title_exact_duplicate")
+        for source_title in source_titles:
+            token_similarity, wording_similarity = source_title_similarity(title, source_title)
+            shared_phrase = shares_four_distinctive_words(title, source_title)
+            if token_similarity >= 0.70 or wording_similarity >= 0.82 or shared_phrase:
+                reasons.append("source_title_too_similar")
+                row["similar_source_title"] = source_title
+                row["source_title_token_similarity"] = round(token_similarity, 3)
+                row["source_title_wording_similarity"] = round(wording_similarity, 3)
+                break
         candidate_thumbnail = str(row.get("thumbnail_text") or "").strip()
         row["thumbnail_text"] = candidate_thumbnail
         reasons.extend(thumbnail_copy_violations(candidate_thumbnail))
@@ -778,7 +822,14 @@ def apply_python_rules(
         if title_pairs & copy_pairs:
             reasons.append("thumbnail_repeats_two_consecutive_title_words")
         if reasons:
-            rejected.append({"candidate_id": row.get("candidate_id"), "title": title, "reasons": reasons})
+            rejection = {"candidate_id": row.get("candidate_id"), "title": title, "reasons": reasons}
+            if row.get("similar_source_title"):
+                rejection.update({
+                    "similar_source_title": row["similar_source_title"],
+                    "source_title_token_similarity": row.get("source_title_token_similarity"),
+                    "source_title_wording_similarity": row.get("source_title_wording_similarity"),
+                })
+            rejected.append(rejection)
             continue
         width = visual_width(title)
         row["visual_width"] = width
@@ -1782,11 +1833,12 @@ def _run_title_copy_refiner(rows, feedback, current_year=None, tone_tag="categor
     for start in range(0, len(rows), batch_size):
         updated.extend(refine_batch(rows[start:start + batch_size]))
     return updated
-def validate_post_refiner_candidates(rows, locked_title):
+def validate_post_refiner_candidates(rows, locked_title, source_titles=()):
     """Reapply deterministic Python rules after every Title & Copy Refiner pass."""
     accepted, rule_rejections = apply_python_rules(
         rows,
         locked_title=locked_title,
+        source_titles=source_titles,
     )
     return accepted, rule_rejections
 
@@ -2091,11 +2143,13 @@ Create exactly one candidate for each requested type: {', '.join(requested_types
 Type directions: {' '.join(type_instructions)}
 Rules:
 - Natural US English. Use only supported topic details; do not invent events, relationships, motives, dates, or people.
+- Create an original title angle. Do not copy or lightly rephrase any Step 1 title, preserve its sentence skeleton, or reuse four or more consecutive distinctive words. Keep names and necessary topic terms when needed.
 - A source description and its tags belong only to its paired source title. Treat tags as weak hints.
 - Views/hour is the primary structure-performance signal; views and like rate are secondary. Metrics never prove video content.
 - Title target visual width 48–58. No hashtags, numeric prefixes, or forbidden terms: {forbidden}.
 - Thumbnail copy: 2–4 words preferred, 5 maximum; 12–22 characters preferred, 26 maximum; one or two lines, max 14 characters per line.
-- Thumbnail must be a complete natural phrase that complements its title. Avoid repeating the title's key phrase or two consecutive content words.
+- Thumbnail must be idiomatic, grammatical US English with natural word order and read as a complete standalone phrase, not a clipped or awkward fragment. Reject constructions like "Names You See Appearing".
+- Avoid repeating the title's key phrase or two consecutive content words.
 - Keep Direct and Curiosity candidates distinct in framing.
 Avoid already locked titles: {lock_text}
 Round feedback: {feedback or "none"}
@@ -2188,14 +2242,16 @@ def _run_combined_title_copy_generator(
 
 
 def _candidate_repair_prompt(
-    candidate: dict[str, Any], reasons: list[str], locked_titles: list[str]
+    candidate: dict[str, Any], reasons: list[str], locked_titles: list[str],
+    similar_source_title: str = "",
 ) -> str:
     return f"""Role: Candidate Repair
 Repair only this one {candidate['type']} title and thumbnail pair.
 Candidate: {json.dumps({'title': candidate.get('title', ''), 'thumbnail_text': candidate.get('thumbnail_text', '')}, ensure_ascii=False, separators=(',', ':'))}
 Python rejection reasons: {', '.join(reasons)}
 Locked titles to avoid: {json.dumps(locked_titles, ensure_ascii=False)}
-Keep the supported meaning and title type. Do not invent facts.
+Similar Step 1 source title to avoid imitating: {similar_source_title or "none"}
+Keep the supported meaning and title type. Do not invent facts. If source_title_too_similar is listed, change the hook and sentence structure rather than swapping a few words.
 Fix only the listed problems. Title target visual width 48–58.
 Thumbnail must be complete natural US English, at most 5 words, 26 characters total, 2 lines, and 14 characters per line. Prefer common words of 8 letters or fewer. Never cut or output a partial word. No forbidden terms, hashtags, or title-copy overlap.
 Return JSON only: {{"candidates":[{{"title":"...","thumbnail_text":"..."}}]}}
@@ -2227,7 +2283,8 @@ def _candidate_repair_schema() -> dict[str, Any]:
 
 
 def _run_candidate_repair(
-    candidate: dict[str, Any], reasons: list[str], locked_titles: list[str]
+    candidate: dict[str, Any], reasons: list[str], locked_titles: list[str],
+    similar_source_title: str = "",
 ) -> dict[str, Any]:
     def validate_repair(payload):
         items = payload.get("candidates") if isinstance(payload, dict) else None
@@ -2248,7 +2305,7 @@ def _run_candidate_repair(
 
     repaired, _ = call_role(
         "candidate_repair",
-        _candidate_repair_prompt(candidate, reasons, locked_titles),
+        _candidate_repair_prompt(candidate, reasons, locked_titles, similar_source_title),
         validate_repair,
         0.1,
         220,
@@ -2271,7 +2328,7 @@ def run_pipeline() -> dict[str, Any]:
     source["tone_tag_source"] = "upstream" if source_payload.get("tone_tag") else "category_fallback"
     data: dict[str, Any] = {
         "schema_version": 2,
-        "pipeline_version": "4.1",
+        "pipeline_version": "4.2",
         "created_at": stamp(),
         "status": "running",
         "source": {key: value for key, value in source.items() if key not in {"titles", "trend_evidence"}},
@@ -2308,6 +2365,11 @@ def run_pipeline() -> dict[str, Any]:
         data["attempts"].append({"phase": "template_synthesizer", "metadata": meta})
 
     title_types = ("direct", "curiosity")
+    source_titles = [
+        str(item.get("title", "")).strip()
+        for item in source.get("titles", [])
+        if isinstance(item, dict) and item.get("title")
+    ]
     locked: dict[str, dict[str, Any]] = {}
     all_evaluated: list[dict[str, Any]] = []
     order_idx = 0
@@ -2382,7 +2444,9 @@ def run_pipeline() -> dict[str, Any]:
         remember_candidates(rows)
         existing = [dict(row) for row in (already_accepted or [])]
         existing_ids = {row["candidate_id"] for row in existing}
-        accepted, rejected = apply_python_rules(rows, locked_title=locked_titles)
+        accepted, rejected = apply_python_rules(
+            rows, locked_title=locked_titles, source_titles=source_titles
+        )
         existing_titles = {normalize_title(row["title"]) for row in existing}
         unique_accepted = []
         for row in accepted:
@@ -2412,11 +2476,14 @@ def run_pipeline() -> dict[str, Any]:
             reasons = rejection_by_id.get(cid, ["python_rule_failure"])
             for repair_number in range(1, 3):
                 try:
-                    repaired = _run_candidate_repair(candidate, reasons, locked_titles)
+                    repaired = _run_candidate_repair(
+                        candidate, reasons, locked_titles,
+                        str(rejected_item.get("similar_source_title") or ""),
+                    )
                     repaired["attempt"] = round_number
                     repaired["order_idx"] = original["order_idx"]
                     individual, issues = apply_python_rules(
-                        [repaired], locked_title=locked_titles
+                        [repaired], locked_title=locked_titles, source_titles=source_titles
                     )
                     if individual:
                         duplicate = next(
@@ -2481,7 +2548,7 @@ def run_pipeline() -> dict[str, Any]:
                 tone_tag=source.get("tone_tag", "category-appropriate conversational"),
             )
             valid_refined, refiner_rejections = validate_post_refiner_candidates(
-                proposed, locked_titles
+                proposed, locked_titles, source_titles=source_titles
             )
             remember_refiner(phase, rows, valid_refined, refiner_rejections)
             by_id = {row["candidate_id"]: row for row in valid_refined}
@@ -2531,11 +2598,13 @@ def run_pipeline() -> dict[str, Any]:
         })
         return evaluated
 
-    for round_number in range(1, MAX_ATTEMPTS + 1):
+    round_number = 0
+    while set(locked) != set(title_types):
+        round_number += 1
         requested_types = [title_type for title_type in title_types if title_type not in locked]
         print(
-            f"[Step 02] === Round {round_number}/{MAX_ATTEMPTS}; "
-            f"requested={requested_types}; locked={sorted(locked)} ===",
+            f"[Step 02] === Round {round_number}; requested={requested_types}; "
+            f"locked={sorted(locked)}; continuing until both types pass ===",
             flush=True,
         )
         if not requested_types:
@@ -2562,6 +2631,7 @@ def run_pipeline() -> dict[str, Any]:
         else:
             accepted, rejected, repair_history = [], [], []
         regenerated_types = []
+        targeted_errors = []
         for title_type in requested_types:
             if any(row["type"] == title_type for row in accepted):
                 continue
@@ -2582,12 +2652,20 @@ def run_pipeline() -> dict[str, Any]:
                 repair_history.extend(more_repairs)
                 regenerated_types.append(title_type)
             except Exception as exc:
+                error_text = f"{type(exc).__name__}: {str(exc)[:400]}"
+                targeted_errors.append(error_text)
                 data["attempts"].append({
                     "round": round_number, "type": title_type,
                     "phase": "targeted_regeneration",
                     "status": "failed",
-                    "error": f"{type(exc).__name__}: {str(exc)[:400]}",
+                    "error": error_text,
                 })
+
+        if not accepted and not regenerated_types and (generator_error or targeted_errors):
+            error_text = generator_error or targeted_errors[0]
+            raise RuntimeError(
+                f"Step 02 generation failed operationally in round {round_number}: {error_text}"
+            )
 
         accepted = stable_candidate_sort(accepted)
         # Keep at most one row of each type from this round.
@@ -2647,6 +2725,10 @@ def run_pipeline() -> dict[str, Any]:
             f"evaluated={len(evaluated)}, newly_locked={newly_locked}.",
             flush=True,
         )
+        if evaluation_error:
+            raise RuntimeError(
+                f"Step 02 Candidate Evaluator failed in round {round_number}: {evaluation_error}"
+            )
         if set(locked) == set(title_types):
             print("[Step 02] Both title types are locked; skipping remaining rounds.", flush=True)
             break
@@ -2701,7 +2783,7 @@ def run_pipeline() -> dict[str, Any]:
                 temperature=0.35,
             )
             valid_revised, final_refiner_rejections = validate_post_refiner_candidates(
-                revised, ""
+                revised, "", source_titles=source_titles
             )
             remember_refiner("finalist", finalists, valid_revised, final_refiner_rejections)
             revised_by_id = {row["candidate_id"]: row for row in valid_revised}
