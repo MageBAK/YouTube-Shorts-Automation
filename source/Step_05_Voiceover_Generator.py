@@ -215,6 +215,10 @@ def validate_approved_subtitles(payload: Any) -> list[dict[str, Any]]:
             "scene_id": scene_id,
             "text": text,
         })
+    scene_rank = {"hook": 0, **{f"scene_{i:02d}": i for i in range(1, 10)}, "ending": 10}
+    ranks = [scene_rank[block["scene_id"]] for block in blocks]
+    if ranks != sorted(ranks):
+        raise ValueError("Step 04 subtitle rows must follow hook → scenes → ending order.")
     return blocks
 
 
