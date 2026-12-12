@@ -50,16 +50,6 @@
     {"id":"JN0z9nMxdho","snippet":{"publishedAt":"2026-12-11T05:00:23Z","title":"Additup - Gangster Bxtch (feat. Sexyy Red & DaBaby) [Remix]","description":"Additup -  Gangster Bxtch (feat. Sexyy Red & DaBaby) [Remix] \n\n\nCheck out my latest Single \"Gangster Bxtch\" (feat. Sexyy Red & DaBaby) [Remix] \nDownload/Stream: https://additup.lnk.to/GangsterBxtchRemix\n\nListen:\nhttps://additup.lnk.to/DSPS\n\n\nFollow my socials and stay tuned for upcoming releases dropping soon!\n\nSubscribe on YouTube: \nhttps://additup.lnk.to/Youtube\n\nFollow Additup on Socials!\nhttps://additup.lnk.to/Instagram\nhttps://additup.lnk.to/TikTok \nhttps://additup.lnk.to/Youtube\n\n\n#GangsterBxtch  #Additup #SexyRedd #Dababy","tags":["additup","Additup","add it up","georgia rapper","Gangster Bxtch","Additup - Gangster Bxtch","additup gangster bxtch","gangster bxtch additup","gangster bxtch","Gangsta B*tch","gangsta b*tch","additup new music","additup new release"]},"contentDetails":{"duration":"PT3M37S"},"statistics":{"viewCount":"119885","likeCount":"5257"}},
     {"id":"Qdw-FGfclxc","snippet":{"publishedAt":"2026-12-11T00:58:46Z","title":"Street Fighter 6 - Tifa Gameplay Trailer","description":"With Unbridled Strength and a staggering force, Tifa from the Final Fantasy VII Remake Series dives into Street Fighter 6 on January 26, 2027! \n\nPull up for her Zangan-ryu Martial Arts and fight on! \n\nTifa can be purchased individually with Fighter Coins, and the owners of the Year 4 Character Pass / Ultimate Pass will automatically get access to her when she releases on January 26.\n\nStay tuned for more details & her blog, coming before we let the battles begin!\n\nhttps://www.streetfighter.com/6/\n\n©CAPCOM © SQUARE ENIX\n\n#StreetFighter6 #SF6 #Tifa #Capcom \n\nTwitter: http://www.twitter.com/streetfighter\nDiscord: https://discord.gg/streetfighter\nInstagram: https://www.instagram.com/streetfightergame/\nFacebook: http://www.facebook.com/streetfighter\nTwitch: http://www.twitch.tv/capcomfighters\n\n©CAPCOM CO., LTD. ALL RIGHTS RESERVED.","tags":["street","fighter","capcom","street fighter 6"]},"contentDetails":{"duration":"PT2M43S"},"statistics":{"viewCount":"975794","likeCount":"38433"}}
   ],
-  "log": {
-    "run_id": "48956916998",
-    "result": "success",
-    "steps": [
-      {"name":"Set up job","status":"success"},
-      {"name":"Check out source","status":"success"},
-      {"name":"Set up Python","status":"success"},
-      {"name":"Install Step 01 dependencies","status":"success"},
-      {"name":"[Step_01_Collect_Candidates]","status":"success","message":"Previous run saved 3 filtered candidates; API pre-filter count was not recorded."},
-      {"name":"Upload collected candidates","status":"success","note":"This was the previous workflow run."}
-    ]
-  }
+  "updated_at": "2026-12-12T08:35:32Z",
+  "count": 49
 }
