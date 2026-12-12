@@ -265,7 +265,7 @@ def review_candidate(
         "--threads", str(max(1, min(int(review_settings["max_threads"]), os.cpu_count() or 1))),
         "--n-predict", str(int(review_settings["max_prediction_tokens"])), "--temp", "0",
         "--jinja", "--no-warmup",
-        "--log-disable", "--no-show-timings",
+        "--log-disable",
     ]
     if bool(review_settings.get("no_mmproj_offload", False)):
         command.append("--no-mmproj-offload")
