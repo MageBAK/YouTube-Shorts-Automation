@@ -28,11 +28,13 @@
   },
   "review": {
     "model_name": "Gemma 4 E4B",
-    "max_attempts": 3,
     "pass_score": 80,
     "context_size": 32768,
     "max_prediction_tokens": 900,
     "max_threads": 4,
-    "no_mmproj_offload": true
+    "no_mmproj_offload": true,
+    "max_attempts_per_scene": 3,
+    "selection_policy": "highest_score_after_all_attempts_fail",
+    "continue_on_quality_fail": true
   }
 }
