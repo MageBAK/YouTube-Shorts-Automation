@@ -2766,6 +2766,25 @@ def run_pipeline() -> dict[str, Any]:
         final_evaluated = protected_evaluated
         data["finalist_refiner_fallbacks"] = finalist_refiner_fallbacks
 
+        fallback_ids = {item["candidate_id"] for item in finalist_refiner_fallbacks}
+        stored_by_id = {row.get("candidate_id"): row for row in data["candidates"]}
+        for row in final_evaluated:
+            stored = stored_by_id.get(row.get("candidate_id"))
+            if stored is None:
+                continue
+            stored.update({
+                "title": row["title"],
+                "thumbnail_text": row["thumbnail_text"],
+                "visual_width": row.get("visual_width", visual_width(row["title"])),
+                "length_score": row.get("length_score", length_score(visual_width(row["title"]))),
+                "evaluation": row.get("evaluation", stored.get("evaluation", {})),
+                "finalist_refiner_status": (
+                    "rolled_back_score_decrease"
+                    if row["candidate_id"] in fallback_ids
+                    else "kept_refined_candidate"
+                ),
+            })
+
         final_ranked = sorted(final_evaluated, key=_candidate_rank_key)
         if final_ranked and "evaluation" in final_ranked[0]:
             winner = final_ranked[0]
