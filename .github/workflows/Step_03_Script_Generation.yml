@@ -172,6 +172,13 @@ jobs:
               focus_source = json.loads(source_path.read_text(encoding="utf-8"))
               if not isinstance(focus_source, dict) or any(not isinstance(focus_source.get(key), str) for key in ("video_id", "title", "context")):
                   raise SystemExit("Step 02 source handoff must contain video_id, title, and context strings.")
+              if not focus_source["video_id"].strip() or not focus_source["title"].strip():
+                  raise SystemExit("Step 02 source handoff is missing video_id or title.")
+          report_path = run_dir / "Step_02_Title_Generator_report.json"
+          if report_path.is_file():
+              report = json.loads(report_path.read_text(encoding="utf-8"))
+              if not isinstance(report, dict) or not isinstance(report.get("final_selection"), dict):
+                  raise SystemExit("Step 02 report must contain final_selection.")
           PY
 
       - name: Generate Script with Gemma
