@@ -36,7 +36,7 @@ jobs:
         continue-on-error: true
         run: python -m pip install google-api-python-client
 
-      - name: [Step_01_Collect_Candidates]
+      - name: "[Step_01_Collect_Candidates]"
         id: collect
         continue-on-error: true
         shell: bash
@@ -76,7 +76,7 @@ jobs:
                   {
                       "name": "[Step_01_Collect_Candidates]",
                       "status": os.environ.get("COLLECTION_STATUS", "unknown"),
-                      "message": f"[Step_01_Collect_Candidates] Saved {len(items)} API items to YouTube-Shorts-Automation.json.",
+                      "message": (\n                          f"[Step_01_Collect_Candidates] Saved {len(items)} API items to YouTube-Shorts-Automation.json."\n                          if os.environ.get("COLLECTION_STATUS") == "success"\n                          else f"[Step_01_Collect_Candidates] Collection failed; JSON currently has {len(items)} items."\n                      ),
                   },
               ],
           }
