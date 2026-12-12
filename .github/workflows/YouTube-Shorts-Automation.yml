@@ -49,7 +49,24 @@ jobs:
             exit "$result"
           } 2>&1 | tee YouTube-Shorts-Automation.log
 
-      - name: Commit JSON and log beside source
+      - name: Combine JSON and log beside source
+        if: always()
+        shell: bash
+        run: |
+          {
+            if [[ -f YouTube-Shorts-Automation.json ]]; then
+              cat YouTube-Shorts-Automation.json
+            else
+              echo "No JSON result was produced."
+            fi
+            echo
+            echo "===== WORKFLOW LOG ====="
+            if [[ -f YouTube-Shorts-Automation.log ]]; then
+              cat YouTube-Shorts-Automation.log
+            fi
+          } > YouTube-Shorts-Automation.txt
+
+      - name: Commit JSON, combined record, and log beside source
         if: always()
         shell: bash
         run: |
@@ -57,6 +74,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           [[ ! -f YouTube-Shorts-Automation.json ]] || git add YouTube-Shorts-Automation.json
           [[ ! -f YouTube-Shorts-Automation.log ]] || git add YouTube-Shorts-Automation.log
+          [[ ! -f YouTube-Shorts-Automation.txt ]] || git add YouTube-Shorts-Automation.txt
           if git diff --cached --quiet; then
             echo "No JSON or log changes to commit."
           else
