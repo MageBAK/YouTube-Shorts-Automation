@@ -129,6 +129,7 @@ def main() -> None:
         max_results=args.max_results,
     )
     payload = {
+        "category": [1, 2, 10, 15, 17, 19, 20, 22, 23, 24, 25, 26, 27, 28, 29],
         "region_code": args.region_code,
         "category_id": args.category_id,
         "collected_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
