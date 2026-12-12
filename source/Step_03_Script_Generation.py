@@ -657,12 +657,18 @@ def validate_script_against_architecture(
         return re.findall(r"[a-z0-9]+", str(text).lower())
     spoken = tokens(" ".join(scene["narration"] for scene in script["scenes"]))
     anchor = source_anchor or {}
-    for field in ("title", "description"):
+    for field in ("title", "context", "description"):
         original = tokens(anchor.get(field, ""))
-        width = 8
+        width = 10
         phrases = {tuple(original[i:i+width]) for i in range(len(original)-width+1)}
-        if any(tuple(spoken[i:i+width]) in phrases for i in range(len(spoken)-width+1)):
-            raise ValueError("Narration copies eight consecutive source words; paraphrase in original spoken language.")
+        for i in range(len(spoken)-width+1):
+            window = tuple(spoken[i:i+width])
+            if window in phrases:
+                matched_phrase = " ".join(window)
+                raise ValueError(
+                    f"Narration copies source phrase '{matched_phrase}'; "
+                    "rewrite that exact phrase using different words and sentence structure."
+                )
     expected_scenes = len(story_architecture.get("beats", []))
     if len(script["scenes"]) != expected_scenes:
         raise ValueError(
