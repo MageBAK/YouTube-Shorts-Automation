@@ -19,20 +19,30 @@ jobs:
       PYTHONUNBUFFERED: "1"
     steps:
       - name: Check out main
+        id: checkout
         uses: actions/checkout@v4
         with:
           ref: main
 
       - name: Set up Python
+        id: python_setup
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
 
       - name: Install YouTube API dependency
-        run: python -m pip install -e ".[step01]"
+        id: dependencies
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e
+          python -m pip install -e ".[step01]" > .workflow_dependencies.log 2>&1
+          status=$?
+          cat .workflow_dependencies.log
+          exit "$status"
 
-      - name: Collect candidates and save run log
+      - name: Collect candidates
         id: collect
         continue-on-error: true
         shell: bash
@@ -40,45 +50,83 @@ jobs:
           set +e
           {
             echo "Started at: $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+            echo "Request: chart=mostPopular, regionCode=US, maxResults=50"
             echo "Source: YouTube-Shorts-Automation.py"
-            echo "Fetching most popular US videos; keeping videos from the last 24 hours, up to 180 seconds."
             python YouTube-Shorts-Automation.py
-            result=$?
-            echo "Collection exit code: $result"
+            status=$?
+            echo "API request and save exit code: $status"
             echo "Finished at: $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
-            exit "$result"
-          } 2>&1 | tee YouTube-Shorts-Automation.log
+            exit "$status"
+          } > .workflow_collection.log 2>&1
+          status=$?
+          cat .workflow_collection.log
+          exit "$status"
 
-      - name: Combine JSON and log beside source
+      - name: Embed step logs in JSON
         if: always()
+        env:
+          CHECKOUT_STATUS: ${{ steps.checkout.outcome }}
+          PYTHON_STATUS: ${{ steps.python_setup.outcome }}
+          DEPENDENCIES_STATUS: ${{ steps.dependencies.outcome }}
+          COLLECTION_STATUS: ${{ steps.collect.outcome }}
+          RUN_ID: ${{ github.run_id }}
         shell: bash
         run: |
-          {
-            if [[ -f YouTube-Shorts-Automation.json ]]; then
-              cat YouTube-Shorts-Automation.json
-            else
-              echo "No JSON result was produced."
-            fi
-            echo
-            echo "===== WORKFLOW LOG ====="
-            if [[ -f YouTube-Shorts-Automation.log ]]; then
-              cat YouTube-Shorts-Automation.log
-            fi
-          } > YouTube-Shorts-Automation.txt
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
 
-      - name: Commit JSON, combined record, and log beside source
+          path = Path("YouTube-Shorts-Automation.json")
+          payload = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"items": []}
+
+          def read_log(name):
+              file = Path(name)
+              return file.read_text(encoding="utf-8", errors="replace") if file.exists() else ""
+
+          payload["log"] = {
+              "run_id": os.environ.get("RUN_ID", ""),
+              "steps": [
+                  {"name": "checkout", "status": os.environ.get("CHECKOUT_STATUS", "unknown")},
+                  {"name": "python_setup", "status": os.environ.get("PYTHON_STATUS", "unknown")},
+                  {
+                      "name": "dependency_install",
+                      "status": os.environ.get("DEPENDENCIES_STATUS", "unknown"),
+                      "details": read_log(".workflow_dependencies.log"),
+                  },
+                  {
+                      "name": "api_request_and_save",
+                      "status": os.environ.get("COLLECTION_STATUS", "unknown"),
+                      "details": read_log(".workflow_collection.log"),
+                  },
+              ],
+          }
+
+          items = payload.pop("items", [])
+          lines = ["{", '  "items": [']
+          lines.extend(
+              "    " + json.dumps(item, ensure_ascii=False, separators=(",", ":"))
+              + ("," if index < len(items) - 1 else "")
+              for index, item in enumerate(items)
+          )
+          lines.append("  ],")
+          lines.append('  "log": ' + json.dumps(payload["log"], ensure_ascii=False, indent=2).replace("\n", "\n  "))
+          lines.append("}")
+          path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          PY
+          rm -f .workflow_dependencies.log .workflow_collection.log
+
+      - name: Commit JSON with step logs
         if: always()
         shell: bash
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          [[ ! -f YouTube-Shorts-Automation.json ]] || git add YouTube-Shorts-Automation.json
-          [[ ! -f YouTube-Shorts-Automation.log ]] || git add YouTube-Shorts-Automation.log
-          [[ ! -f YouTube-Shorts-Automation.txt ]] || git add YouTube-Shorts-Automation.txt
+          git add YouTube-Shorts-Automation.json
           if git diff --cached --quiet; then
-            echo "No JSON or log changes to commit."
+            echo "No JSON changes to commit."
           else
-            git commit -m "Save YouTube candidate data and run log"
+            git commit -m "Save YouTube candidates and step logs"
             git push origin HEAD:main
           fi
 
