@@ -1,4 +1,4 @@
-"""Fetch the YouTube Data API response and save it unchanged as compact JSON."""
+"""Fetch the YouTube Data API response and save it with one video item per line."""
 
 import json
 import os
@@ -24,10 +24,15 @@ def main():
         maxResults=50,
     ).execute()
 
-    OUTPUT_PATH.write_text(
-        json.dumps(response, ensure_ascii=False, separators=(",", ":")) + "\n",
-        encoding="utf-8",
+    lines = ['{', '  "items": [']
+    items = response.get("items", [])
+    lines.extend(
+        "    " + json.dumps(item, ensure_ascii=False, separators=(",", ":"))
+        + ("," if index < len(items) - 1 else "")
+        for index, item in enumerate(items)
     )
+    lines.extend(["  ]", "}"])
+    OUTPUT_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
