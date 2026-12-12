@@ -148,7 +148,7 @@ jobs:
           HF_HOME: ${{ runner.temp }}/huggingface-cache
           STABLE_AUDIO_MODEL_DIR: ${{ runner.temp }}/stable-audio-model
           HF_HUB_DISABLE_PROGRESS_BARS: "1"
-          RUN_DATA_DIR: ${{ env.RUN_DATA_DIR }}
+          RUN_DATA_DIR: ${{ steps.run_date.outputs.run_data_dir }}
           ENABLE_AI_SFX: "true"
           PYTHONUNBUFFERED: "1"
         shell: bash
