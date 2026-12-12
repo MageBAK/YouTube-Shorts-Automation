@@ -20,8 +20,8 @@ REPORT_SCHEMA_VERSION = 1
 
 STEP_FILES: dict[str, dict[str, list[str]]] = {
     "01": {"inputs": [], "outputs": ["Step_01_Collect_Candidates.json"]},
-    "02": {"inputs": ["Step_01_Collect_Candidates.json"], "outputs": ["Step_02_Title_Generator.json"]},
-    "03": {"inputs": ["Step_02_Title_Generator.json"], "outputs": ["Step_03_Script_Generation.json"]},
+    "02": {"inputs": ["Step_01_Collect_Candidates.json"], "outputs": ["Step_02_Title_Generator_report.json"]},
+    "03": {"inputs": ["Step_02_Title_Generator_report.json"], "outputs": ["Step_03_Script_Generation.json"]},
     "04": {"inputs": ["Step_03_Script_Generation.json"], "outputs": ["Step_04_Subtitle_Builder.json"]},
     "05": {
         "inputs": ["Step_03_Script_Generation.json", "Step_04_Subtitle_Builder.json"],
