@@ -1,4 +1,4 @@
-name: YouTube-Shorts-Automatio
+name: YouTube-Shorts-Automation
 
 on:
   workflow_dispatch:
@@ -49,11 +49,11 @@ jobs:
           if [[ -n "${{ inputs.category_id }}" ]]; then
             args+=(--category-id "${{ inputs.category_id }}")
           fi
-          python source/YouTube-Shorts-Automatio.py "${args[@]}" --output "$RUN_DATA_DIR/YouTube-Shorts-Automatio.json"
+          python YouTube-Shorts-Automation.py "${args[@]}" --output "$RUN_DATA_DIR/YouTube-Shorts-Automation.json"
 
       - name: Upload collected candidates
         uses: actions/upload-artifact@v4
         with:
-          name: YouTube-Shorts-Automatio
-          path: run-data/YouTube-Shorts-Automatio.json
+          name: YouTube-Shorts-Automation
+          path: run-data/YouTube-Shorts-Automation.json
           if-no-files-found: error
