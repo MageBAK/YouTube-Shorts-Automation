@@ -29,9 +29,9 @@
         "previous_warning": "Editable-install build warning; workflow now installs google-api-python-client directly."
       },
       {
-        "name": "[Step_01_Collect_Candidates]",
+        "name": "collect_candidates",
         "status": "success",
-        "message": "Saved 3 filtered candidates in this earlier run."
+        "message": "[Step_01_Collect_Candidates] Previous run saved 3 filtered candidates."
       },
       {
         "name": "artifact_upload",
@@ -40,4 +40,4 @@
       }
     ]
   }
- }
+}
