@@ -30,7 +30,7 @@
     "model_name": "Gemma 4 E4B",
     "pass_score": 80,
     "context_size": 32768,
-    "max_prediction_tokens": 900,
+    "max_prediction_tokens": 1024,
     "max_threads": 4,
     "no_mmproj_offload": true,
     "max_attempts_per_scene": 3,
