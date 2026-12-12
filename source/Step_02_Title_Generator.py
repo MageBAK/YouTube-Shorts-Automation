@@ -1068,7 +1068,8 @@ def recent_topic_history(category_id: str, run_dir: Path) -> dict[str, Any]:
         folder_date = datetime.strptime(folder.name, "%Y%m%d").date()
         if not first_date <= folder_date <= run_date:
             continue
-        debug_path = folder / "Step_02_Title_Generator_debug.json"
+        debug_filename = f"{OUTPUT.stem}_debug.json" if isinstance(OUTPUT, Path) else "Step_02_Title_Generator_debug.json"
+        debug_path = folder / debug_filename
         if not debug_path.is_file():
             continue
         try:
