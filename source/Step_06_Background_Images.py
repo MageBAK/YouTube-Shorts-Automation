@@ -107,7 +107,7 @@ def background_image(source_path: Path, output_path: Path, settings: dict[str, A
     overlay = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     overlay.putalpha(edge_mask)
     image = Image.alpha_composite(image.convert("RGBA"), overlay).convert("RGB")
-    image.save(output_path, format="JPEG", quality=94, optimize=True)
+    image.save(output_path, format="JPEG", quality=int(image_settings["jpeg_quality"]), optimize=True)
     if not output_path.is_file() or output_path.stat().st_size < 500:
         raise RuntimeError(f"Background image output is missing or incomplete: {output_path.name}")
 
@@ -329,6 +329,53 @@ def generate(force: bool = False) -> None:
     paths["ONNXSTREAM_MODEL_DIR"].mkdir(parents=True, exist_ok=True)
 
     image_names = [f"{image_prefix}_{i:02d}.jpg" for i in range(1, len(scenes) + 1)]
+    if force and output_path.is_file():
+        previous = load_json(output_path)
+        if isinstance(previous, dict) and previous.get("status") == "REVIEW_ERROR":
+            existing_images = [RUN_DATA_DIR / name for name in image_names]
+            if all(path.is_file() and path.stat().st_size >= 500 for path in existing_images):
+                print("[Step 06][Resume] Reusing existing images and retrying Gemma review only.", flush=True)
+                try:
+                    resumed_review = review_candidate(
+                        paths["LLAMA_MTMD_CLI"], paths["STEP06_GEMMA_MODEL"],
+                        paths["STEP06_GEMMA_MMPROJ"], existing_images, scenes, settings,
+                    )
+                except Exception as exc:
+                    resumed_review = {
+                        "status": "ERROR", "score": 0,
+                        "reason": f"Image review runtime error: {type(exc).__name__}: {exc}"[:800],
+                        "scene_reviews": [],
+                    }
+                    previous["status"] = "REVIEW_ERROR"
+                else:
+                    if resumed_review["status"] == "PASS":
+                        previous["status"] = "PASS"
+                    else:
+                        print(
+                            "[Step 06][Resume] Review completed but image quality failed; "
+                            "starting a new generation attempt.",
+                            flush=True,
+                        )
+                        resumed_review = None
+                if resumed_review is not None:
+                    previous["review"] = resumed_review
+                    previous.setdefault("attempt_history", []).append({
+                        "attempt": previous.get("selected_attempt", 1),
+                        "review_retry": True,
+                        **resumed_review,
+                    })
+                    temp_manifest = output_path.with_name(output_path.name + ".tmp")
+                    temp_manifest.write_text(
+                        json.dumps(previous, ensure_ascii=False, indent=2) + "\\n",
+                        encoding="utf-8",
+                    )
+                    os.replace(temp_manifest, output_path)
+                    print(
+                        f"[Step 06][Resume] Review result: {previous['status']}; "
+                        "existing images were not regenerated.",
+                        flush=True,
+                    )
+                    return
     if not force and (output_path.exists() or any((RUN_DATA_DIR / name).exists() for name in image_names)):
         raise FileExistsError("Step 06 outputs already exist. Use --force to regenerate them.")
 
