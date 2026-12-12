@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import os
 import re
@@ -19,7 +20,47 @@ from PIL import Image, ImageEnhance, ImageOps
 REPO_ROOT = Path(__file__).resolve().parents[1] if Path(__file__).resolve().parent.name == "source" else Path(__file__).resolve().parent
 ROOT = REPO_ROOT
 RUN_DATA_DIR = Path(os.getenv("RUN_DATA_DIR", str(ROOT))).expanduser().resolve()
-CONFIG_PATH = ROOT / "source" / "Step_06_Background_Images_Config.json"
+# Embedded Step configuration: keep this as the single source of truth.
+BACKGROUND_IMAGE_SETTINGS = json.loads(r'''{
+  "schema_version": 1,
+  "inputs": {
+    "script": "Step_03_Script_Generation.json",
+    "subtitles": "Step_04_Subtitle_Builder.json"
+  },
+  "outputs": {
+    "manifest": "Step_06_Background_Images.json",
+    "image_prefix": "Step_06_Background_Images"
+  },
+  "engine": {
+    "name": "OnnxStream",
+    "model_id": "stable-diffusion-xl-turbo-1.0-anyshape-onnxstream"
+  },
+  "generation": {
+    "source_width": 512,
+    "source_height": 896,
+    "steps": 1,
+    "max_threads": 4
+  },
+  "image_processing": {
+    "width": 1080,
+    "height": 1920,
+    "color_enhancement": 1.03,
+    "contrast_enhancement": 1.04,
+    "vignette_strength": 0.16,
+    "jpeg_quality": 94
+  },
+  "review": {
+    "model_name": "Gemma 4 E4B",
+    "pass_score": 80,
+    "context_size": 32768,
+    "max_prediction_tokens": 1024,
+    "max_threads": 4,
+    "no_mmproj_offload": true,
+    "selection_policy": "first_pass",
+    "continue_on_quality_fail": false,
+    "retry_until_pass": true
+  }
+}''')
 
 
 def load_json(path: Path) -> Any:
@@ -32,9 +73,9 @@ def load_json(path: Path) -> Any:
 
 
 def load_settings() -> dict[str, Any]:
-    settings = load_json(CONFIG_PATH)
+    settings = copy.deepcopy(BACKGROUND_IMAGE_SETTINGS)
     if not isinstance(settings, dict) or settings.get("schema_version") != 1:
-        raise ValueError("Step_06_Background_Images_Config.json must have schema_version=1.")
+        raise ValueError("Embedded Step 06 settings must have schema_version=1.")
     for section in ("inputs", "outputs", "engine", "generation", "image_processing", "review"):
         if not isinstance(settings.get(section), dict):
             raise ValueError(f"Step 06 config section {section!r} must be an object.")
