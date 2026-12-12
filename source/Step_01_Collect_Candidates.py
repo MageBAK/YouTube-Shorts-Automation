@@ -134,39 +134,6 @@ def select_next_category(categories: list[dict[str, Any]]) -> dict[str, Any]:
     return categories[0]
 
 
-def video_category_id_exists(path: Path, video_category_id: str | int) -> bool:
-    """Check whether output JSON already contains this videoCategoryId."""
-    if not path.is_file():
-        return False
-    try:
-        content = path.read_text(encoding="utf-8").strip()
-        if not content:
-            return False
-        payload = json.loads(content)
-    except (OSError, json.JSONDecodeError):
-        return False
-
-    if not isinstance(payload, dict) or str(payload.get("videoCategoryId") or "") != str(video_category_id):
-        return False
-    rows = payload.get("data")
-    def valid_row(row: Any) -> bool:
-        if isinstance(row, list):
-            return len(row) == 2 and all(isinstance(value, str) for value in row)
-        if not isinstance(row, dict):
-            return False
-        published_at = row.get("published_at")
-        views, likes = row.get("views"), row.get("likes")
-        return (
-            isinstance(row.get("video_id"), str) and bool(row.get("video_id"))
-            and isinstance(row.get("title"), str)
-            and isinstance(row.get("context", ""), str)
-            and isinstance(published_at, str)
-            and (views is None or type(views) is int and views >= 0)
-            and (likes is None or type(likes) is int and likes >= 0)
-        )
-    return isinstance(rows, list) and all(valid_row(row) for row in rows)
-
-
 # ============================================================
 # ③ 인기 동영상 수집 및 Shorts(48시간 이내, 180초 이하) 필터링
 # ============================================================
@@ -436,9 +403,6 @@ def main() -> None:
         selected = select_next_category(categories)
 
     video_category_id = str(selected["id"])
-    if video_category_id_exists(args.output, video_category_id):
-        print(f"SKIP: category={video_category_id}")
-        return
 
     try:
         videos = fetch_recent_shorts(
