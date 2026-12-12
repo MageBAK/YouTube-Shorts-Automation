@@ -6,25 +6,24 @@ build-backend = "setuptools.build_meta"
 name = "youtube-shorts-automation"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["google-api-python-client>=2"]
 
-[project.optional-dependencies]
-step01 = ["google-api-python-client"]
-step02 = ["huggingface_hub[hf_transfer]"]
-step03 = ["huggingface_hub[hf_transfer]"]
-step05-tts = ["qwen-tts", "soundfile", "huggingface_hub"]
-step05-review = ["qwen-asr", "soundfile", "huggingface_hub"]
-step06 = ["Pillow", "huggingface_hub[hf_xet]"]
-step08 = [
-    "diffusers>=0.32.0",
-    "transformers>=4.46.0",
-    "accelerate>=1.1.0",
-    "torch>=2.5.0",
-    "soundfile>=0.12.1",
-    "numpy>=1.26.0",
-    "huggingface_hub>=0.26.0",
-    "torchsde",
-]
-
-[tool.setuptools]
-py-modules = []
+[tool.youtube_shorts_automation.ai]
+provider = "llama-server"
+model_id = "gemma-4-e4b-it"
+model_file = "google_gemma-4-E4B-it-Q4_K_M.gguf"
+model_author = "bartowski"
+model_repository = "google_gemma-4-E4B-it-GGUF"
+model_path_env = "STEP02_MODEL_PATH"
+server_path_env = "LLAMA_SERVER_PATH"
+server_path = "llama-server"
+host_env = "STEP02_LLAMA_HOST"
+host = "127.0.0.1"
+port_env = "STEP02_LLAMA_PORT"
+port = 8080
+context_size_env = "STEP02_CONTEXT_SIZE"
+context_size = 8192
+threads_env = "STEP02_THREADS"
+threads = "auto"
+flash_attention_env = "STEP02_FLASH_ATTN"
+flash_attention = "on"
