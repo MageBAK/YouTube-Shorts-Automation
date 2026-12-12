@@ -104,6 +104,7 @@ def _start_gemma_server():
         "--n-gpu-layers", "0", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0",
         "--jinja", "--reasoning-budget", "0", "--reasoning", "off", "--no-webui", "--log-disable",
     ]
+    print("[Step 03] Starting Gemma llama-server...", flush=True)
     _GEMMA_PROCESS = subprocess.Popen(
         command, cwd=str(ROOT), env=env, stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -122,6 +123,7 @@ def _start_gemma_server():
             )
             with urllib.request.urlopen(request, timeout=3) as response:
                 if response.status == 200:
+                    print("[Step 03] Gemma server ready.", flush=True)
                     atexit.register(_stop_gemma_server)
                     return _GEMMA_BASE_URL
         except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError) as exc:
@@ -253,6 +255,7 @@ _ROLE_SCHEMAS = {
 def invoke_step_role(role_id, prompt, validator, temperature=.35, max_tokens=1800):
     role_label = ROLE_DISPLAY_NAMES[role_id]
     role_started = time.monotonic()
+    print(f"[Step 03] START {role_label}", flush=True)
     request_prompt = prompt
 
     for attempt in range(2):
@@ -262,6 +265,8 @@ def invoke_step_role(role_id, prompt, validator, temperature=.35, max_tokens=180
                 request_prompt, temperature=temperature, max_tokens=max_tokens, schema=_ROLE_SCHEMAS[role_id]
             )
             value = validator(parse_model_json(raw))
+            detail = f" | {value['decision']} | score={value['score']}/100" if role_id == "quality_reviewer" else ""
+            print(f"[Step 03] DONE {role_label} ({time.monotonic() - role_started:.1f}s){detail}", flush=True)
             return value, {
                 "provider": "llama.cpp",
                 "model_id": _GEMMA_MODEL_ID,
@@ -696,6 +701,7 @@ def validate_quality_review(payload,allow_revise=True):
         "revision_instructions":instructions}
 
 def generate(force: bool = False):
+    print(f"[Step 03] Loading inputs: {ARENA}", flush=True)
     step02_payload = load(ARENA, expected_type=list)
     selected, source = get_selected_title(step02_payload)
     del step02_payload
@@ -712,6 +718,7 @@ def generate(force: bool = False):
     if force and OUTPUT.exists():
         OUTPUT.unlink()
     source["source_anchor"] = resolve_source_anchor(selected, source)
+    print(f"[Step 03] Trend evidence: {len(source['trend_evidence'])} rows | source anchor: {'resolved' if source['source_anchor'] else 'missing'}", flush=True)
     story_architecture, _, _ = invoke_step_role(
         "story_architect",
         build_story_architect_prompt(selected, source),
@@ -766,6 +773,7 @@ def generate(force: bool = False):
 
         accepted = revised_review["score"] >= quality_review["score"] and revised_review["decision"] != "REJECT"
         revisions.append({"round": revision_round, "script": revised, "review": revised_review, "accepted": accepted})
+        print(f"[Step 03] Revision {revision_round}/3: {'accepted' if accepted else 'rolled back'} | previous={quality_review['score']} | new={revised_review['score']}", flush=True)
         if accepted:
             final_script, quality_review = revised, revised_review
 
@@ -779,9 +787,11 @@ def generate(force: bool = False):
         "revisions": revisions,
     }
     atomic_write_json(OUTPUT.with_name("Step_03_Script_Generation_report.json"), report)
+    print(f"[Step 03] Report saved | quality gate: {'PASS' if approved else 'FAIL'} | score={quality_review['score']}/100", flush=True)
     if not approved:
         raise RuntimeError(f"Quality gate failed: {quality_review['decision']} ({quality_review['score']}/100)")
     atomic_write_json(OUTPUT, subtitle_lines(final_script))
+    print(f"[Step 03] Script saved: {OUTPUT.name} | words={report['word_count']} | revisions={revision_round}", flush=True)
 
 def main():
     import argparse
