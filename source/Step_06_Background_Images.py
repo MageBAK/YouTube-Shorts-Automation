@@ -223,7 +223,11 @@ def parse_json_object(text: str) -> dict[str, Any]:
                     except json.JSONDecodeError:
                         break
         start = candidate.find("{", start + 1)
-    raise ValueError("Gemma 4 did not return a valid JSON review object.")
+    snippet = repr(text.strip()[-600:])
+    raise ValueError(
+        "Gemma 4 did not return a valid JSON review object. "
+        f"Output tail: {snippet}"
+    )
 
 
 def review_prompt(
@@ -245,6 +249,7 @@ def review_prompt(
         "scene_id, status PASS or FAIL, score integer 0-100, and reason. "
         f"PASS requires score >= {pass_score}. Be conservative and concise. Context: "
         + json.dumps(context, ensure_ascii=False, separators=(",", ":"))
+        + " Respond immediately with the raw JSON object only. Do not output thinking or markdown."
     )
 
 
