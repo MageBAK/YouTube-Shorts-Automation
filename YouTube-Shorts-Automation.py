@@ -33,7 +33,6 @@ def main():
     )
     lines.extend(["  ]", "}"])
     OUTPUT_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"[Step_01_Collect_Candidates] Saved {len(items)} items to {OUTPUT_PATH.name}.", flush=True)
 
 
 if __name__ == "__main__":
