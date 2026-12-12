@@ -1187,7 +1187,9 @@ async def run_pipeline(force: bool = False, approve_subtitles: bool = False) -> 
             # The very first scene is the first voice identity checkpoint. If Gemma suggests a
             # different approved speaker even on PASS, apply it before proceeding to the other files.
             if index == 0 and review.get("speaker_change_recommended"):
-                if apply_review_feedback(plan, scene_id, review, allow_speaker_change=True):
+                original_speaker = plan.get("speaker")
+                apply_review_feedback(plan, scene_id, review, allow_speaker_change=True)
+                if plan.get("speaker") != original_speaker:
                     persist_expression_plan(plan_path, plan)
                     restart_generation = True
                     break
