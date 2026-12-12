@@ -1287,11 +1287,6 @@ def call_role(
 
     for retry_index in range(max_json_retries):
         started_at = time.monotonic()
-        print(
-            f"[Step 02] -> {role_label} started "
-            f"(attempt {retry_index + 1}/{max_json_retries}).",
-            flush=True,
-        )
         try:
             request_prompt = prompt() if callable(prompt) else prompt
             if retry_index > 0 and last_error:
@@ -1342,7 +1337,6 @@ def call_role(
             continue
 
         elapsed = round(time.monotonic() - role_started_at, 2)
-        print(f"[Step 02] <- {role_label} completed in {elapsed:.2f}s.", flush=True)
         metadata = {
             "role": role,
             "role_name": role_label,
@@ -2313,13 +2307,6 @@ def run_pipeline(source_payload: dict[str, Any]) -> dict[str, Any]:
                 break
         round_source["avoid_prior_candidates"] = list(reversed(avoid_prior))
         angle_label = angle_mode or "new-evidence-priority"
-        print(
-            f"[Step 02] === Round {round_number}; mode={exploration_mode}; "
-            f"window={evidence_window_count}; focus_rank={focus_rank}; angle={angle_label}; "
-            f"temp={gen_temp:.2f}; "
-            f"requested={requested_types}; locked={sorted(locked)} ===",
-            flush=True,
-        )
         if not requested_types:
             break
         locked_titles = [row["title"] for row in locked.values()]
@@ -2440,17 +2427,11 @@ def run_pipeline(source_payload: dict[str, Any]) -> dict[str, Any]:
                     f"Previous total {scores.get('total')}; gates={gates}; "
                     f"{latest['evaluation'].get('feedback', '')}"
                 )
-        print(
-            f"[Step 02] Round {round_number} finished: accepted={len(accepted)}, "
-            f"evaluated={len(evaluated)}, newly_locked={newly_locked}.",
-            flush=True,
-        )
         if evaluation_error:
             raise RuntimeError(
                 f"Step 02 Candidate Evaluator failed in round {round_number}: {evaluation_error}"
             )
         if set(locked) == set(title_types):
-            print("[Step 02] Both title types are locked; skipping remaining rounds.", flush=True)
             break
 
     data["selection_mode"] = "all_types_locked"
@@ -2669,9 +2650,6 @@ def run_pipeline(source_payload: dict[str, Any]) -> dict[str, Any]:
     data["timings"]["step02_total_seconds"] = round(time.monotonic() - pipeline_started_at, 2)
     if data["status"] == "selected":
         data["output"] = [data["final_selection"]["title"], data["final_selection"]["thumbnail_text"]]
-        print("[Step 02] Evaluation complete; result kept in memory only.", flush=True)
-    else:
-        print("[Step 02] Evaluation ended without a selection; nothing was saved.", flush=True)
     return data
 
 
@@ -2708,8 +2686,6 @@ def main() -> dict[str, Any]:
     step01_started_at = time.monotonic()
     items, collected_at = fetch_youtube_items()
     step01_elapsed = round(time.monotonic() - step01_started_at, 2)
-    print(f"[Step_01_Collect_Candidates] Received {len(items)} items.", flush=True)
-
     source_payload = {
         "items": items,
         "collected_at": collected_at,
@@ -2725,16 +2701,13 @@ def main() -> dict[str, Any]:
     })
     result["timings"]["total_seconds"] = round(time.monotonic() - total_started_at, 2)
 
+    output_path = ROOT / "YouTube-Shorts-Automation.json"
+    output_path.write_text(
+        json.dumps(result, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
     if result.get("status") == "generation_failed":
         raise RuntimeError("Step 02 candidate generation or evaluation failed.")
-
-    selection = result.get("final_selection") or {}
-    print(
-        "[Step_02_Title_Generator] Evaluation complete: "
-        f"title={selection.get('title', '')!r}; "
-        f"thumbnail_text={selection.get('thumbnail_text', '')!r}.",
-        flush=True,
-    )
     return result
 
 if __name__ == "__main__":
