@@ -74,9 +74,9 @@ jobs:
                       "message": "Installed google-api-python-client.",
                   },
                   {
-                      "name": "api_request_and_save",
+                      "name": "[Step_01_Collect_Candidates]",
                       "status": os.environ.get("COLLECTION_STATUS", "unknown"),
-                      "message": f"Saved {len(items)} API video items without filtering or transforming them.",
+                      "message": f"Saved {len(items)} API items to YouTube-Shorts-Automation.json without filtering or transforming them.",
                   },
               ],
           }
