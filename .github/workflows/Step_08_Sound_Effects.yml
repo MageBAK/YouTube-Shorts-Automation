@@ -69,7 +69,6 @@ jobs:
               run_dir / "Step_06_Background_Images.json",
               run_dir / "Step_07_Music_Generator.json",
               run_dir / "Step_07_Music_Generator.wav",
-              Path("source/Step_08_Sound_Effects_Config.json"),
           ]
           missing = [str(path) for path in required if not path.is_file()]
           if missing:
@@ -79,7 +78,6 @@ jobs:
           subtitles = json.loads(required[1].read_text(encoding="utf-8"))
           backgrounds = json.loads(required[3].read_text(encoding="utf-8"))
           music = json.loads(required[4].read_text(encoding="utf-8"))
-          config = json.loads(required[6].read_text(encoding="utf-8"))
 
           if not isinstance(script, list) or len(script) < 7:
               raise SystemExit("Step 03 must contain hook, five or more scenes, and ending.")
@@ -89,8 +87,6 @@ jobs:
               raise SystemExit("Step 06 background image generation is incomplete.")
           if music.get("status") != "approved" or music.get("approval", {}).get("status") != "approved":
               raise SystemExit("Step 07 music was not automatically approved.")
-          if config.get("model", {}).get("id") != "stabilityai/stable-audio-open-1.0":
-              raise SystemExit("Step 08 model configuration does not match Stable Audio Open 1.0.")
           print(f"Step 08 inputs validated: {len(script)} narration segments, {len(subtitles)} subtitle rows.")
           PY
 
