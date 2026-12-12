@@ -101,6 +101,7 @@ jobs:
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_HUB_DISABLE_PROGRESS_BARS: "1"
+          PYTHONUNBUFFERED: "1"
           HF_XET_HIGH_PERFORMANCE: "1"
         shell: bash
         run: |
@@ -171,7 +172,6 @@ jobs:
 
       - name: Generate Script with Gemma
         env:
-          PYTHONUNBUFFERED: "1"
           STEP03_INPUT_PATH: ${{ steps.run_date.outputs.run_data_dir }}/Step_02_Title_Generator.json
           STEP03_OUTPUT_PATH: ${{ steps.run_date.outputs.run_data_dir }}/Step_03_Script_Generation.json
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
