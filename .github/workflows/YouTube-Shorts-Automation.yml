@@ -29,7 +29,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: "[Step_01_Collect_Candidates]"
+      - name: Collect candidates
         run: |
           python -m pip install -q --disable-pip-version-check google-api-python-client
           python YouTube-Shorts-Automation.py
