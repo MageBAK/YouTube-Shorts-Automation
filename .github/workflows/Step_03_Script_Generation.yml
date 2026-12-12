@@ -141,7 +141,6 @@ jobs:
           echo "STEP03_THREADS=$(nproc)" >> "$GITHUB_ENV"
           echo "STEP03_SERVER_START_TIMEOUT=600" >> "$GITHUB_ENV"
           echo "STEP03_INFERENCE_TIMEOUT=1800" >> "$GITHUB_ENV"
-          echo "STEP02_MODEL_CACHE=${RUNNER_TEMP}/step03-runtime-cache" >> "$GITHUB_ENV"
 
       - name: Validate Step 01 and Step 02 Inputs
         shell: bash
@@ -171,6 +170,7 @@ jobs:
           PY
 
       - name: Generate Script with Gemma
+        id: generate_script
         env:
           STEP03_INPUT_PATH: ${{ steps.run_date.outputs.run_data_dir }}/Step_02_Title_Generator.json
           STEP03_OUTPUT_PATH: ${{ steps.run_date.outputs.run_data_dir }}/Step_03_Script_Generation.json
@@ -198,6 +198,7 @@ jobs:
           PY
 
       - name: Save Step 03 Script and Report
+        if: ${{ always() && steps.generate_script.outcome != 'skipped' && steps.generate_script.outcome != '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -209,7 +210,7 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "$OUTPUT_PATH" "$REPORT_PATH"
+          git add -A -- "$OUTPUT_PATH" "$REPORT_PATH"
           git commit --quiet -m "Save Step 03 generated script"
           git pull --quiet --rebase origin "$GITHUB_REF_NAME"
           git push --quiet origin "HEAD:$GITHUB_REF_NAME"
