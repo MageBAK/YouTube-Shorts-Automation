@@ -33,8 +33,9 @@
     "audio_pattern": "Step_08_sfx_NN.wav"
   },
   "review": {
-    "required": true,
-    "initial_status": "awaiting_manual_review",
-    "approval_status": "pending"
+    "required": false,
+    "mode": "automatic_after_generation_and_audio_validation",
+    "initial_status": "approved",
+    "approval_status": "approved"
   }
 }
