@@ -1,68 +1,35 @@
 {
-  "status": "BEST_EFFORT",
-  "attempts": 3,
-  "selected_attempt": 1,
-  "review": {
-    "status": "FAIL",
-    "score": 0,
-    "reason": "Generation or verification error: RuntimeError: Gemma 4 image verification failed (exit 1).\\nerror: invalid argument: --reasoning\n",
-    "scene_reviews": []
-  },
+  "status": "REVIEW_ERROR",
+  "attempts_per_scene_max": 3,
+  "scene_count": 7,
+  "completed_scene_count": 0,
   "engine": "OnnxStream",
   "model": "stable-diffusion-xl-turbo-1.0-anyshape-onnxstream",
   "review_model": "Gemma 4 E4B",
   "review_threshold": 80,
-  "attempt_history": [
+  "resume_available": true,
+  "scenes": [
     {
-      "attempt": 1,
-      "status": "FAIL",
-      "score": 0,
-      "reason": "Generation or verification error: RuntimeError: Gemma 4 image verification failed (exit 1).\\nerror: invalid argument: --reasoning\n",
-      "scene_reviews": []
-    },
-    {
-      "attempt": 2,
-      "status": "FAIL",
-      "score": 0,
-      "reason": "Generation or verification error: RuntimeError: Gemma 4 image verification failed (exit 1).\\nerror: invalid argument: --reasoning\n",
-      "scene_reviews": []
-    },
-    {
-      "attempt": 3,
-      "status": "FAIL",
-      "score": 0,
-      "reason": "Generation or verification error: RuntimeError: Gemma 4 image verification failed (exit 1).\\nerror: invalid argument: --reasoning\n",
-      "scene_reviews": []
+      "scene_id": "hook",
+      "status": "REVIEW_ERROR",
+      "attempts": 1,
+      "selected_attempt": null,
+      "review": {
+        "scene_id": "hook",
+        "status": "ERROR",
+        "score": 0,
+        "reason": "Gemma review runtime error: RuntimeError: Gemma 4 image verification failed (exit 1).\nerror: invalid argument: --no-display-prompt\n"
+      }
     }
   ],
-  "images": [
-    [
-      "hook",
-      "Step_06_Background_Images_01.jpg"
-    ],
-    [
-      "scene_01",
-      "Step_06_Background_Images_02.jpg"
-    ],
-    [
-      "scene_02",
-      "Step_06_Background_Images_03.jpg"
-    ],
-    [
-      "scene_03",
-      "Step_06_Background_Images_04.jpg"
-    ],
-    [
-      "scene_04",
-      "Step_06_Background_Images_05.jpg"
-    ],
-    [
-      "scene_05",
-      "Step_06_Background_Images_06.jpg"
-    ],
-    [
-      "ending",
-      "Step_06_Background_Images_07.jpg"
-    ]
-  ]
+  "attempt_history": [
+    {
+      "scene_id": "hook",
+      "attempt": 1,
+      "status": "ERROR",
+      "score": 0,
+      "reason": "Gemma review runtime error: RuntimeError: Gemma 4 image verification failed (exit 1).\nerror: invalid argument: --no-display-prompt\n"
+    }
+  ],
+  "images": []
 }
