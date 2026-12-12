@@ -7,7 +7,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: step-08-sound-effects-\${{ github.ref }}
+  group: step-08-sound-effects-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -18,7 +18,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: \${{ github.ref_name }}
+          ref: ${{ github.ref_name }}
 
       - name: Select Latest Run Folder
         id: run_date
@@ -97,14 +97,14 @@ jobs:
         id: stable-audio-cache
         uses: actions/cache@v4
         with:
-          path: \${{ runner.temp }}/stable-audio-model
+          path: ${{ runner.temp }}/stable-audio-model
           key: stable-audio-open-1.0-diffusers-v1
 
       - name: Download Stable Audio Open model
         if: steps.stable-audio-cache.outputs.cache-hit != 'true'
         env:
-          HF_TOKEN: \${{ secrets.HF_TOKEN }}
-          HF_HOME: \${{ runner.temp }}/huggingface-cache
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_HOME: ${{ runner.temp }}/huggingface-cache
           HF_HUB_DISABLE_PROGRESS_BARS: "1"
         shell: bash
         run: |
@@ -131,11 +131,11 @@ jobs:
 
       - name: Configure model cache and runtime
         env:
-          HF_TOKEN: \${{ secrets.HF_TOKEN }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-          echo "HF_HOME=\${RUNNER_TEMP}/huggingface-cache" >> "$GITHUB_ENV"
+          echo "HF_HOME=${RUNNER_TEMP}/huggingface-cache" >> "$GITHUB_ENV"
           echo "HF_HUB_DISABLE_PROGRESS_BARS=1" >> "$GITHUB_ENV"
           echo "===== Step 08 runner resources ====="
           free -h
@@ -144,10 +144,11 @@ jobs:
 
       - name: Generate scene-aware sound effects
         env:
-          HF_TOKEN: \${{ secrets.HF_TOKEN }}
-          HF_HOME: \${{ runner.temp }}/huggingface-cache
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_HOME: ${{ runner.temp }}/huggingface-cache
+          STABLE_AUDIO_MODEL_DIR: ${{ runner.temp }}/stable-audio-model
           HF_HUB_DISABLE_PROGRESS_BARS: "1"
-          RUN_DATA_DIR: \${{ env.RUN_DATA_DIR }}
+          RUN_DATA_DIR: ${{ env.RUN_DATA_DIR }}
           ENABLE_AI_SFX: "true"
           PYTHONUNBUFFERED: "1"
         shell: bash
@@ -198,8 +199,8 @@ jobs:
           git add -- "$RUN_DATE/Step_08_Sound_Effects.json"
           shopt -s nullglob
           SFX_FILES=( "$RUN_DATE"/Step_08_sfx_*.wav )
-          if [ "\${#SFX_FILES[@]}" -gt 0 ]; then
-            git add -- "\${SFX_FILES[@]}"
+          if [ "${#SFX_FILES[@]}" -gt 0 ]; then
+            git add -- "${SFX_FILES[@]}"
           fi
           if git diff --cached --quiet; then
             echo "::error::No new Step 08 output was produced."
@@ -207,7 +208,7 @@ jobs:
           fi
           git commit --quiet -m "Save Step 08 sound effects"
           for attempt in 1 2 3 4 5; do
-            echo "Push attempt \${attempt}/5"
+            echo "Push attempt ${attempt}/5"
             if git pull --quiet --rebase origin "$GITHUB_REF_NAME" &&
                git push --quiet origin "HEAD:$GITHUB_REF_NAME"; then
               echo "Step 08 outputs pushed successfully."
