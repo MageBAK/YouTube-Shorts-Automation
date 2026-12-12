@@ -113,13 +113,14 @@ jobs:
         run: |
           set -euo pipefail
           OUTPUT_PATH="$RUN_DATE/Step_04_Subtitle_Builder.json"
-          if [ -z "$(git status --porcelain -- "$OUTPUT_PATH")" ]; then
+          REPORT_PATH="$RUN_DATE/Step_04_Subtitle_Builder_report.json"
+          if [ -z "$(git status --porcelain -- "$OUTPUT_PATH" "$REPORT_PATH")" ]; then
             echo "No new subtitle output was written."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "$OUTPUT_PATH"
-          git commit --quiet -m "Save Step 04 subtitle output"
+          git add "$OUTPUT_PATH" "$REPORT_PATH"
+          git commit --quiet -m "Save Step 04 subtitle output and execution report"
           git pull --quiet --rebase origin "$GITHUB_REF_NAME"
           git push --quiet origin "HEAD:$GITHUB_REF_NAME"
