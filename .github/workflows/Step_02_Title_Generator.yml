@@ -232,8 +232,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -- "$OUTPUT_PATH"
-          if [ -s "$RUN_DATA_DIR/Step_02_Title_Generator_debug.json" ]; then
-            git add -- "$RUN_DATE/Step_02_Title_Generator_debug.json"
+          if [ -s "$RUN_DATA_DIR/Step_02_Title_Generator_report.json" ]; then
+            git add -- "$RUN_DATE/Step_02_Title_Generator_report.json"
           fi
           if ! git diff --cached --quiet; then
             git commit --quiet -m "Save Step 02 pipeline result"
