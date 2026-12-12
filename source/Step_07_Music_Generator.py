@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import bisect
 import hashlib
 import json
@@ -28,7 +29,31 @@ SUBTITLES_PATH = RUN_DATA_DIR / "Step_04_Subtitle_Builder.json"
 VOICE_PATH = RUN_DATA_DIR / "Step_05_Voiceover_Generator.mp3"
 VOICE_PLAN_PATH = RUN_DATA_DIR / "Step_05_Expression_Plan.json"
 BACKGROUNDS_PATH = RUN_DATA_DIR / "Step_06_Background_Images.json"
-SETTINGS_PATH = ROOT / "source" / "Step_07_Music_Generator_Config.json"
+# Embedded Step configuration: keep this as the single source of truth.
+MUSIC_GENERATOR_SETTINGS = json.loads(r'''{
+  "schema_version": 1,
+  "generator": "dynamic_story_derived_procedural",
+  "inputs": {
+    "script": "Step_03_Script_Generation.json",
+    "subtitles": "Step_04_Subtitle_Builder.json",
+    "voiceover": "Step_05_Voiceover_Generator.mp3",
+    "voice_direction": "Step_05_Expression_Plan.json",
+    "background_images": "Step_06_Background_Images.json"
+  },
+  "outputs": {
+    "audio": "Step_07_Music_Generator.wav",
+    "manifest": "Step_07_Music_Generator.json"
+  },
+  "composition": {
+    "derive_key_and_mode_from_story": true,
+    "derive_tempo_from_scene_energy_and_voice_delivery": true,
+    "derive_scene_energy_from_narration_voice_direction_and_image_features": true,
+    "derive_mood_arc_from_script_voice_and_visual_sequence": true,
+    "use_scene_specific_harmony": true,
+    "max_duration_seconds": 180,
+    "sample_rate": 22050
+  }
+}''')
 OUTPUT_AUDIO = RUN_DATA_DIR / "Step_07_Music_Generator.wav"
 OUTPUT_MANIFEST = RUN_DATA_DIR / "Step_07_Music_Generator.json"
 SAMPLE_RATE = 22050
@@ -92,7 +117,7 @@ def validate_inputs() -> tuple[list[str], list[tuple[str, str]], dict[str, Any],
     subtitles = read_json(SUBTITLES_PATH)
     plan = read_json(VOICE_PLAN_PATH)
     backgrounds = read_json(BACKGROUNDS_PATH)
-    settings = read_json(SETTINGS_PATH)
+    settings = copy.deepcopy(MUSIC_GENERATOR_SETTINGS)
 
     if not isinstance(script, list) or len(script) < 7 or any(
         not isinstance(item, str) or not item.strip() for item in script
@@ -143,7 +168,7 @@ def validate_inputs() -> tuple[list[str], list[tuple[str, str]], dict[str, Any],
             raise FileNotFoundError(f"Step 06 background image is missing or invalid: {filename}")
 
     if settings.get("schema_version") != 1:
-        raise ValueError("Step_07_Music_Generator_Config.json must have schema_version=1.")
+        raise ValueError("Embedded Step 07 settings must have schema_version=1.")
     if not VOICE_PATH.is_file() or VOICE_PATH.stat().st_size < 1024:
         raise FileNotFoundError("Approved Step 05 voiceover MP3 is missing or incomplete.")
     duration = audio_duration(VOICE_PATH)
@@ -421,7 +446,7 @@ def main() -> None:
     script, subtitles, plan, backgrounds, duration = validate_inputs()
     if not args.force and (OUTPUT_AUDIO.exists() or OUTPUT_MANIFEST.exists()):
         raise FileExistsError("Step 07 output already exists. Use --force only for intentional regeneration.")
-    settings = read_json(SETTINGS_PATH)
+    settings = copy.deepcopy(MUSIC_GENERATOR_SETTINGS)
     arrangement = build_composition(script, subtitles, plan, backgrounds, duration, settings)
     OUTPUT_AUDIO.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".step07-music-", dir=ROOT) as temp_dir:
