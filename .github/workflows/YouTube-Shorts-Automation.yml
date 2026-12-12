@@ -1,4 +1,4 @@
-name: "YouTube Shorts Automation"
+name: YouTube-Shorts-Automation
 
 on:
   workflow_dispatch:
@@ -47,7 +47,7 @@ jobs:
           mkdir -p "${AI_DIR}/llama" "${AI_DIR}/model"
 
           curl -fsSL --retry 3 \
-            "https://github.com/ggml-org/llama.cpp/releases/download/b13159/llama-b13159-bin-ubuntu-x64.tar.gz" \
+            "https://github.com" \
             -o "${AI_DIR}/llama-b13159.tar.gz"
           tar -xzf "${AI_DIR}/llama-b13159.tar.gz" -C "${AI_DIR}/llama"
           rm -f "${AI_DIR}/llama-b13159.tar.gz"
@@ -59,7 +59,7 @@ jobs:
 
           curl -fsSL --retry 3 --retry-all-errors --continue-at - \
             "${AUTH_HEADER[@]}" \
-            "https://huggingface.co/bartowski/google_gemma-4-E4B-it-GGUF/resolve/main/google_gemma-4-E4B-it-Q4_K_M.gguf" \
+            "https://huggingface.co" \
             -o "${STEP02_MODEL_PATH}"
 
       - name: Configure llama-server path
@@ -88,13 +88,13 @@ jobs:
           python YouTube-Shorts-Automation.py
 
       - name: Commit result JSON
-        if: ${{ !cancelled() }}
+        if: always()
         run: |
           if [ ! -f YouTube-Shorts-Automation.json ]; then
             exit 0
           fi
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.email "41898282+github-actions[bot]@https://github.com"
           git add YouTube-Shorts-Automation.json
           if ! git diff --cached --quiet; then
             git commit -q -m "Save YouTube candidate data"
