@@ -2694,6 +2694,7 @@ def run_pipeline() -> dict[str, Any]:
             }
             data["finalist_evaluations"] = [
                 {
+                    "candidate_id": row["candidate_id"],
                     "type": row["type"],
                     "title": row["title"],
                     "thumbnail_text": row["thumbnail_text"],
@@ -2706,6 +2707,7 @@ def run_pipeline() -> dict[str, Any]:
                         else None
                     ),
                     "hard_gates": row.get("evaluation", {}).get("hard_gates", {}),
+                    "passed_hard_gates": row.get("evaluation", {}).get("passed_hard_gates"),
                     "feedback": row.get("evaluation", {}).get("feedback", ""),
                 }
                 for row in final_evaluated
