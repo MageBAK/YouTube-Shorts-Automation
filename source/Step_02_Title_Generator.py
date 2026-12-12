@@ -854,6 +854,12 @@ def stable_candidate_sort(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]
 # Legacy state-machine helper limit; run_pipeline iterates until both title types pass.
 MAX_ATTEMPTS = 3
 MAX_LOCK_COLLISIONS = 3
+_ANGLE_ROTATIONS = (
+    "Frame around a surprising outcome, contrast, or turning point supported by the focus source.",
+    "Frame around a specific detail, action, or moment from the focus source's context.",
+    "Frame using a natural question or 'how/why' angle strictly supported by the focus source.",
+    "Apply one of the category archetypes cleanly to the focus source without inventing facts.",
+)
 AUTO_PASS_MIN_SCORE = 85
 PARTIAL_LOCK_MIN_SCORE = 85
 
@@ -2108,7 +2114,8 @@ def _run_candidate_evaluator(rows, source, locked_title):
     }
 
 def _combined_title_copy_generator_prompt(
-    source: dict[str, Any], requested_types: list[str], feedback: str = "", locked_titles: list[str] | None = None
+    source: dict[str, Any], requested_types: list[str], feedback: str = "",
+    locked_titles: list[str] | None = None, angle_hint: str = "",
 ) -> str:
     evidence = [
         {
@@ -2143,7 +2150,7 @@ Step 1 evidence, up to 10 ranked by views/hour: {json.dumps(evidence, ensure_asc
 Observed title patterns: {json.dumps(source.get('hook_patterns', {}), ensure_ascii=False, separators=(',', ':'))}
 Category archetypes: {json.dumps(archetypes, ensure_ascii=False, separators=(',', ':'))}
 Progressive evidence window: {source.get('evidence_window_count', len(evidence))} ranked source(s). Focus rank: {source.get('focus_rank') or 'none'}.
-Exploration mode: {source.get('exploration_mode', 'progressive_evidence')}. Required angle: {source.get('angle_instruction') or 'none'}.
+Exploration mode: {source.get('exploration_mode', 'progressive_evidence')}. Required angle: {angle_hint or source.get('angle_instruction') or 'none'}.
 Prior candidates to avoid: {json.dumps(source.get('avoid_prior_candidates', []), ensure_ascii=False, separators=(',', ':'))}
 Create exactly one candidate for each requested type: {', '.join(requested_types)}.
 Type directions: {' '.join(type_instructions)}
@@ -2224,15 +2231,16 @@ def _validate_combined_title_copy_output(payload: Any, requested_types: list[str
 def _run_combined_title_copy_generator(
     source: dict[str, Any], requested_types: list[str], feedback: str,
     locked_titles: list[str], attempt: int, order_start: int,
+    temperature: float = 0.65, angle_hint: str = "",
 ) -> list[dict[str, Any]]:
     prompt = lambda: _combined_title_copy_generator_prompt(
-        source, requested_types, feedback, locked_titles
+        source, requested_types, feedback, locked_titles, angle_hint
     )
     pairs, _ = call_role(
         "title_copy_generator",
         prompt,
         lambda payload: _validate_combined_title_copy_output(payload, requested_types),
-        0.65,
+        temperature,
         520,
         response_schema=_combined_title_copy_response_schema(requested_types),
     )
@@ -2337,7 +2345,7 @@ def run_pipeline() -> dict[str, Any]:
     source["tone_tag_source"] = "upstream" if source_payload.get("tone_tag") else "category_fallback"
     data: dict[str, Any] = {
         "schema_version": 2,
-        "pipeline_version": "4.4",
+        "pipeline_version": "4.5",
         "created_at": stamp(),
         "status": "running",
         "source": {key: value for key, value in source.items() if key not in {"titles", "trend_evidence"}},
@@ -2612,47 +2620,40 @@ def run_pipeline() -> dict[str, Any]:
         round_number += 1
         requested_types = [title_type for title_type in title_types if title_type not in locked]
         evidence_rows = source.get("trend_evidence", [])[:10]
-        if round_number <= 10:
-            evidence_window_count = min(round_number, len(evidence_rows))
+        total_evidence = len(evidence_rows)
+        if total_evidence == 0:
+            evidence_window_count = 0
+            focus_source_item = None
+            focus_rank = None
+            round_evidence = []
+            exploration_mode = "category_archetype_rotation"
+            angle_hint = _ANGLE_ROTATIONS[(round_number - 1) % len(_ANGLE_ROTATIONS)]
+        elif round_number <= total_evidence:
+            evidence_window_count = round_number
+            focus_source_item = evidence_rows[round_number - 1]
+            focus_rank = focus_source_item.get("rank", round_number)
             round_evidence = evidence_rows[:evidence_window_count]
-            focus_index = min(round_number - 1, len(round_evidence) - 1) if round_evidence else None
-            focus_source_item = round_evidence[focus_index] if focus_index is not None else None
             exploration_mode = "progressive_evidence"
-            angle_mode = None
-            angle_instruction = ""
+            angle_hint = ""
         else:
-            rotation_step = round_number - 11
-            if evidence_rows:
-                focus_index = rotation_step % len(evidence_rows)
-                focus_source_item = evidence_rows[focus_index]
-                round_evidence = [focus_source_item]
-                evidence_window_count = 1
-                exploration_mode = "single_source_rotation"
-            else:
-                focus_index = None
-                focus_source_item = None
-                round_evidence = []
-                evidence_window_count = 0
-                exploration_mode = "category_archetype_rotation"
-            angle_cycle = ("question", "contrast", "outcome", "archetype")
-            angle_mode = angle_cycle[rotation_step % len(angle_cycle)]
-            if angle_mode == "question":
-                angle_instruction = "Use a truthful question-led hook that opens a specific curiosity gap."
-            elif angle_mode == "contrast":
-                angle_instruction = "Use a supported contrast, reversal, or before-versus-after framing."
-            elif angle_mode == "outcome":
-                angle_instruction = "Lead with a source-supported outcome, consequence, or result."
-            else:
-                archetypes = source.get("archetypes", [])
-                if archetypes:
-                    archetype_index = (rotation_step // len(angle_cycle)) % len(archetypes)
-                    archetype = archetypes[archetype_index]
-                    angle_instruction = (
-                        "Use this title structure without treating it as a factual claim: "
-                        + str(archetype.get("template") or archetype.get("pattern") or "")[:220]
-                    )
-                else:
-                    angle_instruction = "Use a distinct category-level archetype with a new sentence structure."
+            cycle_idx = (round_number - 1) % total_evidence
+            focus_source_item = evidence_rows[cycle_idx]
+            evidence_window_count = 1
+            focus_rank = focus_source_item.get("rank", cycle_idx + 1)
+            round_evidence = [focus_source_item]
+            exploration_mode = "single_source_rotation"
+            angle_index = ((round_number - 1) // total_evidence) % len(_ANGLE_ROTATIONS)
+            angle_hint = _ANGLE_ROTATIONS[angle_index]
+        angle_mode = (
+            "progressive_evidence"
+            if round_number <= total_evidence
+            else ("category_archetype_rotation" if total_evidence == 0 else f"angle_{((round_number - 1) // max(1, total_evidence)) % len(_ANGLE_ROTATIONS) + 1}")
+        )
+        gen_temp = (
+            0.65
+            if round_number <= max(1, total_evidence)
+            else min(0.85, 0.65 + (round_number - total_evidence) * 0.03)
+        )
         focus_rank = focus_source_item.get("rank") if focus_source_item else None
         round_source = dict(source)
         round_source["trend_evidence"] = round_evidence
@@ -2662,7 +2663,7 @@ def run_pipeline() -> dict[str, Any]:
         round_source["focus_rank"] = focus_rank
         round_source["exploration_mode"] = exploration_mode
         round_source["angle_mode"] = angle_mode
-        round_source["angle_instruction"] = angle_instruction
+        round_source["angle_instruction"] = angle_hint
         avoid_prior = []
         seen_prior = set()
         for previous in reversed(data["candidates"]):
@@ -2680,6 +2681,7 @@ def run_pipeline() -> dict[str, Any]:
         print(
             f"[Step 02] === Round {round_number}; mode={exploration_mode}; "
             f"window={evidence_window_count}; focus_rank={focus_rank}; angle={angle_label}; "
+            f"temp={gen_temp:.2f}; "
             f"requested={requested_types}; locked={sorted(locked)} ===",
             flush=True,
         )
@@ -2694,7 +2696,8 @@ def run_pipeline() -> dict[str, Any]:
         generator_error = None
         try:
             generated = _run_combined_title_copy_generator(
-                round_source, requested_types, feedback, locked_titles, round_number, order_idx
+                round_source, requested_types, feedback, locked_titles, round_number, order_idx,
+                temperature=gen_temp, angle_hint=angle_hint,
             )
             order_idx += len(generated)
         except Exception as exc:
@@ -2718,6 +2721,7 @@ def run_pipeline() -> dict[str, Any]:
                     f"Create a new {title_type} candidate for focus rank {focus_rank}. Prior attempt failed: "
                     + (generator_error or json.dumps(rejected, ensure_ascii=False)[:400]),
                     locked_titles, round_number, order_idx,
+                    temperature=gen_temp, angle_hint=angle_hint,
                 )
                 order_idx += 1
                 more_accepted, more_rejected, more_repairs = process_generation(
@@ -2778,6 +2782,7 @@ def run_pipeline() -> dict[str, Any]:
             "focus_source_rank": focus_rank,
             "exploration_mode": exploration_mode,
             "angle_mode": angle_mode,
+            "generation_temperature": gen_temp,
             "requested_types": requested_types,
             "generated_count": len(generated),
             "generator_error": generator_error,
