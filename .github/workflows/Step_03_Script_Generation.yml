@@ -167,6 +167,11 @@ jobs:
               raise SystemExit("Step 02 input must be [title, thumbnail_text].")
           if any(not isinstance(value, str) or not value.strip() for value in step02):
               raise SystemExit("Step 02 title and thumbnail_text must be non-empty strings.")
+          source_path = run_dir / "Step_02_Title_Generator_source.json"
+          if source_path.is_file():
+              focus_source = json.loads(source_path.read_text(encoding="utf-8"))
+              if not isinstance(focus_source, dict) or any(not isinstance(focus_source.get(key), str) for key in ("video_id", "title", "context")):
+                  raise SystemExit("Step 02 source handoff must contain video_id, title, and context strings.")
           PY
 
       - name: Generate Script with Gemma
