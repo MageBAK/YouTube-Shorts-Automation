@@ -163,22 +163,22 @@ jobs:
               raise SystemExit("Step 01 input is missing collected_at.")
           if not isinstance(step01.get("data"), list):
               raise SystemExit("Step 01 input data must be an array.")
-          if not isinstance(step02, list) or len(step02) != 2:
-              raise SystemExit("Step 02 input must be [title, thumbnail_text].")
-          if any(not isinstance(value, str) or not value.strip() for value in step02):
-              raise SystemExit("Step 02 title and thumbnail_text must be non-empty strings.")
-          source_path = run_dir / "Step_02_Title_Generator_source.json"
-          if source_path.is_file():
-              focus_source = json.loads(source_path.read_text(encoding="utf-8"))
+          if isinstance(step02, dict):
+              selection = step02.get("final_selection")
+              if step02.get("status") != "selected" or not isinstance(selection, dict):
+                  raise SystemExit("Step 02 report must have status=selected and final_selection.")
+              if any(not isinstance(selection.get(key), str) or not selection[key].strip() for key in ("title", "thumbnail_text")):
+                  raise SystemExit("Step 02 final_selection must contain title and thumbnail_text.")
+              focus_source = selection.get("focus_source")
               if not isinstance(focus_source, dict) or any(not isinstance(focus_source.get(key), str) for key in ("video_id", "title", "context")):
-                  raise SystemExit("Step 02 source handoff must contain video_id, title, and context strings.")
+                  raise SystemExit("Step 02 final_selection must contain focus_source metadata.")
               if not focus_source["video_id"].strip() or not focus_source["title"].strip():
-                  raise SystemExit("Step 02 source handoff is missing video_id or title.")
-          report_path = run_dir / "Step_02_Title_Generator_report.json"
-          if report_path.is_file():
-              report = json.loads(report_path.read_text(encoding="utf-8"))
-              if not isinstance(report, dict) or not isinstance(report.get("final_selection"), dict):
-                  raise SystemExit("Step 02 report must contain final_selection.")
+                  raise SystemExit("Step 02 focus_source is missing video_id or title.")
+          elif isinstance(step02, list) and len(step02) == 2:
+              if any(not isinstance(value, str) or not value.strip() for value in step02):
+                  raise SystemExit("Historical Step 02 title pair must contain non-empty strings.")
+          else:
+              raise SystemExit("Step 02 must be a selected report or a historical [title, thumbnail_text] pair.")
           PY
 
       - name: Generate Script with Gemma
