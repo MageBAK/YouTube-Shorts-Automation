@@ -272,6 +272,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          python -m py_compile source/Step_06_Background_Images.py
           python source/Step_06_Background_Images.py --force
 
       - name: Validate SDXL Turbo model cache contents
