@@ -453,6 +453,7 @@ def candidate_evaluator_prompt(
     ]
     brief = [
         {"candidate_id": row["candidate_id"], "title": row["title"], "thumbnail_text": row["thumbnail_text"], "type": row["type"],
+         "source_rank": row.get("source_rank"),
          "visual_width": row["visual_width"], "length_score": row["length_score"]}
         for row in rows
     ]
@@ -463,9 +464,9 @@ def candidate_evaluator_prompt(
     return f"""Role: Candidate Evaluator
 Evaluate every English title and thumbnail-text pair for category: {category_name}.
 Step 1 titles and paired contexts are source evidence. Context combines cleaned uploader text and tags; both are unverified metadata and must not be blended across videos.
-Available Step 1 evidence (top 10 sorted by views/hour, then views and like rate; r=rank, t=title, c=context, v=views, l=likes, lr=like/view ratio, vph=views/hour): {json.dumps(evidence_brief, ensure_ascii=False, separators=(",", ":"))}
+Available Step 1 evidence (progressive ranked window; each candidate's source_rank identifies its only factual anchor; r=rank, t=title, c=context, v=views, l=likes, lr=like/view ratio, vph=views/hour): {json.dumps(evidence_brief, ensure_ascii=False, separators=(",", ":"))}
 Observed category-neutral title patterns: {json.dumps(pattern_summary or {}, ensure_ascii=False, separators=(",", ":"))}
-Use paired Step 1 text and category context for content alignment. Compare each candidate title against all Step 1 titles for distinctive phrase overlap and sentence-structure imitation. Exact or lightly edited copies are not original, even if they are accurate. Views per hour are the primary ranking signal, with views and like/view ratio as secondary engagement signals; use them and aggregate title-pattern frequencies to calibrate click_potential, never as evidence of video content. This metadata does not verify the actual video.
+Use only the source title/context whose rank equals each candidate's source_rank to verify that candidate's content. Do not mix facts across evidence rows; other ranks are comparison context only. Compare each candidate title against all Step 1 titles for distinctive phrase overlap and sentence-structure imitation. Exact or lightly edited copies are not original, even if they are accurate. Views per hour are the primary ranking signal, with views and like/view ratio as secondary engagement signals; use them and aggregate title-pattern frequencies to calibrate click_potential, never as evidence of video content. This metadata does not verify the actual video.
 Each candidate includes its own thumbnail_text. Evaluate the pair together.
 Locked title to avoid: {locked_title or "None"}
 
@@ -850,10 +851,12 @@ def stable_candidate_sort(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]
     )
 
 # --- Inlined from State_Machine.py ---
+# Legacy state-machine helper limit; the active pipeline uses MAX_ROUNDS below.
 MAX_ATTEMPTS = 3
 MAX_LOCK_COLLISIONS = 3
 AUTO_PASS_MIN_SCORE = 85
 PARTIAL_LOCK_MIN_SCORE = 85
+MAX_ROUNDS = 10
 
 
 @dataclass
@@ -1611,6 +1614,7 @@ def _run_title_copy_generator(role, source, archetypes, feedback, locked_title, 
             "type": title_type,
             "title": pair["title"],
             "thumbnail_text": pair["thumbnail_text"],
+            "source_rank": source.get("focus_rank"),
             "order_idx": order_start + offset,
         })
     return rows
@@ -2139,12 +2143,15 @@ Current year: {resolve_current_year(source)}
 Step 1 evidence, up to 10 ranked by views/hour: {json.dumps(evidence, ensure_ascii=False, separators=(',', ':'))}
 Observed title patterns: {json.dumps(source.get('hook_patterns', {}), ensure_ascii=False, separators=(',', ':'))}
 Category archetypes: {json.dumps(archetypes, ensure_ascii=False, separators=(',', ':'))}
+Progressive evidence window: {source.get('evidence_window_count', len(evidence))} ranked source(s). Focus rank: {source.get('focus_rank') or 'none'}.
 Create exactly one candidate for each requested type: {', '.join(requested_types)}.
 Type directions: {' '.join(type_instructions)}
 Rules:
 - Natural US English. Use only supported topic details; do not invent events, relationships, motives, dates, or people.
 - Create an original title angle. Do not copy or lightly rephrase any Step 1 title, preserve its sentence skeleton, or reuse four or more consecutive distinctive words. Keep names and necessary topic terms when needed.
 - A source description and its tags belong only to its paired source title. Treat tags as weak hints.
+- Use only the Focus rank title and its paired context as the factual subject for each candidate. Prioritize the newly opened rank; if no new rank is available, try a different supported angle from the focus source. Other evidence rows may inform broad title structure only; never combine their people, events, or facts.
+- If Focus rank is none, use category/archetype-level ideas only and make no specific factual claims.
 - Views/hour is the primary structure-performance signal; views and like rate are secondary. Metrics never prove video content.
 - Title target visual width 48–58. No hashtags, numeric prefixes, or forbidden terms: {forbidden}.
 - Thumbnail copy: 2–4 words preferred, 5 maximum; 12–22 characters preferred, 26 maximum; one or two lines, max 14 characters per line.
@@ -2328,7 +2335,7 @@ def run_pipeline() -> dict[str, Any]:
     source["tone_tag_source"] = "upstream" if source_payload.get("tone_tag") else "category_fallback"
     data: dict[str, Any] = {
         "schema_version": 2,
-        "pipeline_version": "4.2",
+        "pipeline_version": "4.3",
         "created_at": stamp(),
         "status": "running",
         "source": {key: value for key, value in source.items() if key not in {"titles", "trend_evidence"}},
@@ -2534,7 +2541,7 @@ def run_pipeline() -> dict[str, Any]:
 
     def evaluate_round(
         rows: list[dict[str, Any]], locked_titles: list[str], round_number: int,
-        phase: str = "initial",
+        source_for_round: dict[str, Any], phase: str = "initial",
     ) -> list[dict[str, Any]]:
         if not rows:
             return []
@@ -2566,7 +2573,7 @@ def run_pipeline() -> dict[str, Any]:
             refined_rows = [dict(row) for row in rows]
 
         result = _run_candidate_evaluator(
-            refined_rows, source, "\n".join(locked_titles)
+            refined_rows, source_for_round, "\n".join(locked_titles)
         )
         evaluated = annotate_evaluations(refined_rows, result["evaluations"])
         for row in evaluated:
@@ -2599,12 +2606,21 @@ def run_pipeline() -> dict[str, Any]:
         return evaluated
 
     round_number = 0
-    while set(locked) != set(title_types):
+    while round_number < MAX_ROUNDS and set(locked) != set(title_types):
         round_number += 1
         requested_types = [title_type for title_type in title_types if title_type not in locked]
+        evidence_rows = source.get("trend_evidence", [])[:10]
+        evidence_window_count = min(round_number, len(evidence_rows))
+        focus_rank = min(round_number, len(evidence_rows)) if evidence_window_count else None
+        round_source = dict(source)
+        round_source["trend_evidence"] = evidence_rows[:evidence_window_count]
+        round_source["titles"] = source.get("titles", [])[:evidence_window_count]
+        round_source["hook_patterns"] = title_pattern_summary(round_source["trend_evidence"])
+        round_source["evidence_window_count"] = evidence_window_count
+        round_source["focus_rank"] = focus_rank
         print(
-            f"[Step 02] === Round {round_number}; requested={requested_types}; "
-            f"locked={sorted(locked)}; continuing until both types pass ===",
+            f"[Step 02] === Round {round_number}/{MAX_ROUNDS}; window={evidence_window_count}; "
+            f"focus_rank={focus_rank}; requested={requested_types}; locked={sorted(locked)} ===",
             flush=True,
         )
         if not requested_types:
@@ -2618,7 +2634,7 @@ def run_pipeline() -> dict[str, Any]:
         generator_error = None
         try:
             generated = _run_combined_title_copy_generator(
-                source, requested_types, feedback, locked_titles, round_number, order_idx
+                round_source, requested_types, feedback, locked_titles, round_number, order_idx
             )
             order_idx += len(generated)
         except Exception as exc:
@@ -2638,8 +2654,8 @@ def run_pipeline() -> dict[str, Any]:
             # Two failed candidate-only repairs trigger one fresh generation for this type.
             try:
                 regenerated = _run_combined_title_copy_generator(
-                    source, [title_type],
-                    f"Create a new {title_type} candidate. Prior attempt failed: "
+                    round_source, [title_type],
+                    f"Create a new {title_type} candidate for focus rank {focus_rank}. Prior attempt failed: "
                     + (generator_error or json.dumps(rejected, ensure_ascii=False)[:400]),
                     locked_titles, round_number, order_idx,
                 )
@@ -2679,7 +2695,7 @@ def run_pipeline() -> dict[str, Any]:
         evaluated = []
         evaluation_error = None
         try:
-            evaluated = evaluate_round(round_rows, locked_titles, round_number)
+            evaluated = evaluate_round(round_rows, locked_titles, round_number, round_source)
         except Exception as exc:
             evaluation_error = f"{type(exc).__name__}: {str(exc)[:500]}"
 
@@ -2698,6 +2714,8 @@ def run_pipeline() -> dict[str, Any]:
         data["attempts"].append({
             "round": round_number,
             "phase": "generation_and_review",
+            "evidence_window_count": evidence_window_count,
+            "focus_source_rank": focus_rank,
             "requested_types": requested_types,
             "generated_count": len(generated),
             "generator_error": generator_error,
@@ -2733,6 +2751,19 @@ def run_pipeline() -> dict[str, Any]:
             print("[Step 02] Both title types are locked; skipping remaining rounds.", flush=True)
             break
 
+    round_limit_reached = set(locked) != set(title_types)
+    data["round_limit_reached"] = round_limit_reached
+    data["unlocked_types_at_round_limit"] = [
+        title_type for title_type in title_types if title_type not in locked
+    ] if round_limit_reached else []
+    data["selection_mode"] = "round_limit_best_available" if round_limit_reached else "all_types_locked"
+    if round_limit_reached:
+        print(
+            f"[Step 02] Round limit {MAX_ROUNDS} reached; selecting best available candidate(s) "
+            f"for unlocked types {data['unlocked_types_at_round_limit']}.",
+            flush=True,
+        )
+
     finalists = []
     finalist_titles: set[str] = set()
     for title_type in title_types:
@@ -2757,6 +2788,7 @@ def run_pipeline() -> dict[str, Any]:
             finalist_titles.add(normalize_title(chosen.get("title", "")))
     data["finalists"] = [
         {"candidate_id": row["candidate_id"], "type": row["type"],
+         "source_rank": row.get("source_rank"),
          "title": row["title"], "thumbnail_text": row["thumbnail_text"],
          "score": row.get("evaluation", {}).get("scores", {}).get("total"),
          "hard_gates": row.get("evaluation", {}).get("hard_gates", {})}
@@ -2878,6 +2910,7 @@ def run_pipeline() -> dict[str, Any]:
                 {
                     "candidate_id": row["candidate_id"],
                     "type": row["type"],
+                    "source_rank": row.get("source_rank"),
                     "title": row["title"],
                     "thumbnail_text": row["thumbnail_text"],
                     "before_score": before_scores.get(row["candidate_id"]),
@@ -2912,6 +2945,7 @@ def run_pipeline() -> dict[str, Any]:
             "rank": rank,
             "candidate_id": row.get("candidate_id"),
             "type": row.get("type"),
+            "source_rank": row.get("source_rank"),
             "title": row.get("title", ""),
             "thumbnail_text": row.get("thumbnail_text", ""),
             "total_score": row.get("evaluation", {}).get("scores", {}).get("total"),
