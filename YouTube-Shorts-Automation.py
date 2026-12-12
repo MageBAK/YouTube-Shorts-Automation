@@ -2693,6 +2693,18 @@ def _json_items_one_per_line(value: Any, level: int = 0, path: tuple[str, ...] =
     if isinstance(value, dict):
         if not value:
             return "{}"
+        if path == ("source",) and isinstance(value.get("items"), list):
+            items_json = _json_items_one_per_line(value["items"], level + 1, path + ("items",))
+            metadata = ", ".join(
+                f'{json.dumps(key, ensure_ascii=False)}: {json.dumps(item, ensure_ascii=False)}'
+                for key, item in value.items()
+                if key != "items"
+            )
+            items_body = items_json.rsplit("\n", 1)[0]
+            return (
+                "{\n" + child_indent + '"items": ' + items_body
+                + "\n" + child_indent + "], " + metadata + " }"
+            )
         lines = [
             f'{child_indent}{json.dumps(key, ensure_ascii=False)}: '
             f'{_json_items_one_per_line(item, level + 1, path + (str(key),))}'
@@ -2716,6 +2728,7 @@ def _json_items_one_per_line(value: Any, level: int = 0, path: tuple[str, ...] =
         return "[\n" + ",\n".join(lines) + f"\n{indent}]"
 
     return json.dumps(value, ensure_ascii=False)
+
 
 
 def main() -> dict[str, Any]:
