@@ -120,6 +120,7 @@ def generate_one(
     output_path: Path,
     attempt: int = 1,
     settings: dict[str, Any] | None = None,
+    custom_prompt: str | None = None,
 ) -> None:
     if settings is None:
         raise ValueError("Step 06 settings are required for image generation.")
@@ -128,8 +129,9 @@ def generate_one(
     model_id = str(engine["model_id"])
     engine_name = str(engine["name"])
     seed = (zlib.crc32(scene_id.encode("utf-8")) + attempt) & 0x7FFFFFFF
+    base_description = custom_prompt.strip() if custom_prompt and custom_prompt.strip() else narration
     prompt = (
-        f"{narration}, cinematic documentary still, realistic natural lighting, "
+        f"{base_description}, cinematic documentary still, realistic natural lighting, "
         "vertical portrait composition, one coherent scene, no text, no captions, "
         "no letters, no logos, no watermark"
     )
@@ -246,7 +248,9 @@ def review_prompt(
         "the target narration, is visually coherent, usable as a vertical background, and has "
         "no obvious artifacts, text, logos, or watermark. Neighboring scene summaries are "
         "context only; do not expect their content in this image. Return JSON only with "
-        "scene_id, status PASS or FAIL, score integer 0-100, and reason. "
+        "scene_id, status PASS or FAIL, score integer 0-100, reason, and revised_prompt "
+        "(a concrete English visual description for the next image-generation attempt to fix "
+        "specific visual problems if FAIL; use an empty string if PASS). "
         f"PASS requires score >= {pass_score}. Be conservative and concise. Context: "
         + json.dumps(context, ensure_ascii=False, separators=(",", ":"))
 
@@ -294,6 +298,10 @@ def review_candidate(
         "status": status,
         "score": score,
         "reason": str(report.get("reason") or "No review reason returned.")[:400],
+        "revised_prompt": (
+            str(report.get("revised_prompt") or "").strip()[:350]
+            if status == "FAIL" else ""
+        ),
     }
 
 
@@ -382,6 +390,7 @@ def generate(force: bool = False) -> None:
             previous_context = scenes[index - 1][1][:240] if index > 0 else ""
             next_context = scenes[index + 1][1][:240] if index + 1 < len(scenes) else ""
             review_error: dict[str, Any] | None = None
+            next_prompt: str | None = None
 
             for attempt in range(1, max_attempts + 1):
                 candidate_path = scene_cache / f"attempt_{attempt:02d}.jpg"
@@ -405,6 +414,7 @@ def generate(force: bool = False) -> None:
                         generate_one(
                             paths["ONNXSTREAM_BIN"], paths["ONNXSTREAM_MODEL_DIR"],
                             scene_id, narration, source_path, attempt, settings,
+                            custom_prompt=next_prompt,
                         )
                         background_image(source_path, generated_path, settings)
                         if not generated_path.is_file() or generated_path.stat().st_size < 500:
@@ -472,6 +482,7 @@ def generate(force: bool = False) -> None:
                     "score": int(stored_review["score"]),
                     "status": str(stored_review["status"]),
                     "reason": str(stored_review.get("reason") or ""),
+                    "revised_prompt": str(stored_review.get("revised_prompt") or "").strip()[:350],
                     "path": candidate_path,
                 })
                 print(
@@ -482,6 +493,14 @@ def generate(force: bool = False) -> None:
                 )
                 if stored_review["status"] == "PASS":
                     break
+                revised = str(stored_review.get("revised_prompt") or "").strip()
+                if revised:
+                    next_prompt = revised
+                    print(
+                        f"[Step 06][Generate] {scene_id}: using Gemma revised_prompt "
+                        f"for attempt {attempt + 1}.",
+                        flush=True,
+                    )
 
             if review_error is not None:
                 scene_results.append({
