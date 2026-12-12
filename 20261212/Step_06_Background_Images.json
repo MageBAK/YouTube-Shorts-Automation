@@ -18,7 +18,7 @@
         "scene_id": "hook",
         "status": "ERROR",
         "score": 0,
-        "reason": "Gemma review runtime error: RuntimeError: Gemma 4 image verification failed (exit 1).\nerror: invalid argument: --no-display-prompt\n"
+        "reason": "Gemma review runtime error: RuntimeError: Gemma 4 image verification failed (exit 1).\nerror: invalid argument: --no-show-timings\n"
       }
     }
   ],
@@ -29,6 +29,13 @@
       "status": "ERROR",
       "score": 0,
       "reason": "Gemma review runtime error: RuntimeError: Gemma 4 image verification failed (exit 1).\nerror: invalid argument: --no-display-prompt\n"
+    },
+    {
+      "scene_id": "hook",
+      "attempt": 1,
+      "status": "ERROR",
+      "score": 0,
+      "reason": "Gemma review runtime error: RuntimeError: Gemma 4 image verification failed (exit 1).\nerror: invalid argument: --no-show-timings\n"
     }
   ],
   "images": []
