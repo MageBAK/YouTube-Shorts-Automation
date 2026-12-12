@@ -210,7 +210,7 @@ jobs:
           PY
 
       - name: Save Step 03 Script and Report
-        if: ${{ always() && steps.generate_script.outcome != 'skipped' && steps.generate_script.outcome != '' }}
+        if: ${{ success() }}
         shell: bash
         run: |
           set -euo pipefail
