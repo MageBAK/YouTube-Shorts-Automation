@@ -46,7 +46,7 @@ jobs:
           mkdir -p "${AI_DIR}/llama" "${AI_DIR}/model"
 
           curl -fsSL --retry 3 \
-            "https://github.com" \
+            "https://github.com/ggml-org/llama.cpp/releases/download/b13159/llama-b13159-bin-ubuntu-x64.tar.gz" \
             -o "${AI_DIR}/llama-b13159.tar.gz"
           tar -xzf "${AI_DIR}/llama-b13159.tar.gz" -C "${AI_DIR}/llama"
           rm -f "${AI_DIR}/llama-b13159.tar.gz"
@@ -58,7 +58,7 @@ jobs:
 
           curl -fsSL --retry 3 --retry-all-errors --continue-at - \
             "${AUTH_HEADER[@]}" \
-            "https://huggingface.co" \
+            "https://huggingface.co/bartowski/google_gemma-4-E4B-it-GGUF/resolve/main/google_gemma-4-E4B-it-Q4_K_M.gguf" \
             -o "${AI_DIR}/model/google_gemma-4-E4B-it-Q4_K_M.gguf"
 
       - name: Configure llama-server path
