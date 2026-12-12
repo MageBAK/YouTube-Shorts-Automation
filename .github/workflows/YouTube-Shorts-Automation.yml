@@ -76,7 +76,11 @@ jobs:
                   {
                       "name": "[Step_01_Collect_Candidates]",
                       "status": os.environ.get("COLLECTION_STATUS", "unknown"),
-                      "message": (\n                          f"[Step_01_Collect_Candidates] Saved {len(items)} API items to YouTube-Shorts-Automation.json."\n                          if os.environ.get("COLLECTION_STATUS") == "success"\n                          else f"[Step_01_Collect_Candidates] Collection failed; JSON currently has {len(items)} items."\n                      ),
+                      "message": (
+                          f"[Step_01_Collect_Candidates] Saved {len(items)} API items to YouTube-Shorts-Automation.json."
+                          if os.environ.get("COLLECTION_STATUS") == "success"
+                          else f"[Step_01_Collect_Candidates] Collection failed; JSON currently has {len(items)} items."
+                      ),
                   },
               ],
           }
