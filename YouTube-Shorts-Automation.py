@@ -1,23 +1,12 @@
-"""Fetch and save recent YouTube Shorts candidate data."""
+"""Fetch the YouTube Data API response and save it unchanged as compact JSON."""
 
 import json
 import os
-import re
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from googleapiclient.discovery import build
 
 OUTPUT_PATH = Path(__file__).resolve().parent / "YouTube-Shorts-Automation.json"
-DURATION_RE = re.compile(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?")
-
-
-def duration_seconds(value):
-    match = DURATION_RE.fullmatch(value or "")
-    if not match:
-        return 0
-    hours, minutes, seconds = match.groups()
-    return int(hours or 0) * 3600 + int(minutes or 0) * 60 + float(seconds or 0)
 
 
 def main():
@@ -35,24 +24,8 @@ def main():
         maxResults=50,
     ).execute()
 
-    now = datetime.now(timezone.utc)
-    cutoff = now - timedelta(hours=24)
-    videos = []
-    for item in response.get("items", []):
-        snippet = item.get("snippet", {})
-        try:
-            published = datetime.fromisoformat(
-                snippet["publishedAt"].replace("Z", "+00:00")
-            ).astimezone(timezone.utc)
-        except (KeyError, ValueError):
-            continue
-        duration = duration_seconds(item.get("contentDetails", {}).get("duration"))
-        if cutoff <= published <= now and 0 < duration <= 180:
-            videos.append(item)
-
-    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT_PATH.write_text(
-        json.dumps({"data": videos}, ensure_ascii=False, indent=2) + "\n",
+        json.dumps(response, ensure_ascii=False, separators=(",", ":")) + "\n",
         encoding="utf-8",
     )
 
