@@ -44,7 +44,7 @@ def load_settings() -> dict[str, Any]:
     for key in ("manifest", "image_prefix"):
         if not isinstance(settings["outputs"].get(key), str) or not settings["outputs"][key].strip():
             raise ValueError(f"Step 06 config output {key!r} is required.")
-    if int(settings["review"].get("max_attempts", 0)) < 1:
+    if int(settings["review"].get("max_attempts_per_scene", 0)) < 1:
         raise ValueError("Step 06 review.max_attempts must be at least 1.")
     if not 0 <= int(settings["review"].get("pass_score", -1)) <= 100:
         raise ValueError("Step 06 review.pass_score must be between 0 and 100.")
