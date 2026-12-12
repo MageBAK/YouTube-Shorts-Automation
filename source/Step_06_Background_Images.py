@@ -316,86 +316,189 @@ def generate(force: bool = False) -> None:
     paths["ONNXSTREAM_MODEL_DIR"].mkdir(parents=True, exist_ok=True)
 
     image_names = [f"{image_prefix}_{i:02d}.jpg" for i in range(1, len(scenes) + 1)]
-    if not force and (output_path.exists() or any((RUN_DATA_DIR / name).exists() for name in image_names)):
-        raise FileExistsError("Step 06 outputs already exist. Use --force to regenerate them.")
+    cache_root = RUN_DATA_DIR / ".step06-background-review-cache"
+    previous_manifest: dict[str, Any] = {}
+    if output_path.is_file():
+        try:
+            loaded_manifest = load_json(output_path)
+            if isinstance(loaded_manifest, dict):
+                previous_manifest = loaded_manifest
+        except (OSError, ValueError):
+            previous_manifest = {}
+    resume = bool(
+        force
+        and previous_manifest.get("status") == "REVIEW_ERROR"
+        and cache_root.is_dir()
+    )
+    if not force and (
+        output_path.exists()
+        or any((RUN_DATA_DIR / name).exists() for name in image_names)
+    ):
+        raise FileExistsError("Step 06 outputs already exist. Use --force to regenerate or resume review.")
 
+    previous_scenes = {
+        item.get("scene_id"): item
+        for item in previous_manifest.get("scenes", [])
+        if isinstance(item, dict) and isinstance(item.get("scene_id"), str)
+    }
     scene_results: list[dict[str, Any]] = []
-    attempt_history: list[dict[str, Any]] = []
+    attempt_history: list[dict[str, Any]] = (
+        list(previous_manifest.get("attempt_history", [])) if resume
+        and isinstance(previous_manifest.get("attempt_history"), list) else []
+    )
     selected_images: list[tuple[Path, Path]] = []
+    selected_indices: set[int] = set()
     final_status = "PASS"
+
     with tempfile.TemporaryDirectory(prefix=".step06-backgrounds-", dir=RUN_DATA_DIR) as temp_name:
         staging = Path(temp_name)
         for index, (scene_id, narration) in enumerate(scenes):
             scene_number = index + 1
+            final_image = RUN_DATA_DIR / image_names[index]
+
+            # A scene selected before a reviewer error is already safely persisted.
+            previous_scene = previous_scenes.get(scene_id, {}) if resume else {}
+            if (
+                previous_scene.get("status") in ("PASS", "BEST_EFFORT")
+                and final_image.is_file()
+                and final_image.stat().st_size >= 500
+            ):
+                scene_results.append(previous_scene)
+                selected_indices.add(index)
+                if previous_scene.get("status") == "BEST_EFFORT":
+                    final_status = "BEST_EFFORT"
+                continue
+
+            scene_cache = cache_root / f"scene_{scene_number:02d}"
+            scene_cache.mkdir(parents=True, exist_ok=True)
             candidate_records: list[dict[str, Any]] = []
             previous_context = scenes[index - 1][1][:240] if index > 0 else ""
             next_context = scenes[index + 1][1][:240] if index + 1 < len(scenes) else ""
+            review_error: dict[str, Any] | None = None
+
             for attempt in range(1, max_attempts + 1):
-                candidate_dir = staging / f"scene_{scene_number:02d}_attempt_{attempt:02d}"
-                candidate_dir.mkdir(parents=True, exist_ok=True)
-                source_path = candidate_dir / "source.png"
-                candidate_path = candidate_dir / image_names[index]
-                print(
-                    f"[Step 06][Generate] scene {scene_number}/{len(scenes)} {scene_id}, "
-                    f"attempt {attempt}/{max_attempts}",
-                    flush=True,
-                )
-                generate_one(
-                    paths["ONNXSTREAM_BIN"], paths["ONNXSTREAM_MODEL_DIR"],
-                    scene_id, narration, source_path, attempt, settings,
-                )
-                background_image(source_path, candidate_path, settings)
-                source_path.unlink(missing_ok=True)
+                candidate_path = scene_cache / f"attempt_{attempt:02d}.jpg"
+                state_path = scene_cache / f"attempt_{attempt:02d}.json"
+
                 if not candidate_path.is_file() or candidate_path.stat().st_size < 500:
-                    raise RuntimeError(f"Scene {scene_id} image was not generated correctly.")
-                try:
-                    review = review_candidate(
-                        paths["LLAMA_MTMD_CLI"], paths["STEP06_GEMMA_MODEL"],
-                        paths["STEP06_GEMMA_MMPROJ"], candidate_path, scene_id,
-                        narration, previous_context, next_context, settings,
-                    )
-                except Exception as exc:
-                    error_review = {
-                        "scene_id": scene_id, "status": "ERROR", "score": 0,
-                        "reason": f"Gemma review runtime error: {type(exc).__name__}: {exc}"[:800],
-                    }
-                    attempt_history.append({"scene_id": scene_id, "attempt": attempt, **error_review})
-                    scene_results.append({
-                        "scene_id": scene_id, "status": "REVIEW_ERROR",
-                        "attempts": attempt, "selected_attempt": None,
-                        "review": error_review,
-                    })
-                    final_status = "REVIEW_ERROR"
+                    candidate_path.unlink(missing_ok=True)
+                    with tempfile.TemporaryDirectory(
+                        prefix=f".step06-scene-{scene_number:02d}-",
+                        dir=staging,
+                    ) as attempt_temp:
+                        attempt_dir = Path(attempt_temp)
+                        source_path = attempt_dir / "source.png"
+                        generated_path = attempt_dir / image_names[index]
+                        print(
+                            f"[Step 06][Generate] scene {scene_number}/{len(scenes)} {scene_id}, "
+                            f"attempt {attempt}/{max_attempts}",
+                            flush=True,
+                        )
+                        generate_one(
+                            paths["ONNXSTREAM_BIN"], paths["ONNXSTREAM_MODEL_DIR"],
+                            scene_id, narration, source_path, attempt, settings,
+                        )
+                        background_image(source_path, generated_path, settings)
+                        if not generated_path.is_file() or generated_path.stat().st_size < 500:
+                            raise RuntimeError(f"Scene {scene_id} image was not generated correctly.")
+                        with Image.open(generated_path) as image:
+                            image.verify()
+                        shutil.copy2(generated_path, candidate_path)
+
+                stored_review: dict[str, Any] | None = None
+                if state_path.is_file():
+                    try:
+                        state = load_json(state_path)
+                        if (
+                            isinstance(state, dict)
+                            and state.get("scene_id") == scene_id
+                            and state.get("attempt") == attempt
+                            and state.get("status") in ("PASS", "FAIL")
+                            and isinstance(state.get("score"), int)
+                        ):
+                            stored_review = state
+                    except (OSError, ValueError):
+                        stored_review = None
+
+                if stored_review is None:
                     print(
-                        f"[Step 06][Verify] REVIEW_ERROR on {scene_id}; stopping scene processing.",
+                        f"[Step 06][Verify] {scene_id} attempt {attempt}/{max_attempts}",
                         flush=True,
                     )
-                    break
+                    try:
+                        review = review_candidate(
+                            paths["LLAMA_MTMD_CLI"], paths["STEP06_GEMMA_MODEL"],
+                            paths["STEP06_GEMMA_MMPROJ"], candidate_path, scene_id,
+                            narration, previous_context, next_context, settings,
+                        )
+                    except Exception as exc:
+                        review_error = {
+                            "scene_id": scene_id,
+                            "status": "ERROR",
+                            "score": 0,
+                            "reason": f"Gemma review runtime error: {type(exc).__name__}: {exc}"[:800],
+                        }
+                        attempt_history.append({
+                            "scene_id": scene_id, "attempt": attempt, **review_error,
+                        })
+                        break
+                    stored_review = {"attempt": attempt, **review}
+                    state_path.write_text(
+                        json.dumps(
+                            {"scene_id": scene_id, "attempt": attempt, **review},
+                            ensure_ascii=False,
+                            indent=2,
+                        ) + "\n",
+                        encoding="utf-8",
+                    )
+                    attempt_history.append({"scene_id": scene_id, **stored_review})
+                else:
+                    print(
+                        f"[Step 06][Resume] Reusing {scene_id} attempt {attempt} "
+                        f"review ({stored_review['status']}, score={stored_review['score']}).",
+                        flush=True,
+                    )
 
-                record = {"attempt": attempt, **review}
-                attempt_history.append({"scene_id": scene_id, **record})
                 candidate_records.append({
-                    "attempt": attempt, "score": review["score"],
-                    "status": review["status"], "reason": review["reason"],
+                    "attempt": attempt,
+                    "score": int(stored_review["score"]),
+                    "status": str(stored_review["status"]),
+                    "reason": str(stored_review.get("reason") or ""),
                     "path": candidate_path,
                 })
                 print(
                     f"[Step 06][Verify] {scene_id} attempt {attempt}: "
-                    f"{review['status']} score={review['score']} ({review['reason']})",
+                    f"{stored_review['status']} score={stored_review['score']} "
+                    f"({stored_review.get('reason', '')})",
                     flush=True,
                 )
-                if review["status"] == "PASS":
+                if stored_review["status"] == "PASS":
                     break
 
-            if final_status == "REVIEW_ERROR":
+            if review_error is not None:
+                scene_results.append({
+                    "scene_id": scene_id,
+                    "status": "REVIEW_ERROR",
+                    "attempts": len(candidate_records) + 1,
+                    "selected_attempt": None,
+                    "review": review_error,
+                })
+                final_status = "REVIEW_ERROR"
+                print(
+                    f"[Step 06][Verify] REVIEW_ERROR on {scene_id}; "
+                    "candidate image and prior scene outputs are preserved for --force resume.",
+                    flush=True,
+                )
                 break
+
             if not candidate_records:
                 raise RuntimeError(f"No generated image candidate exists for scene {scene_id}.")
             passing = next((item for item in candidate_records if item["status"] == "PASS"), None)
             selected = passing or max(candidate_records, key=lambda item: item["score"])
-            destination = staging / image_names[index]
-            shutil.copy2(selected["path"], destination)
-            selected_images.append((destination, RUN_DATA_DIR / image_names[index]))
+            staged_selected = staging / image_names[index]
+            shutil.copy2(selected["path"], staged_selected)
+            selected_images.append((staged_selected, final_image))
+            selected_indices.add(index)
             scene_status = "PASS" if passing else "BEST_EFFORT"
             if not passing:
                 final_status = "BEST_EFFORT"
@@ -421,23 +524,27 @@ def generate(force: bool = False) -> None:
                 flush=True,
             )
 
-        if final_status != "REVIEW_ERROR" and len(selected_images) != len(scenes):
+            # The selected image is staged; discard all temporary candidates for this scene.
+            shutil.rmtree(scene_cache, ignore_errors=True)
+
+        if final_status != "REVIEW_ERROR" and len(selected_indices) != len(scenes):
             raise RuntimeError("Step 06 did not produce a complete image set.")
 
         manifest = {
             "status": final_status,
             "attempts_per_scene_max": max_attempts,
             "scene_count": len(scenes),
-            "completed_scene_count": len(selected_images),
+            "completed_scene_count": len(selected_indices),
             "engine": str(settings["engine"]["name"]),
             "model": str(settings["engine"]["model_id"]),
             "review_model": str(settings["review"]["model_name"]),
             "review_threshold": pass_score,
+            "resume_available": final_status == "REVIEW_ERROR",
             "scenes": scene_results,
             "attempt_history": attempt_history,
             "images": [
                 [scenes[i][0], image_names[i]]
-                for i in range(len(selected_images))
+                for i in range(len(scenes)) if i in selected_indices
             ],
         }
         staged_manifest = staging / output_path.name
@@ -449,7 +556,7 @@ def generate(force: bool = False) -> None:
         installed: list[Path] = []
         staged_files = selected_images + [(staged_manifest, output_path)]
         try:
-            if force:
+            if force and not resume:
                 for _, destination in staged_files:
                     if destination.exists():
                         backup = staging / f"{destination.name}.bak"
@@ -466,9 +573,12 @@ def generate(force: bool = False) -> None:
                     os.replace(backup, destination)
             raise
 
+    if final_status != "REVIEW_ERROR":
+        shutil.rmtree(cache_root, ignore_errors=True)
+
     print(
         f"[Step 06] Complete: status={final_status}, "
-        f"{len(selected_images)}/{len(scenes)} scene backgrounds selected.",
+        f"{len(selected_indices)}/{len(scenes)} scene backgrounds selected.",
         flush=True,
     )
 
