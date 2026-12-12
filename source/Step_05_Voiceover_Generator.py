@@ -564,7 +564,7 @@ def detect_silence_edges(path: Path, threshold_db: float = -45.0, min_silence: f
     starts = [float(x) for x in re.findall(r"silence_start:\s*([0-9.]+)", result.stderr)]
     ends = [float(x) for x in re.findall(r"silence_end:\s*([0-9.]+)", result.stderr)]
     leading = ends[0] if starts and starts[0] <= 0.03 and ends else 0.0
-    trailing = max(0.0, duration - starts[-1]) if starts and starts[-1] > leading else 0.0
+    trailing = max(0.0, duration - starts[-1]) if len(starts) > len(ends) and starts[-1] > leading else 0.0
     if duration - leading - trailing < 0.15:
         return 0.0, 0.0
     return min(leading, duration * 0.25), min(trailing, duration * 0.25)
