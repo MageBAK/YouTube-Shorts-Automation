@@ -265,7 +265,7 @@ def review_candidate(
         "--threads", str(max(1, min(int(review_settings["max_threads"]), os.cpu_count() or 1))),
         "--n-predict", str(int(review_settings["max_prediction_tokens"])), "--temp", "0",
         "--jinja", "--no-warmup",
-        "--log-disable", "--no-display-prompt", "--no-show-timings",
+        "--log-disable", "--no-show-timings",
     ]
     if bool(review_settings.get("no_mmproj_offload", False)):
         command.append("--no-mmproj-offload")
@@ -489,8 +489,8 @@ def generate(force: bool = False) -> None:
                 })
                 final_status = "REVIEW_ERROR"
                 print(
-                    f"[Step 06][Verify] REVIEW_ERROR on {scene_id}; "
-                    "candidate image and prior scene outputs are preserved for --force resume.",
+                    f"[Step 06][Verify] REVIEW_ERROR on {scene_id}: {review_error['reason']}\n"
+                    "[Step 06][Verify] candidate image and prior scene outputs are preserved for --force resume.",
                     flush=True,
                 )
                 break
