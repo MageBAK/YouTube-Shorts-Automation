@@ -1,0 +1,138 @@
+name: YouTube Shorts Automation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: youtube-shorts-automation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  collect-candidates:
+    name: Run Step 01 | Candidate Collection
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      run_id: ${{ steps.dispatch.outputs.run_id }}
+    steps:
+      - name: Dispatch and wait for Step 01
+        id: dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GH_REF: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          workflow="Step_01_Collect_Candidates.yml"
+          endpoint="repos/$GH_REPO/actions/workflows/$workflow/runs?branch=$GH_REF&per_page=1"
+          before="$(gh api "$endpoint" --jq '.workflow_runs[0].id // 0')"
+          gh workflow run "$workflow" --ref "$GH_REF"
+
+          run_id=""
+          for attempt in $(seq 1 60); do
+            candidate="$(gh api "$endpoint" --jq '.workflow_runs[0].id // 0')"
+            if [ "$candidate" -gt "$before" ]; then
+              run_id="$candidate"
+              break
+            fi
+            sleep 5
+          done
+          if [ -z "$run_id" ]; then
+            echo "::error::Timed out waiting for the Step 01 workflow run to appear."
+            exit 1
+          fi
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          if ! gh run watch "$run_id" --exit-status --interval 15; then
+            gh run view "$run_id" --log-failed || true
+            exit 1
+          fi
+          echo "Step 01 completed successfully (run $run_id)."
+
+  generate-titles:
+    name: Run Step 02 | Title and Thumbnail
+    needs: collect-candidates
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    outputs:
+      run_id: ${{ steps.dispatch.outputs.run_id }}
+    steps:
+      - name: Dispatch and wait for Step 02
+        id: dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GH_REF: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          workflow="Step_02_Title_Generator.yml"
+          endpoint="repos/$GH_REPO/actions/workflows/$workflow/runs?branch=$GH_REF&per_page=1"
+          before="$(gh api "$endpoint" --jq '.workflow_runs[0].id // 0')"
+          gh workflow run "$workflow" --ref "$GH_REF"
+
+          run_id=""
+          for attempt in $(seq 1 60); do
+            candidate="$(gh api "$endpoint" --jq '.workflow_runs[0].id // 0')"
+            if [ "$candidate" -gt "$before" ]; then
+              run_id="$candidate"
+              break
+            fi
+            sleep 5
+          done
+          if [ -z "$run_id" ]; then
+            echo "::error::Timed out waiting for the Step 02 workflow run to appear."
+            exit 1
+          fi
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          if ! gh run watch "$run_id" --exit-status --interval 15; then
+            gh run view "$run_id" --log-failed || true
+            exit 1
+          fi
+          echo "Step 02 completed successfully (run $run_id)."
+
+  generate-script:
+    name: Run Step 03 | Script Generation
+    needs: generate-titles
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    outputs:
+      run_id: ${{ steps.dispatch.outputs.run_id }}
+    steps:
+      - name: Dispatch and wait for Step 03
+        id: dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GH_REF: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          workflow="Step_03_Script_Generation.yml"
+          endpoint="repos/$GH_REPO/actions/workflows/$workflow/runs?branch=$GH_REF&per_page=1"
+          before="$(gh api "$endpoint" --jq '.workflow_runs[0].id // 0')"
+          gh workflow run "$workflow" --ref "$GH_REF"
+
+          run_id=""
+          for attempt in $(seq 1 60); do
+            candidate="$(gh api "$endpoint" --jq '.workflow_runs[0].id // 0')"
+            if [ "$candidate" -gt "$before" ]; then
+              run_id="$candidate"
+              break
+            fi
+            sleep 5
+          done
+          if [ -z "$run_id" ]; then
+            echo "::error::Timed out waiting for the Step 03 workflow run to appear."
+            exit 1
+          fi
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          if ! gh run watch "$run_id" --exit-status --interval 15; then
+            gh run view "$run_id" --log-failed || true
+            exit 1
+          fi
+          echo "Step 03 completed successfully (run $run_id)."
