@@ -489,4 +489,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    from step_logging import run_with_report
+    run_with_report("07", "Music_Generator", main)
+
