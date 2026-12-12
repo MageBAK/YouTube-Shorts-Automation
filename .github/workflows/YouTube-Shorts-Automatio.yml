@@ -49,7 +49,7 @@ jobs:
           if [[ -n "${{ inputs.category_id }}" ]]; then
             args+=(--category-id "${{ inputs.category_id }}")
           fi
-          python source/Step_01_Collect_Candidates.py "${args[@]}" --output "$RUN_DATA_DIR/YouTube-Shorts-Automatio.json"
+          python source/YouTube-Shorts-Automatio.py "${args[@]}" --output "$RUN_DATA_DIR/YouTube-Shorts-Automatio.json"
 
       - name: Upload collected candidates
         uses: actions/upload-artifact@v4
