@@ -246,3 +246,24 @@ jobs:
       - name: Propagate Title Pipeline Failure
         if: always() && steps.run_step02.outcome != 'success'
         run: exit 1
+
+      - name: Persist Step 02 execution report on success or failure
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT_PATH="$RUN_DATE/Step_02_Title_Generator_report.json"
+          if [ ! -s "$REPORT_PATH" ]; then
+            echo "No Step 02 execution report was produced."
+            exit 0
+          fi
+          git add -- "$REPORT_PATH"
+          if git diff --cached --quiet; then
+            echo "Step 02 execution report is already saved."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet -m "Save Step 02 execution report"
+          git pull --quiet --rebase origin "$GITHUB_REF_NAME"
+          git push --quiet origin "HEAD:$GITHUB_REF_NAME"
