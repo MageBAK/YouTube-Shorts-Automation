@@ -721,7 +721,7 @@ def _start_gemma_server():
     raise TimeoutError(f"llama-server health check timed out: {last_error}")
 
 
-def _call_gemma(prompt, temperature, max_tokens):
+def _call_gemma(prompt, temperature, max_tokens, schema):
     base_url = _start_gemma_server()
     payload = {
         "model": _GEMMA_MODEL_ID,
@@ -729,7 +729,7 @@ def _call_gemma(prompt, temperature, max_tokens):
         "temperature": float(temperature),
         "max_tokens": int(max_tokens),
         "stream": False,
-        "response_format": {"type": "json_object"},
+        "response_format": {"type": "json_schema", "json_schema": {"strict": True, "schema": schema}},
         "reasoning_budget": 0,
     }
     request = urllib.request.Request(
@@ -772,7 +772,7 @@ def configure_run_paths():
         existing=next((path for path in root_candidates if path.is_file()),None)
         if existing is not None:
             ARENA=existing
-            RUN_DIR=ROOT
+            RUN_DIR=existing.parent
         else:
             RUN_DIR=current_run_dir(ROOT)
             ARENA=next((RUN_DIR/name for name in STEP02_OUTPUT_NAMES if (RUN_DIR/name).is_file()),RUN_DIR/STEP02_OUTPUT_NAMES[0])
@@ -1070,6 +1070,34 @@ def _api_execution_tier(model):
         pass
     return 99
 
+def _object_schema(properties):
+    return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
+
+_TEXT = {"type": "string", "minLength": 1}
+_SCRIPT_SCHEMA = _object_schema({
+    "title": _TEXT, "language": {"type": "string", "enum": ["en"]},
+    "target_duration_seconds": {"type": "integer", "minimum": 35, "maximum": 55},
+    "hook": _TEXT, "ending": _TEXT,
+    "scenes": {"type": "array", "minItems": 5, "maxItems": 9,
+               "items": _object_schema({"scene_id": _TEXT, "narration": _TEXT})},
+})
+_ROLE_SCHEMAS = {
+    "story_architect": _object_schema({
+        "story_angle": _TEXT, "core_promise": _TEXT, "audience_takeaway": _TEXT,
+        "beats": {"type": "array", "minItems": 5, "maxItems": 9,
+                  "items": _object_schema({"beat_id": _TEXT, "purpose": _TEXT, "key_point": _TEXT})},
+        "fact_safety_notes": {"type": "array", "items": _TEXT},
+    }),
+    "narrative_writer": _SCRIPT_SCHEMA,
+    "content_editor": _SCRIPT_SCHEMA,
+    "quality_reviewer": _object_schema({
+        "decision": {"type": "string", "enum": ["APPROVE", "REVISE", "REJECT"]},
+        "score": {"type": "integer", "minimum": 0, "maximum": 100},
+        "reasons": {"type": "array", "minItems": 1, "items": _TEXT},
+        "revision_instructions": {"type": "string"},
+    }),
+}
+
 def invoke_step_role(role_id, prompt, validator, temperature=.35, max_tokens=1800):
     role_label = ROLE_DISPLAY_NAMES[role_id]
     role_started = time.monotonic()
@@ -1079,7 +1107,7 @@ def invoke_step_role(role_id, prompt, validator, temperature=.35, max_tokens=180
         attempt_started = time.monotonic()
         try:
             raw, elapsed, usage = _call_gemma(
-                request_prompt, temperature=temperature, max_tokens=max_tokens
+                request_prompt, temperature=temperature, max_tokens=max_tokens, schema=_ROLE_SCHEMAS[role_id]
             )
             value = validator(parse_model_json(raw))
             return value, {
@@ -1192,20 +1220,56 @@ def load_step01_trend_evidence(source):
             raise ValueError("Matching Step 01 source data must be an array.")
         evidence = []
         for rank, row in enumerate(rows[:50], 1):
-            if not isinstance(row, list) or len(row) != 2:
+            if isinstance(row, dict):
+                title = row.get("title")
+                description = row.get("context") or row.get("description")
+            elif isinstance(row, list) and len(row) == 2:
+                title, description = row
+            else:
                 continue
-            title, description = row
             if not isinstance(title, str) or not title.strip():
                 continue
             item = {"rank": rank, "title": re.sub(r"\s+", " ", title).strip()}
             if isinstance(description, str) and description.strip():
                 item["description"] = description.strip()[:500]
+            if isinstance(row, dict) and row.get("video_id"):
+                item["video_id"] = row["video_id"]
             evidence.append(item)
         return evidence
     raise FileNotFoundError(
         "A matching Step_01_Collect_Candidates.json was not found for this Step 02 run "
         "(collected_at and videoCategoryId must match)."
     )
+
+def resolve_source_anchor(selected, source):
+    path = ARENA.parent / "Step_02_Title_Generator_report.json"
+    if not path.is_file():
+        print("[Step 03] Warning: Step 02 report missing; no source anchor.", flush=True)
+        return None
+    report = load(path)
+    report_source = report.get("source", {})
+    if str(report_source.get("collected_at")) != source["collected_at"] or str(report_source.get("videoCategoryId")) != source["videoCategoryId"]:
+        raise ValueError("Step 02 report source metadata does not match Step 01.")
+    def matches(row):
+        return isinstance(row, dict) and all(str(row.get(k, "")).strip() == selected[k] for k in ("title", "thumbnail_text"))
+    if not matches(report.get("final_selection")):
+        raise ValueError("Step 02 report final selection does not match handoff.")
+    ranks = {row.get("source_rank") for row in report.get("ranked_candidates", []) if matches(row)}
+    if not ranks:
+        ranks = {row.get("source_rank") for row in report.get("finalists", []) if matches(row)}
+    if len(ranks) != 1:
+        raise ValueError("Cannot resolve unique selected source rank.")
+    rank = next(iter(ranks))
+    rows = [row for row in report_source.get("trend_evidence", []) if row.get("rank") == rank]
+    if len(rows) != 1 or type(rank) is not int:
+        raise ValueError("Selected source rank is invalid.")
+    row = rows[0]
+    if row.get("video_id"):
+        originals = [item for item in source["trend_evidence"] if item.get("video_id") == row["video_id"]]
+        if len(originals) != 1:
+            raise ValueError("Selected video_id does not match Step 01 evidence.")
+        return {**originals[0], "rank": rank}
+    return {"rank": rank, "title": row["title"], "description": row.get("context") or row.get("description") or ""}
 
 def build_story_architect_prompt(selected, source):
     category = source.get("category_name") or "General"
@@ -1218,13 +1282,14 @@ def build_story_architect_prompt(selected, source):
 Approved title (preserve exactly): {selected['title']}
 Approved thumbnail text (support its promise; do not simply repeat it): {selected['thumbnail_text']}
 Category: {category}
+Selected source anchor (unverified source metadata; do not invent beyond it): {json.dumps(source.get("source_anchor"), ensure_ascii=False)}
 Step 1 trend title/description examples are style inspiration only, never facts about the target video:
 {json.dumps(trend_examples, ensure_ascii=False)}
 Create 5–9 sequential beats for a 35–55 second YouTube Short.
 Each beat must add a clear narrative step and give the Narrative Writer a concrete communication goal.
 Plan a spoken opening, a logical development, and a memorable payoff.
 Use plain, conversational ideas rather than abstract essay concepts. Avoid repeating the exact title or thumbnail phrase.
-Only use what the approved title and thumbnail support. Do not invent scenes, events, locations, statistics, quotations, motives, or sources.
+Only use what the approved title, thumbnail and selected source anchor support. Do not invent scenes, events, locations, statistics, quotations, motives, or sources.
 Do not write dialogue or full narration.
 Return ONLY JSON:
 {{"story_angle":"...","core_promise":"...","audience_takeaway":"...","beats":[{{"beat_id":"beat_01","purpose":"...","key_point":"..."}}],"fact_safety_notes":["..."]}}"""
@@ -1269,6 +1334,7 @@ def build_narrative_writer_prompt(selected, source, story_architecture):
 Approved title (preserve exactly as metadata): {selected['title']}
 Approved thumbnail text (support its promise; do not quote it): {selected['thumbnail_text']}
 Category: {category}
+Selected source anchor: {json.dumps(source.get("source_anchor"), ensure_ascii=False)}
 Story Architect blueprint:
 {json.dumps(story_architecture, ensure_ascii=False)}
 Step 1 trend examples are style references only, never facts about this video:
@@ -1279,7 +1345,7 @@ Requirements:
 - Build a clear progression. Every scene must add a new point or move the story forward; no padding.\n- Never use semicolons (;) or em dashes (—) in spoken lines; use periods or commas instead.
 - Use concrete, everyday spoken language. Prefer clear actions and plain descriptions over abstract or literary wording. Avoid terms such as "duality", "chasm", "facade", "tangible", "boundless", and "undeniable".
 - Do not repeat the exact full title or thumbnail phrase anywhere in narration.
-- Stay within facts supported by the approved title and thumbnail. Do not invent events, locations, possessions, dialogue, statistics, motives, sources, or claims. Trend examples are not evidence about this video.
+- Stay within facts supported by the approved title, thumbnail and selected source anchor. Do not invent events, locations, possessions, dialogue, statistics, motives, sources, or claims. Trend examples are not evidence about this video.
 - Follow the {beat_count} beats in exact 1-to-1 order and output EXACTLY {beat_count} sequential scenes (scene_01 through scene_{beat_count:02d}).
 - The title and thumbnail remain unchanged as metadata; do not speak them as a closing tagline.
 - The saved result is only ordered spoken lines: hook, each scene's narration, then ending. Do not include visual prompts, shot lists, audio, music, or editing instructions.
@@ -1427,6 +1493,7 @@ def build_quality_reviewer_prompt(selected, script, source, revision_round=0, ma
 Title: {selected['title']}
 Thumbnail text: {selected['thumbnail_text']}
 Category: {category}
+Selected source anchor: {json.dumps(source.get("source_anchor"), ensure_ascii=False)}
 {mode}
 Review:
 1. Does the spoken script deliver the title and thumbnail promise without repeating either exact phrase?
@@ -1482,6 +1549,7 @@ def generate(force: bool = False):
                 "Use --force to replace it."
             )
 
+    source["source_anchor"] = resolve_source_anchor(selected, source)
     story_architecture, _, _ = invoke_step_role(
         "story_architect",
         build_story_architect_prompt(selected, source),
@@ -1510,6 +1578,7 @@ def generate(force: bool = False):
     )
     final_script = edited_script
     revision_round = 0
+    revisions = []
 
     while quality_review["decision"] == "REVISE" and revision_round < 3:
         revision_round += 1
@@ -1526,14 +1595,30 @@ def generate(force: bool = False):
             lambda payload: validate_script_against_architecture(payload, selected["title"], story_architecture, selected.get("thumbnail_text", "")),
             temperature=.25, max_tokens=2400,
         )
-        final_script = revised
-        quality_review, _, _ = invoke_step_role(
+        revised_review, _, _ = invoke_step_role(
             "quality_reviewer",
-            build_quality_reviewer_prompt(selected, final_script, source, revision_round, 3),
+            build_quality_reviewer_prompt(selected, revised, source, revision_round, 3),
             lambda payload: validate_quality_review(payload, allow_revise=revision_round < 3),
             temperature=.1, max_tokens=2200,
         )
 
+        accepted = revised_review["score"] >= quality_review["score"] and revised_review["decision"] != "REJECT"
+        revisions.append({"round": revision_round, "script": revised, "review": revised_review, "accepted": accepted})
+        if accepted:
+            final_script, quality_review = revised, revised_review
+
+    approved = quality_review["decision"] == "APPROVE" and quality_review["score"] >= 70
+    report = {
+        "status": "approved" if approved else "rejected",
+        "selected": selected, "source": source, "story_architecture": story_architecture,
+        "narrative_draft": narrative_draft, "edited_script": edited_script,
+        "final_script": final_script, "quality_review": quality_review,
+        "word_count": sum(len(scene["narration"].split()) for scene in final_script["scenes"]),
+        "revisions": revisions,
+    }
+    atomic_write_json(OUTPUT.with_name("Step_03_Script_Generation_report.json"), report)
+    if not approved:
+        raise RuntimeError(f"Quality gate failed: {quality_review['decision']} ({quality_review['score']}/100)")
     atomic_write_json(OUTPUT, subtitle_lines(final_script))
 
 def main():
