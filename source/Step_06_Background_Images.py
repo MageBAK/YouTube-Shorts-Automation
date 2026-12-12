@@ -408,7 +408,8 @@ def generate(force: bool = False) -> None:
                         generated_path = attempt_dir / image_names[index]
                         print(
                             f"[Step 06][Generate] scene {scene_number}/{len(scenes)} {scene_id}, "
-                            f"attempt {attempt}/{max_attempts}",
+                            f"attempt {attempt}/{max_attempts}"
+                            + (" (using revised prompt)" if next_prompt else ""),
                             flush=True,
                         )
                         generate_one(
