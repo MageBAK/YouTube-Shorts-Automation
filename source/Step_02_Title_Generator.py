@@ -1550,89 +1550,6 @@ def validate_post_refiner_candidates(rows, locked_title, source_titles=()):
     return accepted, rule_rejections
 
 
-def best_passing_candidate(rows, title_type):
-    """Select an automatic-pass or safe Pending Partial Lock candidate."""
-    candidates = []
-    for row in rows:
-        evaluation = row.get("evaluation", {})
-        if row.get("type") != title_type or not isinstance(evaluation, dict) or evaluation.get("semantic_duplicate") is True:
-            continue
-        scores = evaluation.get("scores", {})
-        gates = evaluation.get("hard_gates", {})
-        total = scores.get("total")
-        if isinstance(total, bool) or not isinstance(total, int):
-            continue
-
-        if evaluation.get("passed_hard_gates") is True and evaluation.get("score_pass") is True:
-            lock_status = "locked"
-        else:
-            content = gates.get("content_alignment")
-            thumbnail = gates.get("thumbnail_non_overlap")
-            expectation = gates.get("expectation_matching")
-            thumbnail_result = row.get("thumbnail_gate", {}).get("status")
-            pending_gates = [
-                gate for gate, status in (
-                    ("content_alignment", content),
-                    ("thumbnail_non_overlap", thumbnail),
-                )
-                if status == "pending"
-            ]
-            # Partial Lock is an internal generation-state lock, not a final winner:
-            # all non-pending gates must pass, at least one gate must be pending,
-            # and the normalized score must meet PARTIAL_LOCK_MIN_SCORE (85).
-            # No AI-selected overall winner exists; Python selects independently by title type.
-            safe_pending = (
-                total >= PARTIAL_LOCK_MIN_SCORE
-                and bool(pending_gates)
-                and content in {"pass", "pending"}
-                and thumbnail in {"pass", "pending"}
-                and expectation == "pass"
-                and thumbnail_result == thumbnail
-            )
-            if not safe_pending:
-                continue
-            lock_status = "partial_lock"
-
-        candidates.append({
-            **row,
-            "hard_gate_pass": lock_status == "locked",
-            "lock_status": lock_status,
-            "pending_gates": [
-                gate for gate, status in evaluation.get("hard_gates", {}).items()
-                if status == "pending"
-            ],
-            "total_score": total,
-            "length_score": row.get("length_score", 0),
-        })
-    ranked = stable_candidate_sort(candidates)
-    return ranked[0] if ranked else None
-
-
-def is_selection_eligible(row: dict[str, Any]) -> bool:
-    """Allow pending, but never failed, Hard Gates for automatic winner selection."""
-    evaluation = row.get("evaluation")
-    if not isinstance(evaluation, dict) or evaluation.get("semantic_duplicate") is True:
-        return False
-    scores = evaluation.get("scores")
-    gates = evaluation.get("hard_gates")
-    thumbnail_gate_result = row.get("thumbnail_gate")
-    if not isinstance(scores, dict) or not isinstance(gates, dict):
-        return False
-    if not isinstance(thumbnail_gate_result, dict):
-        return False
-    total = scores.get("total")
-    if isinstance(total, bool) or not isinstance(total, int) or total < 75:
-        return False
-    thumbnail_status = thumbnail_gate_result.get("status")
-    return (
-        gates.get("content_alignment") in {"pass", "pending"}
-        and gates.get("thumbnail_non_overlap") in {"pass", "pending"}
-        and gates.get("expectation_matching") == "pass"
-        and thumbnail_status in {"pass", "pending"}
-        and gates.get("thumbnail_non_overlap") == thumbnail_status
-    )
-
-
 
 def _candidate_evaluator_response_schema() -> dict[str, Any]:
     score_properties = {
@@ -2742,6 +2659,12 @@ def run_pipeline() -> dict[str, Any]:
             [data["final_selection"]["title"], data["final_selection"]["thumbnail_text"]],
             compact=True,
         )
+        focus_source = data.get("final_selection", {}).get("focus_source")
+        if not isinstance(focus_source, dict):
+            raise ValueError("Selected Step 02 candidate has no focus_source.")
+        source_output = OUTPUT.with_name(f"{OUTPUT.stem}_source.json")
+        atomic_save_json(source_output, focus_source)
+        print(f"[Step 02] Source handoff saved: {source_output.name}", flush=True)
     else:
         atomic_save_json(OUTPUT, {
             "status": "generation_failed",
