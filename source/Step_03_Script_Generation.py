@@ -388,7 +388,7 @@ def load_step01_trend_evidence(source):
                 continue
             item = {"rank": rank, "title": re.sub(r"\s+", " ", title).strip()}
             if isinstance(description, str) and description.strip():
-                item["description"] = description.strip()[:500]
+                item["description"] = description.strip()
             if isinstance(row, dict) and row.get("video_id"):
                 item["video_id"] = row["video_id"]
             evidence.append(item)
@@ -500,6 +500,7 @@ Story Architect blueprint:
 Step 1 trend examples are style references only, never facts about this video:
 {json.dumps(trend_examples, ensure_ascii=False)}
 Requirements:
+- Paraphrase source metadata in original language; never copy eight consecutive source words. Use concrete details explicitly supported by the source. Treat truncated phrases as incomplete evidence; omit unknown details rather than guessing or padding with vague descriptions.
 - Write 95–145 spoken words in natural US English; aim for 105–125 words for about 45 seconds.
 - Scene narration is the entire spoken script. Put the exact hook sentence at the start of scene_01 and the exact ending sentence at the end of the final scene. The hook/ending fields are metadata copies of those spoken sentences; do not omit them from scenes or speak them twice.
 - Follow the four acts: immediate hook, escalating supported contrast, strongest supported moment, memorable payoff. Avoid diary-style And then / Next transitions. End with a specific callback, contrast or natural question, never a generic perfect-day summary. Avoid repeating descriptive adjectives or salient content words three or more times. Read aloud mentally: short complete sentences, natural breaths, varied rhythm, no fragments or literary filler.\n- Never use semicolons (;) or em dashes (—) in spoken lines; use periods or commas instead.
@@ -526,6 +527,7 @@ Approved title (preserve exactly as metadata): {selected['title']}
 Approved thumbnail text (support its promise; do not quote it): {selected.get('thumbnail_text') or "(not supplied)"}
 Selected source anchor: {json.dumps((source or {}).get("source_anchor"), ensure_ascii=False)}
 {revision}
+- Paraphrase source metadata; never copy eight consecutive source words. Replace vague descriptions with supported concrete details, or omit them if the source is incomplete.
 - Read every line aloud mentally. Remove awkward fragments, repeated descriptive words (three or more uses), generic superlatives, diary-style transitions and literary filler. Preserve the four-act progression. Finish with a specific supported callback, contrast or natural question, not a generic summary.
 - Keep 95–145 spoken words; aim for 105–125. Add no filler.\n- Never use semicolons (;) or em dashes (—) in spoken lines; use periods or commas instead.
 - The first scene narration must begin with the exact hook sentence. The final scene narration must end with the exact ending sentence. Hook and ending metadata must match the spoken scene text exactly.
@@ -627,13 +629,24 @@ def subtitle_lines(script: dict[str, Any]) -> list[str]:
         scenes[0] = scenes[0][len(hook):].strip()
     if scenes and scenes[-1].endswith(ending):
         scenes[-1] = scenes[-1][:-len(ending)].strip()
+    # Keep the downstream scene-array contract; Step 04 handles display wrapping.
     return [hook, *(line for line in scenes if line), ending]
 
 
 def validate_script_against_architecture(
-    payload, selected_title, story_architecture, thumbnail_text=""
+    payload, selected_title, story_architecture, thumbnail_text="", source_anchor=None
 ):
     script = normalize(payload, selected_title, thumbnail_text)
+    def tokens(text):
+        return re.findall(r"[a-z0-9]+", str(text).lower())
+    spoken = tokens(" ".join(scene["narration"] for scene in script["scenes"]))
+    anchor = source_anchor or {}
+    for field in ("title", "description"):
+        original = tokens(anchor.get(field, ""))
+        width = 8
+        phrases = {tuple(original[i:i+width]) for i in range(len(original)-width+1)}
+        if any(tuple(spoken[i:i+width]) in phrases for i in range(len(spoken)-width+1)):
+            raise ValueError("Narration copies eight consecutive source words; paraphrase in original spoken language.")
     expected_scenes = len(story_architecture.get("beats", []))
     if len(script["scenes"]) != expected_scenes:
         raise ValueError(
@@ -657,6 +670,7 @@ Thumbnail text: {selected['thumbnail_text']}
 Category: {category}
 Selected source anchor: {json.dumps(source.get("source_anchor"), ensure_ascii=False)}
 {mode}
+Actual word count (computed by Python; do not recount): {sum(len(scene["narration"].split()) for scene in script["scenes"])} words.
 Review:
 1. Does the spoken script deliver the title and thumbnail promise without repeating either exact phrase?
 2. Does scene_01 start with the exact hook and does the final scene end with the exact ending?
@@ -664,6 +678,7 @@ Review:
 4. Does every scene move the story forward using concrete, conversational US English?
 5. Are claims limited to what the title/context supports?\n6. Do the spoken lines avoid semicolons (;) and em dashes (—)?
 Quality scoring:
+- Check originality against source metadata and flag vague filler or invented completions of truncated descriptions.
 - Check source anchor explicitly: unsupported events or details cap score at 60 and require correction or rejection.
 - Deduct at least 25 for diary-style chronological lists without tension or payoff. Deduct at least 15 for repeated descriptive adjectives or salient content words (three or more uses), awkward fragments, or generic closing summaries. Identify the exact repeated words and weak lines. Do not penalize necessary names, function words or unavoidable subject references.
 - Require a clear hook, build-up, supported climax and specific payoff. Never demand an invented twist. On the final review use REJECT instead of REVISE for any unresolved major defect.
@@ -728,14 +743,14 @@ def generate(force: bool = False):
     narrative_draft, _, _ = invoke_step_role(
         "narrative_writer",
         build_narrative_writer_prompt(selected, source, story_architecture),
-        lambda payload: validate_script_against_architecture(payload, selected["title"], story_architecture, selected.get("thumbnail_text", "")),
+        lambda payload: validate_script_against_architecture(payload, selected["title"], story_architecture, selected.get("thumbnail_text", ""), source.get("source_anchor")),
         temperature=.55, max_tokens=2400,
     )
 
     edited_script, _, _ = invoke_step_role(
         "content_editor",
         build_content_editor_prompt(selected, narrative_draft, source=source),
-        lambda payload: validate_script_against_architecture(payload, selected["title"], story_architecture, selected.get("thumbnail_text", "")),
+        lambda payload: validate_script_against_architecture(payload, selected["title"], story_architecture, selected.get("thumbnail_text", ""), source.get("source_anchor")),
         temperature=.25, max_tokens=2400,
     )
 
@@ -761,7 +776,7 @@ def generate(force: bool = False):
             build_content_editor_prompt(
                 selected, final_script, quality_review["revision_instructions"], revision_round, 3, source=source
             ),
-            lambda payload: validate_script_against_architecture(payload, selected["title"], story_architecture, selected.get("thumbnail_text", "")),
+            lambda payload: validate_script_against_architecture(payload, selected["title"], story_architecture, selected.get("thumbnail_text", ""), source.get("source_anchor")),
             temperature=.25, max_tokens=2400,
         )
         revised_review, _, _ = invoke_step_role(
@@ -776,6 +791,9 @@ def generate(force: bool = False):
         print(f"[Step 03] Revision {revision_round}/3: {'accepted' if accepted else 'rolled back'} | previous={quality_review['score']} | new={revised_review['score']}", flush=True)
         if accepted:
             final_script, quality_review = revised, revised_review
+        else:
+            print("[Step 03] Revision rolled back; stopping repeated edits.", flush=True)
+            break
 
     approved = quality_review["decision"] == "APPROVE" and quality_review["score"] >= 70
     report = {
