@@ -2253,6 +2253,7 @@ def _run_combined_title_copy_generator(
             "type": title_type,
             "title": pair["title"],
             "thumbnail_text": pair["thumbnail_text"],
+            "source_rank": source.get("focus_rank"),
             "order_idx": order_start + offset,
         })
     return rows
