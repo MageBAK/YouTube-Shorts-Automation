@@ -298,7 +298,7 @@ def generate(force: bool = False) -> None:
     scenes = scene_rows(settings)
     output_path = RUN_DATA_DIR / settings["outputs"]["manifest"]
     image_prefix = settings["outputs"]["image_prefix"]
-    max_attempts = int(settings["review"]["max_attempts"])
+    max_attempts = int(settings["review"]["max_attempts_per_scene"])
     pass_score = int(settings["review"]["pass_score"])
     configured = {
         "ONNXSTREAM_BIN": os.environ.get("ONNXSTREAM_BIN", "").strip(),
