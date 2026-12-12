@@ -1409,6 +1409,12 @@ def call_role(
     max_json_retries = 3 if role == "candidate_evaluator" else (1 if role == "candidate_repair" else 2)
     role_label = ROLE_DISPLAY_NAMES.get(role, role)
     for retry_index in range(max_json_retries):
+        started_at = time.monotonic()
+        print(
+            f"[Step 02] -> {role_label} started "
+            f"(attempt {retry_index + 1}/{max_json_retries}).",
+            flush=True,
+        )
         request_prompt = prompt() if callable(prompt) else prompt
         if retry_index > 0 and last_error:
             request_prompt += (
@@ -1420,6 +1426,12 @@ def call_role(
                 request_prompt, temperature, max_tokens, response_schema=response_schema
             )
         except Exception as exc:
+            elapsed = time.monotonic() - started_at
+            print(
+                f"[Step 02] !! {role_label} failed after {elapsed:.1f}s: "
+                f"{type(exc).__name__}.",
+                flush=True,
+            )
             failure = {
                 "role": role,
                 "role_name": role_label,
@@ -1437,6 +1449,12 @@ def call_role(
         try:
             validated = validator(parse_json(routed_text))
         except Exception as exc:
+            elapsed = time.monotonic() - started_at
+            print(
+                f"[Step 02] !! {role_label} returned invalid JSON after {elapsed:.1f}s; "
+                f"retry {retry_index + 1}/{max_json_retries}: {type(exc).__name__}.",
+                flush=True,
+            )
             failure = {
                 "role": role,
                 "role_name": role_label,
@@ -1449,6 +1467,8 @@ def call_role(
             failures.append(failure)
             continue
 
+        elapsed = time.monotonic() - started_at
+        print(f"[Step 02] <- {role_label} completed in {elapsed:.1f}s.", flush=True)
         metadata = {
             "role": role,
             "role_name": role_label,
@@ -2488,6 +2508,11 @@ def run_pipeline() -> dict[str, Any]:
 
     for round_number in range(1, MAX_ATTEMPTS + 1):
         requested_types = [title_type for title_type in title_types if title_type not in locked]
+        print(
+            f"[Step 02] === Round {round_number}/{MAX_ATTEMPTS}; "
+            f"requested={requested_types}; locked={sorted(locked)} ===",
+            flush=True,
+        )
         if not requested_types:
             break
         locked_titles = [row["title"] for row in locked.values()]
@@ -2592,7 +2617,13 @@ def run_pipeline() -> dict[str, Any]:
                     f"Previous total {scores.get('total')}; gates={gates}; "
                     f"{latest['evaluation'].get('feedback', '')}"
                 )
+        print(
+            f"[Step 02] Round {round_number} finished: accepted={len(accepted)}, "
+            f"evaluated={len(evaluated)}, newly_locked={newly_locked}.",
+            flush=True,
+        )
         if set(locked) == set(title_types):
+            print("[Step 02] Both title types are locked; skipping remaining rounds.", flush=True)
             break
 
     finalists = []
