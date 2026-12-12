@@ -52,26 +52,14 @@
   ],
   "log": {
     "run_id": "48956916998",
-    "completed_at": "2026-12-12T09:18:31Z",
+    "result": "success",
     "steps": [
-      {
-        "name": "checkout",
-        "status": "success"
-      },
-      {
-        "name": "python_setup",
-        "status": "success"
-      },
-      {
-        "name": "dependency_install",
-        "status": "success",
-        "message": "Installed google-api-python-client."
-      },
-      {
-        "name": "[Step_01_Collect_Candidates]",
-        "status": "success",
-        "message": "[Step_01_Collect_Candidates] Saved 49 API items to YouTube-Shorts-Automation.json."
-      }
+      {"name":"Set up job","status":"success"},
+      {"name":"Check out source","status":"success"},
+      {"name":"Set up Python","status":"success"},
+      {"name":"Install Step 01 dependencies","status":"success"},
+      {"name":"[Step_01_Collect_Candidates]","status":"success","message":"Previous run saved 3 filtered candidates; API pre-filter count was not recorded."},
+      {"name":"Upload collected candidates","status":"success","note":"This was the previous workflow run."}
     ]
   }
 }
