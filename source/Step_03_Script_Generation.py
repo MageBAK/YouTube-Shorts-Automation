@@ -815,7 +815,7 @@ def generate(force: bool = False):
         "word_count": sum(len(scene["narration"].split()) for scene in final_script["scenes"]),
         "revisions": revisions,
     }
-    atomic_write_json(OUTPUT.with_name("Step_03_Script_Generation_report.json"), report)
+    atomic_write_json(OUTPUT.with_name(f"{OUTPUT.stem}_report.json"), report)
     print(f"[Step 03] Report saved | quality gate: {'PASS' if approved else 'FAIL'} | score={quality_review['score']}/100", flush=True)
     if not approved:
         raise RuntimeError(f"Quality gate failed: {quality_review['decision']} ({quality_review['score']}/100)")
@@ -831,7 +831,7 @@ def main():
     report_path = None
     try:
         configure_run_paths()
-        report_path = OUTPUT.with_name("Step_03_Script_Generation_report.json")
+        report_path = OUTPUT.with_name(f"{OUTPUT.stem}_report.json")
         if args.force:
             report_path.unlink(missing_ok=True)
             OUTPUT.unlink(missing_ok=True)
