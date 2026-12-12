@@ -197,18 +197,19 @@ jobs:
               raise SystemExit("Every Step 03 subtitle line must be a non-empty string.")
           PY
 
-      - name: Save Step 03 Script
+      - name: Save Step 03 Script and Report
         shell: bash
         run: |
           set -euo pipefail
           OUTPUT_PATH="$RUN_DATE/Step_03_Script_Generation.json"
-          if [ -z "$(git status --porcelain -- "$OUTPUT_PATH")" ]; then
+          REPORT_PATH="$RUN_DATE/Step_03_Script_Generation_report.json"
+          if [ -z "$(git status --porcelain -- "$OUTPUT_PATH" "$REPORT_PATH")" ]; then
             echo "No new script was written."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "$OUTPUT_PATH"
+          git add "$OUTPUT_PATH" "$REPORT_PATH"
           git commit --quiet -m "Save Step 03 generated script"
           git pull --quiet --rebase origin "$GITHUB_REF_NAME"
           git push --quiet origin "HEAD:$GITHUB_REF_NAME"
