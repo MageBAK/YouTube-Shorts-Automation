@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import math
 import os
@@ -26,7 +27,48 @@ SUBTITLES_PATH = RUN_DATA_DIR / "Step_04_Subtitle_Builder.json"
 VOICE_PATH = RUN_DATA_DIR / "Step_05_Voiceover_Generator.mp3"
 BACKGROUNDS_PATH = RUN_DATA_DIR / "Step_06_Background_Images.json"
 MUSIC_MANIFEST_PATH = RUN_DATA_DIR / "Step_07_Music_Generator.json"
-SETTINGS_PATH = ROOT / "source" / "Step_08_Sound_Effects_Config.json"
+# Embedded Step configuration: keep this as the single source of truth.
+SOUND_EFFECTS_SETTINGS = json.loads(r'''{
+  "schema_version": 1,
+  "step": "08",
+  "name": "Sound Effects",
+  "model": {
+    "id": "stabilityai/stable-audio-open-1.0",
+    "provider": "stabilityai",
+    "torch_dtype": "float16",
+    "generation_seconds": 3,
+    "num_inference_steps": 40,
+    "guidance_scale": 7,
+    "negative_prompt": "speech, talking, singing, music, melody, song, vocals, distortion, clipping, harsh noise"
+  },
+  "generation": {
+    "max_cues": 2,
+    "max_effect_seconds": 3
+  },
+  "audio": {
+    "peak_limit": 0.85,
+    "mix_volume": 0.22,
+    "format": "wav",
+    "sample_rate": "model_native"
+  },
+  "inputs": {
+    "script": "Step_03_Script_Generation.json",
+    "subtitles": "Step_04_Subtitle_Builder.json",
+    "voiceover": "Step_05_Voiceover_Generator.mp3",
+    "backgrounds": "Step_06_Background_Images.json",
+    "music_manifest": "Step_07_Music_Generator.json"
+  },
+  "outputs": {
+    "manifest": "Step_08_Sound_Effects.json",
+    "audio_pattern": "Step_08_sfx_NN.wav"
+  },
+  "review": {
+    "required": false,
+    "mode": "automatic_after_generation_and_audio_validation",
+    "initial_status": "approved",
+    "approval_status": "approved"
+  }
+}''')
 OUTPUT_MANIFEST = RUN_DATA_DIR / "Step_08_Sound_Effects.json"
 MODEL_ID = "stabilityai/stable-audio-open-1.0"
 WORD_RE = re.compile(r"[a-z0-9]+(?:['’][a-z0-9]+)?", re.I)
@@ -233,7 +275,16 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Generate scene-aware SFX with Stable Audio Open 1.0.")
     parser.add_argument("--force", action="store_true", help="Replace existing Step 08 outputs.")
     args = parser.parse_args()
-    settings = read_json(SETTINGS_PATH)
+    settings = copy.deepcopy(SOUND_EFFECTS_SETTINGS)
+    if settings.get("schema_version") != 1:
+        raise ValueError("Embedded Step 08 settings must have schema_version=1.")
+    model_settings = settings.get("model", {})
+    if model_settings.get("id") != MODEL_ID:
+        raise ValueError("Step 08 embedded model ID must match Stable Audio Open 1.0.")
+    if model_settings.get("generation_seconds") != 3 or model_settings.get("num_inference_steps") != 40:
+        raise ValueError("Step 08 Stable Audio generation settings must remain 3 seconds and 40 inference steps.")
+    if settings.get("review", {}).get("initial_status") != "approved" or settings.get("review", {}).get("approval_status") != "approved":
+        raise ValueError("Step 08 automatic approval settings are invalid.")
     scenes, total_duration, music = scene_inputs()
     cues = plan_sfx_cues(scenes, settings)
     if OUTPUT_MANIFEST.exists() and not args.force:
