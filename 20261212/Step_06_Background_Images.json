@@ -1,25 +1,174 @@
 {
-  "status": "REVIEW_ERROR",
+  "status": "PASS",
   "attempts_per_scene_max": 3,
   "scene_count": 7,
-  "completed_scene_count": 0,
+  "completed_scene_count": 7,
   "engine": "OnnxStream",
   "model": "stable-diffusion-xl-turbo-1.0-anyshape-onnxstream",
   "review_model": "Gemma 4 E4B",
   "review_threshold": 80,
-  "resume_available": true,
+  "resume_available": false,
   "scenes": [
     {
       "scene_id": "hook",
-      "status": "REVIEW_ERROR",
-      "attempts": 1,
-      "selected_attempt": null,
+      "status": "PASS",
+      "attempts": 3,
+      "selected_attempt": 3,
+      "selected_score": 95,
       "review": {
-        "scene_id": "hook",
-        "status": "ERROR",
-        "score": 0,
-        "reason": "Gemma review runtime error: ValueError: Gemma 4 did not return a valid JSON review object. Output tail: ''"
-      }
+        "status": "PASS",
+        "score": 95,
+        "reason": "The image successfully establishes the contrast between the subject's elegant attire (suggestive of wealth) and the dilapidated, impoverished urban setting, directly supporting the narration's theme."
+      },
+      "candidate_reviews": [
+        {
+          "attempt": 1,
+          "score": 45,
+          "status": "FAIL",
+          "reason": "The image clearly depicts extreme poverty but fails to incorporate the element of 'immense wealth' mentioned in the narration, making the visual concept incomplete and failing to establish the required juxtaposition.",
+          "revised_prompt": "A vertical shot of a densely packed slum with makeshift shacks, but in the center of the scene, a lavish, modern, gold-plated structure or a wealthy individual in expensive attire is visible, creating a stark contrast with the surrounding poverty."
+        },
+        {
+          "attempt": 2,
+          "score": 25,
+          "status": "FAIL",
+          "reason": "The image depicts immense wealth and opulence but completely fails to show the required contrast with a 'most impoverished setting.' The visual narrative does not match the narration.",
+          "revised_prompt": "A dramatic contrast scene: an elegant, wealthy woman in a luxurious floral dress standing amidst a severely impoverished and dilapidated urban setting, emphasizing the juxtaposition of extreme wealth and extreme poverty."
+        },
+        {
+          "attempt": 3,
+          "score": 95,
+          "status": "PASS",
+          "reason": "The image successfully establishes the contrast between the subject's elegant attire (suggestive of wealth) and the dilapidated, impoverished urban setting, directly supporting the narration's theme.",
+          "revised_prompt": ""
+        }
+      ]
+    },
+    {
+      "scene_id": "scene_01",
+      "status": "PASS",
+      "attempts": 1,
+      "selected_attempt": 1,
+      "selected_score": 95,
+      "review": {
+        "status": "PASS",
+        "score": 95,
+        "reason": "The image successfully depicts a rough, densely packed slum environment with makeshift shacks, perfectly matching the narration about struggle and cramped living. The composition is strong and suitable for a vertical background."
+      },
+      "candidate_reviews": [
+        {
+          "attempt": 1,
+          "score": 95,
+          "status": "PASS",
+          "reason": "The image successfully depicts a rough, densely packed slum environment with makeshift shacks, perfectly matching the narration about struggle and cramped living. The composition is strong and suitable for a vertical background.",
+          "revised_prompt": ""
+        }
+      ]
+    },
+    {
+      "scene_id": "scene_02",
+      "status": "PASS",
+      "attempts": 1,
+      "selected_attempt": 1,
+      "selected_score": 95,
+      "review": {
+        "status": "PASS",
+        "score": 95,
+        "reason": "The image clearly depicts the subject moving through a crowded, rough alley, matching the narration that he is just another person in the crowd. It is visually coherent and suitable for a vertical background."
+      },
+      "candidate_reviews": [
+        {
+          "attempt": 1,
+          "score": 95,
+          "status": "PASS",
+          "reason": "The image clearly depicts the subject moving through a crowded, rough alley, matching the narration that he is just another person in the crowd. It is visually coherent and suitable for a vertical background.",
+          "revised_prompt": ""
+        }
+      ]
+    },
+    {
+      "scene_id": "scene_03",
+      "status": "PASS",
+      "attempts": 1,
+      "selected_attempt": 1,
+      "selected_score": 95,
+      "review": {
+        "status": "PASS",
+        "score": 95,
+        "reason": "The image perfectly captures the contrast between the expensive watch and the dirt background, fitting the narration precisely. It is visually coherent, high quality, and suitable for a vertical background."
+      },
+      "candidate_reviews": [
+        {
+          "attempt": 1,
+          "score": 95,
+          "status": "PASS",
+          "reason": "The image perfectly captures the contrast between the expensive watch and the dirt background, fitting the narration precisely. It is visually coherent, high quality, and suitable for a vertical background.",
+          "revised_prompt": ""
+        }
+      ]
+    },
+    {
+      "scene_id": "scene_04",
+      "status": "PASS",
+      "attempts": 1,
+      "selected_attempt": 1,
+      "selected_score": 95,
+      "review": {
+        "status": "PASS",
+        "score": 95,
+        "reason": "The image successfully captures the desolate, quiet atmosphere and the subject's calm demeanor amidst the ruin, perfectly matching the narration's theme of 'strange calm' and 'quiet distance.' The vertical composition is suitable for a Shorts background."
+      },
+      "candidate_reviews": [
+        {
+          "attempt": 1,
+          "score": 95,
+          "status": "PASS",
+          "reason": "The image successfully captures the desolate, quiet atmosphere and the subject's calm demeanor amidst the ruin, perfectly matching the narration's theme of 'strange calm' and 'quiet distance.' The vertical composition is suitable for a Shorts background.",
+          "revised_prompt": ""
+        }
+      ]
+    },
+    {
+      "scene_id": "scene_05",
+      "status": "PASS",
+      "attempts": 1,
+      "selected_attempt": 1,
+      "selected_score": 95,
+      "review": {
+        "status": "PASS",
+        "score": 95,
+        "reason": "The image successfully establishes the gritty, impoverished setting and the character's presence within it, perfectly supporting the narration about his hidden fortune. The composition is well-suited for a vertical background."
+      },
+      "candidate_reviews": [
+        {
+          "attempt": 1,
+          "score": 95,
+          "status": "PASS",
+          "reason": "The image successfully establishes the gritty, impoverished setting and the character's presence within it, perfectly supporting the narration about his hidden fortune. The composition is well-suited for a vertical background.",
+          "revised_prompt": ""
+        }
+      ]
+    },
+    {
+      "scene_id": "ending",
+      "status": "PASS",
+      "attempts": 1,
+      "selected_attempt": 1,
+      "selected_score": 95,
+      "review": {
+        "status": "PASS",
+        "score": 95,
+        "reason": "The image perfectly captures the mood of a hidden, secret world using dramatic backlighting and a confined, dusty tunnel setting, aligning strongly with the narration."
+      },
+      "candidate_reviews": [
+        {
+          "attempt": 1,
+          "score": 95,
+          "status": "PASS",
+          "reason": "The image perfectly captures the mood of a hidden, secret world using dramatic backlighting and a confined, dusty tunnel setting, aligning strongly with the narration.",
+          "revised_prompt": ""
+        }
+      ]
     }
   ],
   "attempt_history": [
@@ -50,7 +199,108 @@
       "status": "ERROR",
       "score": 0,
       "reason": "Gemma review runtime error: ValueError: Gemma 4 did not return a valid JSON review object. Output tail: ''"
+    },
+    {
+      "scene_id": "hook",
+      "attempt": 1,
+      "status": "FAIL",
+      "score": 45,
+      "reason": "The image clearly depicts extreme poverty but fails to incorporate the element of 'immense wealth' mentioned in the narration, making the visual concept incomplete and failing to establish the required juxtaposition.",
+      "revised_prompt": "A vertical shot of a densely packed slum with makeshift shacks, but in the center of the scene, a lavish, modern, gold-plated structure or a wealthy individual in expensive attire is visible, creating a stark contrast with the surrounding poverty."
+    },
+    {
+      "scene_id": "hook",
+      "attempt": 2,
+      "status": "FAIL",
+      "score": 25,
+      "reason": "The image depicts immense wealth and opulence but completely fails to show the required contrast with a 'most impoverished setting.' The visual narrative does not match the narration.",
+      "revised_prompt": "A dramatic contrast scene: an elegant, wealthy woman in a luxurious floral dress standing amidst a severely impoverished and dilapidated urban setting, emphasizing the juxtaposition of extreme wealth and extreme poverty."
+    },
+    {
+      "scene_id": "hook",
+      "attempt": 3,
+      "status": "PASS",
+      "score": 95,
+      "reason": "The image successfully establishes the contrast between the subject's elegant attire (suggestive of wealth) and the dilapidated, impoverished urban setting, directly supporting the narration's theme.",
+      "revised_prompt": ""
+    },
+    {
+      "scene_id": "scene_01",
+      "attempt": 1,
+      "status": "PASS",
+      "score": 95,
+      "reason": "The image successfully depicts a rough, densely packed slum environment with makeshift shacks, perfectly matching the narration about struggle and cramped living. The composition is strong and suitable for a vertical background.",
+      "revised_prompt": ""
+    },
+    {
+      "scene_id": "scene_02",
+      "attempt": 1,
+      "status": "PASS",
+      "score": 95,
+      "reason": "The image clearly depicts the subject moving through a crowded, rough alley, matching the narration that he is just another person in the crowd. It is visually coherent and suitable for a vertical background.",
+      "revised_prompt": ""
+    },
+    {
+      "scene_id": "scene_03",
+      "attempt": 1,
+      "status": "PASS",
+      "score": 95,
+      "reason": "The image perfectly captures the contrast between the expensive watch and the dirt background, fitting the narration precisely. It is visually coherent, high quality, and suitable for a vertical background.",
+      "revised_prompt": ""
+    },
+    {
+      "scene_id": "scene_04",
+      "attempt": 1,
+      "status": "PASS",
+      "score": 95,
+      "reason": "The image successfully captures the desolate, quiet atmosphere and the subject's calm demeanor amidst the ruin, perfectly matching the narration's theme of 'strange calm' and 'quiet distance.' The vertical composition is suitable for a Shorts background.",
+      "revised_prompt": ""
+    },
+    {
+      "scene_id": "scene_05",
+      "attempt": 1,
+      "status": "PASS",
+      "score": 95,
+      "reason": "The image successfully establishes the gritty, impoverished setting and the character's presence within it, perfectly supporting the narration about his hidden fortune. The composition is well-suited for a vertical background.",
+      "revised_prompt": ""
+    },
+    {
+      "scene_id": "ending",
+      "attempt": 1,
+      "status": "PASS",
+      "score": 95,
+      "reason": "The image perfectly captures the mood of a hidden, secret world using dramatic backlighting and a confined, dusty tunnel setting, aligning strongly with the narration.",
+      "revised_prompt": ""
     }
   ],
-  "images": []
+  "images": [
+    [
+      "hook",
+      "Step_06_Background_Images_01.jpg"
+    ],
+    [
+      "scene_01",
+      "Step_06_Background_Images_02.jpg"
+    ],
+    [
+      "scene_02",
+      "Step_06_Background_Images_03.jpg"
+    ],
+    [
+      "scene_03",
+      "Step_06_Background_Images_04.jpg"
+    ],
+    [
+      "scene_04",
+      "Step_06_Background_Images_05.jpg"
+    ],
+    [
+      "scene_05",
+      "Step_06_Background_Images_06.jpg"
+    ],
+    [
+      "ending",
+      "Step_06_Background_Images_07.jpg"
+    ]
+  ]
 }
