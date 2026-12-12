@@ -1,0 +1,59 @@
+name: YouTube-Shorts-Automation
+
+on:
+  workflow_dispatch:
+    inputs:
+      category_id:
+        description: "Optional YouTube video category ID (uses next configured category when blank)"
+        required: false
+        type: string
+      region_code:
+        description: "YouTube region code"
+        required: false
+        default: "US"
+        type: string
+      max_results:
+        description: "Maximum API results (1–50)"
+        required: false
+        default: "50"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  collect-candidates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+      RUN_DATA_DIR: run-data
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Step 01 dependencies
+        run: python -m pip install -e ".[step01]"
+
+      - name: Collect candidates
+        shell: bash
+        run: |
+          args=(--region-code "${{ inputs.region_code || 'US' }}" --max-results "${{ inputs.max_results || '50' }}")
+          if [[ -n "${{ inputs.category_id }}" ]]; then
+            args+=(--category-id "${{ inputs.category_id }}")
+          fi
+          python YouTube-Shorts-Automation.py "${args[@]}" --output "$RUN_DATA_DIR/YouTube-Shorts-Automation.json"
+
+      - name: Upload collected candidates
+        uses: actions/upload-artifact@v4
+        with:
+          name: YouTube-Shorts-Automation
+          path: run-data/YouTube-Shorts-Automation.json
+          if-no-files-found: error
