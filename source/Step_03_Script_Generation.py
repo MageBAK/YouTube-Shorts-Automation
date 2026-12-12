@@ -251,6 +251,7 @@ def invoke_step_role(role_id, prompt, validator, temperature=.35, max_tokens=180
 
     for attempt in range(2):
         attempt_started = time.monotonic()
+        raw = ""
         try:
             attempt_temp = min(0.85, temperature + (0.15 * attempt))
             raw, elapsed, usage = _call_gemma(
