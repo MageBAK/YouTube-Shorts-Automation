@@ -30,7 +30,7 @@ STEP_FILES: dict[str, dict[str, list[str]]] = {
             "Step_05_Expression_Plan.json", "Step_05_Scene_Audio", "Step_05_Scene_Reviews",
         ],
     },
-    "06": {"inputs": ["Step_03_Script_Generation.json", "Step_05_Voiceover_Generator.mp3"], "outputs": ["Step_06_Background_Images.json"]},
+    "06": {"inputs": ["Step_03_Script_Generation.json", "Step_05_Voiceover_Generator.mp3"], "outputs": ["Step_06_Background_Images.json", "Step_06_Background_Images_*.jpg"]},
     "07": {
         "inputs": [
             "Step_03_Script_Generation.json", "Step_04_Subtitle_Builder.json",
@@ -45,7 +45,7 @@ STEP_FILES: dict[str, dict[str, list[str]]] = {
             "Step_05_Voiceover_Generator.mp3", "Step_06_Background_Images.json",
             "Step_07_Music_Generator.json",
         ],
-        "outputs": ["Step_08_Sound_Effects.json"],
+        "outputs": ["Step_08_Sound_Effects.json", "Step_08_sfx_*.wav"],
     },
 }
 
@@ -70,13 +70,12 @@ def _run_directory() -> Path:
 def _existing_paths(run_dir: Path, names: list[str]) -> list[str]:
     found: list[str] = []
     for name in names:
-        path = run_dir / name
-        if path.is_file():
-            found.append(path.relative_to(run_dir).as_posix())
-        elif path.is_dir():
-            found.append(path.relative_to(run_dir).as_posix() + "/")
-    if "08" in names:
-        found.extend(path.name for path in sorted(run_dir.glob("Step_08_sfx_*.wav")) if path.is_file())
+        matches = sorted(run_dir.glob(name)) if any(token in name for token in "*?[") else [run_dir / name]
+        for path in matches:
+            if path.is_file():
+                found.append(path.relative_to(run_dir).as_posix())
+            elif path.is_dir():
+                found.append(path.relative_to(run_dir).as_posix() + "/")
     return sorted(set(found))
 
 
