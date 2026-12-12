@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
-  "pipeline_version": "4.1",
-  "created_at": "2026-12-12T02:32:14+00:00",
+  "pipeline_version": "4.5",
+  "created_at": "2026-12-12T03:31:47+00:00",
   "status": "selected",
   "source": {
     "collected_at": "2026-12-12T00:23:47+00:00",
@@ -166,32 +166,40 @@
       "phase": "initial",
       "status": "evaluated",
       "evaluated_ids": [
-        "R1_DIRECT_1",
-        "R1_CURIOSITY_2"
+        "R1_CURIOSITY_2",
+        "R1_DIRECT_1"
       ],
-      "refiner_rejections": [],
-      "scores": [
+      "refiner_rejections": [
         {
-          "candidate_id": "R1_DIRECT_1",
-          "type": "direct",
-          "total": 94,
-          "hard_gates": {
-            "content_alignment": "pass",
-            "thumbnail_non_overlap": "pass",
-            "expectation_matching": "pass",
-            "expectation_score": 5
-          },
-          "passed_hard_gates": true
-        },
+          "candidate_id": "R1_CURIOSITY_2",
+          "title": "Can a Sleepy Boy Handle Extreme Park Rides?",
+          "reasons": [
+            "thumbnail_repeats_two_consecutive_title_words"
+          ]
+        }
+      ],
+      "scores": [
         {
           "candidate_id": "R1_CURIOSITY_2",
           "type": "curiosity",
-          "total": 87,
+          "total": 90,
           "hard_gates": {
             "content_alignment": "pass",
             "thumbnail_non_overlap": "pass",
             "expectation_matching": "pass",
             "expectation_score": 4
+          },
+          "passed_hard_gates": true
+        },
+        {
+          "candidate_id": "R1_DIRECT_1",
+          "type": "direct",
+          "total": 100,
+          "hard_gates": {
+            "content_alignment": "pass",
+            "thumbnail_non_overlap": "pass",
+            "expectation_matching": "pass",
+            "expectation_score": 5
           },
           "passed_hard_gates": true
         }
@@ -200,21 +208,63 @@
     {
       "round": 1,
       "phase": "generation_and_review",
+      "evidence_window_count": 1,
+      "focus_source_rank": 1,
+      "exploration_mode": "progressive_evidence",
+      "angle_mode": "progressive_evidence",
+      "generation_temperature": 0.65,
       "requested_types": [
         "direct",
         "curiosity"
       ],
       "generated_count": 2,
       "generator_error": null,
-      "rule_rejections": [],
-      "candidate_repairs": [],
+      "rule_rejections": [
+        {
+          "candidate_id": "R1_DIRECT_1",
+          "title": "Girlfriend Plans Extreme Amusement Park Day for Sleepy Boyfriend",
+          "reasons": [
+            "thumbnail_repeats_two_consecutive_title_words"
+          ]
+        }
+      ],
+      "candidate_repairs": [
+        {
+          "candidate_id": "R1_DIRECT_1",
+          "repair_attempt": 1,
+          "input_title": "Girlfriend Plans Extreme Amusement Park Day for Sleepy Boyfriend",
+          "input_thumbnail_text": "Park Day\nAdventure",
+          "output_title": "Girlfriend Plans Extreme Amusement Park Day for Sleepy Boyfriend",
+          "output_thumbnail_text": "Park Day\nAdventure Fun",
+          "passed": false,
+          "rejections": [
+            {
+              "candidate_id": "R1_DIRECT_1",
+              "title": "Girlfriend Plans Extreme Amusement Park Day for Sleepy Boyfriend",
+              "reasons": [
+                "thumbnail_repeats_two_consecutive_title_words"
+              ]
+            }
+          ]
+        },
+        {
+          "candidate_id": "R1_DIRECT_1",
+          "repair_attempt": 2,
+          "input_title": "Girlfriend Plans Extreme Amusement Park Day for Sleepy Boyfriend",
+          "input_thumbnail_text": "Park Day\nAdventure Fun",
+          "output_title": "Girlfriend Plans Extreme Amusement Park Day for Sleepy Boyfriend",
+          "output_thumbnail_text": "Park Fun\nAdventure Time",
+          "passed": true,
+          "rejections": []
+        }
+      ],
       "targeted_regenerations": [],
       "accepted_count": 2,
       "evaluated_count": 2,
       "evaluation_error": null,
       "newly_locked_types": [
-        "direct",
-        "curiosity"
+        "curiosity",
+        "direct"
       ],
       "locked_types": [
         "curiosity",
@@ -228,57 +278,100 @@
       "candidate_id": "R1_DIRECT_1",
       "attempt": 1,
       "type": "direct",
-      "title": "She Took Her Sleepy Boyfriend on Amusement Park Rides",
-      "thumbnail_text": "Park Adventure\nBegins",
+      "title": "Girlfriend Plans Extreme Amusement Park Day for Boyfriend",
+      "thumbnail_text": "Park Adventure\nDay",
+      "source_rank": 1,
       "order_idx": 0,
-      "raw_title": "She Took Her Sleepy Boyfriend on Amusement Park Rides",
-      "raw_thumbnail_text": "Park Adventure\nBegins",
+      "raw_title": "Girlfriend Plans Extreme Amusement Park Day for Sleepy Boyfriend",
+      "raw_thumbnail_text": "Park Day\nAdventure",
       "refiner_history": [
+        {
+          "phase": "rule_repair",
+          "repair_attempt": 2,
+          "input": {
+            "title": "Girlfriend Plans Extreme Amusement Park Day for Sleepy Boyfriend",
+            "thumbnail_text": "Park Day\nAdventure"
+          },
+          "output": {
+            "title": "Girlfriend Plans Extreme Amusement Park Day for Sleepy Boyfriend",
+            "thumbnail_text": "Park Fun\nAdventure Time"
+          }
+        },
         {
           "phase": "initial",
           "input": {
-            "title": "She Took Her Sleepy Boyfriend on Amusement Park Rides",
-            "thumbnail_text": "Park Adventure\nBegins"
+            "title": "Girlfriend Plans Extreme Amusement Park Day for Sleepy Boyfriend",
+            "thumbnail_text": "Park Fun\nAdventure Time"
           },
           "output": {
-            "title": "She Took Her Sleepy Boyfriend on Amusement Park Rides",
-            "thumbnail_text": "Park Adventure\nBegins"
+            "title": "Girlfriend Plans Extreme Amusement Park Day for Boyfriend",
+            "thumbnail_text": "Park Adventure\nDay"
           }
         },
         {
           "phase": "finalist",
           "input": {
-            "title": "She Took Her Sleepy Boyfriend on Amusement Park Rides",
-            "thumbnail_text": "Park Adventure\nBegins"
+            "title": "Girlfriend Plans Extreme Amusement Park Day for Boyfriend",
+            "thumbnail_text": "Park Adventure\nDay"
           },
           "output": {
-            "title": "She Took Her Boyfriend on Amusement Park Rides",
-            "thumbnail_text": "Park Adventure\nStarts Now"
+            "title": "Girlfriend Plans Thrilling Amusement Park Day for Boyfriend",
+            "thumbnail_text": "Park Adventure\nDay Out"
           }
         }
       ],
-      "visual_width": 53,
+      "repair_history": [
+        {
+          "candidate_id": "R1_DIRECT_1",
+          "repair_attempt": 1,
+          "input_title": "Girlfriend Plans Extreme Amusement Park Day for Sleepy Boyfriend",
+          "input_thumbnail_text": "Park Day\nAdventure",
+          "output_title": "Girlfriend Plans Extreme Amusement Park Day for Sleepy Boyfriend",
+          "output_thumbnail_text": "Park Day\nAdventure Fun",
+          "passed": false,
+          "rejections": [
+            {
+              "candidate_id": "R1_DIRECT_1",
+              "title": "Girlfriend Plans Extreme Amusement Park Day for Sleepy Boyfriend",
+              "reasons": [
+                "thumbnail_repeats_two_consecutive_title_words"
+              ]
+            }
+          ]
+        },
+        {
+          "candidate_id": "R1_DIRECT_1",
+          "repair_attempt": 2,
+          "input_title": "Girlfriend Plans Extreme Amusement Park Day for Sleepy Boyfriend",
+          "input_thumbnail_text": "Park Day\nAdventure Fun",
+          "output_title": "Girlfriend Plans Extreme Amusement Park Day for Sleepy Boyfriend",
+          "output_thumbnail_text": "Park Fun\nAdventure Time",
+          "passed": true,
+          "rejections": []
+        }
+      ],
+      "visual_width": 57,
       "length_score": 5,
       "thumbnail_gate": {
         "status": "pass",
         "reason": "candidate_evaluator_semantic_review",
-        "jaccard_similarity": 0.125
+        "jaccard_similarity": 0.25
       },
       "evaluation": {
         "candidate_id": "R1_DIRECT_1",
         "scores": {
-          "content_alignment": 28,
-          "click_potential": 24,
-          "clarity": 14,
-          "novelty": 8,
+          "content_alignment": 30,
+          "click_potential": 25,
+          "clarity": 15,
+          "novelty": 10,
           "retention_potential": 10,
           "thumbnail_synergy": 5,
           "length_score": 5,
           "excluded_dimensions": [],
           "available_max": 100,
-          "raw_total": 94,
+          "raw_total": 100,
           "normalization": "candidate_evaluator_single_model",
-          "total": 94
+          "total": 100
         },
         "hard_gates": {
           "content_alignment": "pass",
@@ -289,7 +382,7 @@
         "semantic_duplicate": false,
         "duplicate_of": null,
         "redundancy_reason": "None",
-        "feedback": "Candidate Evaluator: Strong title/context match. Thumbnail complements the action.",
+        "feedback": "Candidate Evaluator: Strong alignment and clear, engaging title/thumbnail pair.",
         "hard_gate_pass": true,
         "passed_hard_gates": true,
         "score_pass": true
@@ -301,68 +394,74 @@
       "candidate_id": "R1_CURIOSITY_2",
       "attempt": 1,
       "type": "curiosity",
-      "title": "Did Anyone Else Notice These Names Mentioned?",
-      "thumbnail_text": "Names You See\nAppearing",
+      "title": "Can a Sleepy Guy Handle the Park's Wildest Rides?",
+      "thumbnail_text": "Sleep vs Park\nThrills",
+      "source_rank": 1,
       "order_idx": 1,
-      "raw_title": "Did Anyone Else Notice These Names Mentioned?",
-      "raw_thumbnail_text": "Celebrity Name\nDrops",
+      "raw_title": "Can a Sleepy Boy Survive the Craziest Park Rides?",
+      "raw_thumbnail_text": "Sleep vs\nThrills",
       "refiner_history": [
         {
           "phase": "initial",
           "input": {
-            "title": "Did Anyone Else Notice These Names Mentioned?",
-            "thumbnail_text": "Celebrity Name\nDrops"
+            "title": "Can a Sleepy Boy Survive the Craziest Park Rides?",
+            "thumbnail_text": "Sleep vs\nThrills"
           },
-          "output": {
-            "title": "Did Anyone Else Notice These Names Mentioned?",
-            "thumbnail_text": "Celebrity\nNames Appear"
-          }
+          "rejections": [
+            {
+              "candidate_id": "R1_CURIOSITY_2",
+              "title": "Can a Sleepy Boy Handle Extreme Park Rides?",
+              "reasons": [
+                "thumbnail_repeats_two_consecutive_title_words"
+              ]
+            }
+          ]
         },
         {
           "phase": "finalist",
           "input": {
-            "title": "Did Anyone Else Notice These Names Mentioned?",
-            "thumbnail_text": "Celebrity\nNames Appear"
+            "title": "Can a Sleepy Boy Survive the Craziest Park Rides?",
+            "thumbnail_text": "Sleep vs\nThrills"
           },
           "output": {
-            "title": "Did Anyone Else Notice These Names Mentioned?",
-            "thumbnail_text": "Names You See\nAppearing"
+            "title": "Can a Sleepy Guy Handle the Park's Wildest Rides?",
+            "thumbnail_text": "Sleep vs Park\nThrills"
           }
         }
       ],
-      "visual_width": 45,
-      "length_score": 2,
+      "visual_width": 49,
+      "length_score": 5,
       "thumbnail_gate": {
         "status": "pass",
         "reason": "candidate_evaluator_semantic_review",
-        "jaccard_similarity": 0.1111
+        "jaccard_similarity": 0.0
       },
       "evaluation": {
         "candidate_id": "R1_CURIOSITY_2",
         "scores": {
-          "content_alignment": 27,
-          "click_potential": 25,
-          "clarity": 14,
-          "novelty": 10,
+          "content_alignment": 29,
+          "click_potential": 24,
+          "clarity": 15,
+          "novelty": 9,
           "retention_potential": 9,
           "thumbnail_synergy": 5,
-          "length_score": 2,
+          "length_score": 5,
           "excluded_dimensions": [],
           "available_max": 100,
-          "raw_total": 92,
+          "raw_total": 96,
           "normalization": "candidate_evaluator_single_model",
-          "total": 92
+          "total": 96
         },
         "hard_gates": {
           "content_alignment": "pass",
           "thumbnail_non_overlap": "pass",
           "expectation_matching": "pass",
-          "expectation_score": 4
+          "expectation_score": 5
         },
         "semantic_duplicate": false,
         "duplicate_of": null,
         "redundancy_reason": "None",
-        "feedback": "Candidate Evaluator: Strong curiosity hook. Thumbnail complements the title well.",
+        "feedback": "Candidate Evaluator: Strong curiosity hook matching the source's premise.",
         "hard_gate_pass": true,
         "passed_hard_gates": true,
         "score_pass": true
@@ -375,9 +474,10 @@
     {
       "candidate_id": "R1_DIRECT_1",
       "type": "direct",
-      "title": "She Took Her Sleepy Boyfriend on Amusement Park Rides",
-      "thumbnail_text": "Park Adventure\nBegins",
-      "score": 94,
+      "source_rank": 1,
+      "title": "Girlfriend Plans Extreme Amusement Park Day for Boyfriend",
+      "thumbnail_text": "Park Adventure\nDay",
+      "score": 100,
       "hard_gates": {
         "content_alignment": "pass",
         "thumbnail_non_overlap": "pass",
@@ -388,9 +488,10 @@
     {
       "candidate_id": "R1_CURIOSITY_2",
       "type": "curiosity",
-      "title": "Did Anyone Else Notice These Names Mentioned?",
-      "thumbnail_text": "Celebrity\nNames Appear",
-      "score": 87,
+      "source_rank": 1,
+      "title": "Can a Sleepy Boy Survive the Craziest Park Rides?",
+      "thumbnail_text": "Sleep vs\nThrills",
+      "score": 90,
       "hard_gates": {
         "content_alignment": "pass",
         "thumbnail_non_overlap": "pass",
@@ -400,14 +501,15 @@
     }
   ],
   "final_selection": {
-    "title": "She Took Her Sleepy Boyfriend on Amusement Park Rides",
-    "thumbnail_text": "Park Adventure\nBegins"
+    "title": "Girlfriend Plans Extreme Amusement Park Day for Boyfriend",
+    "thumbnail_text": "Park Adventure\nDay"
   },
+  "selection_mode": "all_types_locked",
   "finalist_refiner_fallbacks": [
     {
       "candidate_id": "R1_DIRECT_1",
-      "before_score": 94,
-      "refined_score": 89,
+      "before_score": 100,
+      "refined_score": 87,
       "reason": "refined_score_decreased"
     }
   ],
@@ -415,10 +517,11 @@
     {
       "candidate_id": "R1_DIRECT_1",
       "type": "direct",
-      "title": "She Took Her Sleepy Boyfriend on Amusement Park Rides",
-      "thumbnail_text": "Park Adventure\nBegins",
-      "before_score": 94,
-      "total_score": 94,
+      "source_rank": 1,
+      "title": "Girlfriend Plans Extreme Amusement Park Day for Boyfriend",
+      "thumbnail_text": "Park Adventure\nDay",
+      "before_score": 100,
+      "total_score": 100,
       "score_delta": 0,
       "hard_gates": {
         "content_alignment": "pass",
@@ -427,24 +530,25 @@
         "expectation_score": 5
       },
       "passed_hard_gates": true,
-      "feedback": "Candidate Evaluator: Strong title/context match. Thumbnail complements the action."
+      "feedback": "Candidate Evaluator: Strong alignment and clear, engaging title/thumbnail pair."
     },
     {
       "candidate_id": "R1_CURIOSITY_2",
       "type": "curiosity",
-      "title": "Did Anyone Else Notice These Names Mentioned?",
-      "thumbnail_text": "Names You See\nAppearing",
-      "before_score": 87,
-      "total_score": 92,
-      "score_delta": 5,
+      "source_rank": 1,
+      "title": "Can a Sleepy Guy Handle the Park's Wildest Rides?",
+      "thumbnail_text": "Sleep vs Park\nThrills",
+      "before_score": 90,
+      "total_score": 96,
+      "score_delta": 6,
       "hard_gates": {
         "content_alignment": "pass",
         "thumbnail_non_overlap": "pass",
         "expectation_matching": "pass",
-        "expectation_score": 4
+        "expectation_score": 5
       },
       "passed_hard_gates": true,
-      "feedback": "Candidate Evaluator: Strong curiosity hook. Thumbnail complements the title well."
+      "feedback": "Candidate Evaluator: Strong curiosity hook matching the source's premise."
     }
   ],
   "locked_types": [
@@ -456,9 +560,10 @@
       "rank": 1,
       "candidate_id": "R1_DIRECT_1",
       "type": "direct",
-      "title": "She Took Her Sleepy Boyfriend on Amusement Park Rides",
-      "thumbnail_text": "Park Adventure\nBegins",
-      "total_score": 94,
+      "source_rank": 1,
+      "title": "Girlfriend Plans Extreme Amusement Park Day for Boyfriend",
+      "thumbnail_text": "Park Adventure\nDay",
+      "total_score": 100,
       "length_score": 5,
       "hard_gates": {
         "content_alignment": "pass",
@@ -467,16 +572,17 @@
         "expectation_score": 5
       },
       "passed_hard_gates": true,
-      "feedback": "Candidate Evaluator: Strong title/context match. Thumbnail complements the action."
+      "feedback": "Candidate Evaluator: Strong alignment and clear, engaging title/thumbnail pair."
     },
     {
       "rank": 2,
       "candidate_id": "R1_CURIOSITY_2",
       "type": "curiosity",
-      "title": "Did Anyone Else Notice These Names Mentioned?",
-      "thumbnail_text": "Celebrity\nNames Appear",
-      "total_score": 87,
-      "length_score": 2,
+      "source_rank": 1,
+      "title": "Can a Sleepy Boy Survive the Craziest Park Rides?",
+      "thumbnail_text": "Sleep vs\nThrills",
+      "total_score": 90,
+      "length_score": 5,
       "hard_gates": {
         "content_alignment": "pass",
         "thumbnail_non_overlap": "pass",
@@ -484,7 +590,7 @@
         "expectation_score": 4
       },
       "passed_hard_gates": true,
-      "feedback": "Candidate Evaluator: Good curiosity hook. Thumbnail is relevant to the title's premise."
+      "feedback": "Candidate Evaluator: Good curiosity angle, but slightly less direct than source title."
     }
   ]
 }
