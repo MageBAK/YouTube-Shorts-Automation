@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import asyncio
 import difflib
 import json
@@ -18,17 +19,124 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[1] if Path(__file__).resolve().parent.name == "source" else Path(__file__).resolve().parent
 ROOT = REPO_ROOT
 RUN_DATA_DIR = Path(os.getenv("RUN_DATA_DIR", str(ROOT))).expanduser().resolve()
-SETTINGS = ROOT / "source" / "Step_05_Voiceover_Generator.json"
+# Step 05 configuration is embedded here; no separate Step 05 config files are required.
+VOICEOVER_SETTINGS = json.loads(r'''{
+  "schema_version": 1,
+  "provider": "Qwen3-TTS",
+  "model_id": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+  "language": "English",
+  "speaker": "ryan",
+  "runtime": {
+    "device": "auto",
+    "gpu_dtype": "bfloat16"
+  },
+  "audio": {
+    "output_file": "Step_05_Voiceover_Generator.mp3",
+    "format": "mp3",
+    "quality": 2
+  },
+  "expression": {
+    "mode": "scene_context",
+    "scene_rules": {
+      "hook": {
+        "label": "Attention Hook",
+        "instruction": "Open with immediate attention-grabbing energy, confident emphasis, and a strong but natural pace."
+      },
+      "story": {
+        "label": "Engaging Storytelling",
+        "instruction": "Use clear, engaging documentary storytelling with natural rhythm and varied emphasis."
+      },
+      "suspense": {
+        "label": "Suspense",
+        "instruction": "Build controlled suspense with a slightly measured pace, focused emphasis, and anticipation."
+      },
+      "action": {
+        "label": "Dynamic Action",
+        "instruction": "Deliver with energetic, punchy action-commentary intensity and crisp emphasis without shouting."
+      },
+      "tension": {
+        "label": "Rising Tension",
+        "instruction": "Create a sense of competition and rising tension, emphasizing the turning point while keeping the delivery controlled."
+      },
+      "triumph": {
+        "label": "Triumphant Ending",
+        "instruction": "Sound triumphant and satisfying, with confident emphasis and a memorable closing cadence."
+      },
+      "ending": {
+        "label": "Strong Closing",
+        "instruction": "Close with confident, memorable documentary narration and a natural final emphasis."
+      }
+    }
+  },
+  "subtitles": {
+    "output_file": "Step_05_Voiceover_Generator.srt",
+    "format": "srt"
+  },
+  "speaker_selection": {
+    "mode": "gemma_pre_generation",
+    "candidates": [
+      {
+        "id": "ryan",
+        "native_language": "English",
+        "voice_description": "Dynamic male voice with strong rhythmic drive.",
+        "best_for": "High-energy documentary narration, decisive emphasis, and action-driven storytelling."
+      },
+      {
+        "id": "aiden",
+        "native_language": "English",
+        "voice_description": "Sunny American male voice with a clear midrange.",
+        "best_for": "Clear, approachable American narration, explanatory storytelling, and warm delivery."
+      }
+    ],
+    "consistency": "Select one speaker for the entire video; do not switch speakers between scenes."
+  }
+}''')
+AUDIO_REVIEW_SETTINGS = json.loads(r'''{
+  "schema_version": 1,
+  "models": {
+    "asr": "Qwen/Qwen3-ASR-1.7B",
+    "forced_aligner": "Qwen/Qwen3-ForcedAligner-0.6B",
+    "execution": "sequential_subprocesses",
+    "release_after_each_model": true,
+    "gemma": "bartowski/google_gemma-4-E4B-it-GGUF:google_gemma-4-E4B-it-Q4_K_M.gguf",
+    "gemma_mmproj": "bartowski/google_gemma-4-E4B-it-GGUF:mmproj-google_gemma-4-E4B-it-bf16.gguf"
+  },
+  "max_asr_wer": 0.18,
+  "review_asr_wer": 0.1,
+  "max_timing_delta_seconds": 0.8,
+  "long_silence_warning_seconds": 1.5,
+  "silence_min_duration_seconds": 1,
+  "silence_noise_db": -45,
+  "clip_peak_warning_dbfs": -0.1,
+  "low_mean_warning_dbfs": -30,
+  "inputs": {
+    "script": "Step_03_Script_Generation.json",
+    "subtitles": "Step_04_Subtitle_Builder.json",
+    "audio": "Step_05_Voiceover_Generator.mp3",
+    "srt": "Step_05_Voiceover_Generator.srt"
+  },
+  "outputs": {
+    "review_report": "GitHub Actions step summary only",
+    "write_step04_json": false,
+    "write_step05_outputs": false,
+    "create_timing_json": false
+  },
+  "gemma_min_score": 3.5,
+  "gemma_fail_score": 2.5,
+  "scene_edge_trim_enabled": true,
+  "scene_edge_silence_min_duration_seconds": 0.12,
+  "scene_edge_silence_threshold_db": -45,
+  "scene_edge_preserve_internal_pauses": true
+}''')
 STEP02 = RUN_DATA_DIR / "Step_02_Title_Generator.json"
 STEP03 = RUN_DATA_DIR / "Step_03_Script_Generation.json"
 STEP04 = RUN_DATA_DIR / "Step_04_Subtitle_Builder.json"
 STEP02_PATH = STEP02
 STEP03_PATH = STEP03
 STEP04_PATH = STEP04
-SETTINGS_PATH = SETTINGS
+SETTINGS_PATH = None
 DEFAULT_AUDIO_PATH = RUN_DATA_DIR / "Step_05_Voiceover_Generator.mp3"
 DEFAULT_SUBTITLE_PATH = RUN_DATA_DIR / "Step_05_Voiceover_Generator.srt"
-CFG = ROOT / "source" / "Step_05_Audio_Review.json"
 SCRIPT = STEP03
 SUBS = STEP04
 AUDIO = DEFAULT_AUDIO_PATH
@@ -120,7 +228,7 @@ def run_gemma(prompt: str) -> dict[str, Any]:
             return candidate
     raise RuntimeError("Gemma did not return valid JSON: " + output[-3000:] + (result.stderr or "")[-1000:])
 def create_plan() -> dict[str, Any]:
-    settings = read_json(SETTINGS)
+    settings = copy.deepcopy(VOICEOVER_SETTINGS)
     context = build_context()
     selection = settings.get("speaker_selection", {})
     candidates = selection.get("candidates", [])
@@ -187,9 +295,9 @@ def load_json(path: Path) -> Any:
 
 
 def load_settings() -> dict[str, Any]:
-    settings = load_json(SETTINGS_PATH)
+    settings = copy.deepcopy(VOICEOVER_SETTINGS)
     if not isinstance(settings, dict) or settings.get("schema_version") != 1:
-        raise ValueError("Step_05_Voiceover_Generator.json must be an object with schema_version=1.")
+        raise ValueError("Embedded Step 05 voiceover settings must be an object with schema_version=1.")
     if settings.get("provider") != "Qwen3-TTS":
         raise ValueError("Step 05 currently supports provider='Qwen3-TTS' only.")
     model_id = str(settings.get("model_id") or "").strip()
@@ -683,7 +791,7 @@ async def generate(
         scene_audio_paths: list[Path] = []
         timeline: list[dict[str, Any]] = []
         cursor = 0.0
-        silence_cfg = load(CFG)
+        silence_cfg = copy.deepcopy(AUDIO_REVIEW_SETTINGS)
         threshold_db = float(silence_cfg.get("scene_edge_silence_threshold_db", -45))
         min_silence = float(silence_cfg.get("scene_edge_silence_min_duration_seconds", 0.12))
         if not silence_cfg.get("scene_edge_trim_enabled", True):
@@ -984,11 +1092,11 @@ def gemma_phase(work):
     if parsed is None:
         raise RuntimeError("Gemma 4 E4B-it did not return valid review JSON. " + output[-2500:] + (result.stderr or "")[-1000:])
     score = float(parsed.get("overall_score", 0))
-    review_cfg = load(CFG)
+    review_cfg = copy.deepcopy(AUDIO_REVIEW_SETTINGS)
     min_score = float(review_cfg.get("gemma_min_score", 3.5))
     fail_score = float(review_cfg.get("gemma_fail_score", 2.5))
     if not 1 <= fail_score < min_score <= 5:
-        raise RuntimeError("Gemma score thresholds in Step_05_Audio_Review.json are invalid.")
+        raise RuntimeError("Embedded Step 05 Gemma score thresholds are invalid.")
     if not 1 <= score <= 5:
         raise RuntimeError("Gemma 4 E4B-it overall_score must be between 1 and 5.")
     for key in ("intelligibility", "pronunciation", "naturalness", "pacing", "emotional_fit", "cutoff_and_artifacts"):
@@ -1013,7 +1121,7 @@ def asr_phase(work):
     from qwen_asr import Qwen3ASRModel
     model=None
     try:
-        cfg=load(CFG); device,dtype=runtime(torch)
+        cfg=copy.deepcopy(AUDIO_REVIEW_SETTINGS); device,dtype=runtime(torch)
         model=Qwen3ASRModel.from_pretrained(cfg["models"]["asr"],dtype=dtype,device_map=device,max_inference_batch_size=1,max_new_tokens=2048)
         result=model.transcribe(audio=str(AUDIO),language="English")[0]; text=str(result.text or "").strip()
         if not text: raise RuntimeError("Qwen3-ASR returned an empty transcript.")
@@ -1027,7 +1135,7 @@ def align_phase(work):
     from qwen_asr import Qwen3ForcedAligner
     model=None
     try:
-        cfg=load(CFG); transcript=load(work/"asr.json"); device,dtype=runtime(torch)
+        cfg=copy.deepcopy(AUDIO_REVIEW_SETTINGS); transcript=load(work/"asr.json"); device,dtype=runtime(torch)
         model=Qwen3ForcedAligner.from_pretrained(cfg["models"]["forced_aligner"],dtype=dtype,device_map=device)
         result=model.align(audio=str(AUDIO),text=transcript["text"],language="English")[0]
         items=[{"text":str(x.text),"start":float(x.start_time),"end":float(x.end_time)} for x in result]
@@ -1092,7 +1200,7 @@ def run_child(phase, work):
         raise RuntimeError(f"{phase} model process failed:\n{(p.stdout + p.stderr)[-8000:]}")
 
 def run_audio_review(expression_plan: Path) -> dict[str, Any]:
-    cfg = load(CFG)
+    cfg = copy.deepcopy(AUDIO_REVIEW_SETTINGS)
     for tool in ("ffmpeg", "ffprobe"):
         if not shutil.which(tool):
             raise RuntimeError(f"{tool} required.")
