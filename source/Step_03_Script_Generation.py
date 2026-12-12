@@ -252,8 +252,9 @@ def invoke_step_role(role_id, prompt, validator, temperature=.35, max_tokens=180
     for attempt in range(2):
         attempt_started = time.monotonic()
         try:
+            attempt_temp = min(0.85, temperature + (0.15 * attempt))
             raw, elapsed, usage = _call_gemma(
-                request_prompt, temperature=temperature, max_tokens=max_tokens, schema=_ROLE_SCHEMAS[role_id]
+                request_prompt, temperature=attempt_temp, max_tokens=max_tokens, schema=_ROLE_SCHEMAS[role_id]
             )
             value = validator(parse_model_json(raw))
             detail = f" | {value['decision']} | score={value['score']}/100" if role_id == "quality_reviewer" else ""
@@ -452,6 +453,7 @@ Each beat must add a clear narrative step and give the Narrative Writer a concre
 Use four ordered acts: HOOK (first beat only), BUILD_UP (one or more beats), CLIMAX (one or more beats), PAYOFF (last beat only). Assign each beat its act. Build tension through a supported contrast or unanswered question, not invented events. If the source has no documented climax, use the strongest supported contrast. Avoid chronological diary-style lists.
 Use plain, conversational ideas rather than abstract essay concepts. Avoid repeating the exact title or thumbnail phrase.
 Only use what the approved title, thumbnail and selected source anchor support. Do not invent scenes, events, locations, statistics, quotations, motives, or sources.
+Do not copy phrases from the source title or description verbatim; summarize the idea in fresh words, especially in beat key points.
 Do not write dialogue or full narration.
 Return ONLY JSON:
 {{"story_angle":"...","core_promise":"...","audience_takeaway":"...","beats":[{{"beat_id":"beat_01","act":"HOOK","purpose":"...","key_point":"..."}}],"fact_safety_notes":["..."]}}"""
