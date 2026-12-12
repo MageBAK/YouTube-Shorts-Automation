@@ -153,7 +153,7 @@ jobs:
 
           run_dir = Path(os.environ["RUN_DATA_DIR"])
           step01 = json.loads((run_dir / "Step_01_Collect_Candidates.json").read_text(encoding="utf-8"))
-          step02 = json.loads((run_dir / "Step_02_Title_Generator.json").read_text(encoding="utf-8"))
+          step02 = json.loads((run_dir / "Step_02_Title_Generator_report.json").read_text(encoding="utf-8"))
 
           if not isinstance(step01, dict):
               raise SystemExit("Step 01 input must be a JSON object.")
@@ -184,7 +184,7 @@ jobs:
       - name: Generate Script with Gemma
         id: generate_script
         env:
-          STEP03_INPUT_PATH: ${{ steps.run_date.outputs.run_data_dir }}/Step_02_Title_Generator.json
+          STEP03_INPUT_PATH: ${{ steps.run_date.outputs.run_data_dir }}/Step_02_Title_Generator_report.json
           STEP03_OUTPUT_PATH: ${{ steps.run_date.outputs.run_data_dir }}/Step_03_Script_Generation.json
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_HUB_DISABLE_PROGRESS_BARS: "1"
