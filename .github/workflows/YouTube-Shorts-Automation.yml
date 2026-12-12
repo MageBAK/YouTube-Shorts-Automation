@@ -35,7 +35,7 @@ jobs:
           python YouTube-Shorts-Automation.py
 
       - name: Commit result JSON
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           if [ ! -f YouTube-Shorts-Automation.json ]; then
             exit 0
