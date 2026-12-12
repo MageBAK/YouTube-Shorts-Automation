@@ -806,7 +806,7 @@ def configure_run_paths() -> None:
                 preferred = RUN_DIR / STEP01_INPUT_FILENAME
                 STEP01_CANDIDATES_PATH = preferred
     explicit_output = os.getenv("STEP02_OUTPUT_PATH", "").strip()
-    default_output_name = f"{Path(__file__).stem}.json"
+    default_output_name = "Step_02_Title_Generator_report.json"
     OUTPUT = Path(explicit_output).expanduser().resolve() if explicit_output else RUN_DIR / default_output_name
 
 
@@ -937,13 +937,10 @@ def recent_topic_history(category_id: str, run_dir: Path) -> dict[str, Any]:
         folder_date = datetime.strptime(folder.name, "%Y%m%d").date()
         if not first_date <= folder_date < run_date:
             continue
-        result_path = folder / (OUTPUT.name if isinstance(OUTPUT, Path) else "Step_02_Title_Generator.json")
-        report_filename = f"{OUTPUT.stem}_report.json" if isinstance(OUTPUT, Path) else "Step_02_Title_Generator_report.json"
-        legacy_debug_filename = f"{OUTPUT.stem}_debug.json" if isinstance(OUTPUT, Path) else "Step_02_Title_Generator_debug.json"
-        report_path = folder / report_filename
-        legacy_debug_path = folder / legacy_debug_filename
+        report_path = folder / "Step_02_Title_Generator_report.json"
+        legacy_debug_path = folder / "Step_02_Title_Generator_debug.json"
         source = None
-        for history_path in (result_path, report_path, legacy_debug_path):
+        for history_path in (report_path, legacy_debug_path):
             if not history_path.is_file():
                 continue
             try:
@@ -2653,6 +2650,7 @@ def run_pipeline() -> dict[str, Any]:
     ]
 
     if data["status"] == "selected":
+        data["output"] = [data["final_selection"]["title"], data["final_selection"]["thumbnail_text"]]
         atomic_save_json(OUTPUT, data)
         print(f"[Step 02] Unified result saved: {OUTPUT.name}", flush=True)
     else:
