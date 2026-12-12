@@ -182,6 +182,10 @@ def parse_json_object(text: str) -> dict[str, Any]:
         candidate = candidate[position + len(marker):].strip()
     elif "<channel|>" in candidate:
         candidate = candidate.rsplit("<channel|>", 1)[-1].strip()
+        if candidate.startswith(("analysis", "thought")):
+            raise ValueError("Gemma 4 returned a reasoning channel without a final response channel.")
+        if candidate.startswith("final"):
+            candidate = candidate[len("final"):].strip()
     elif any(marker in candidate for marker in ("<|channel>analysis", "<|channel>thought", "<channel|>analysis", "<channel|>thought")):
         raise ValueError("Gemma 4 returned a reasoning channel without a final response channel.")
     try:
