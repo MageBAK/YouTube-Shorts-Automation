@@ -449,6 +449,7 @@ def run(
 ) -> None:
     """Execute the ordered Step 04 subtitle-building procedure."""
     input_path, output_path = configure_paths(input_arg, output_arg)
+    print(f"[Step 04] Starting subtitle build from {input_path.name}.", flush=True)
     if output_path.exists() and not force:
         raise FileExistsError(
             f"Step 04 output already exists: {output_path}. Use --force to replace it."
@@ -456,15 +457,17 @@ def run(
 
     source_payload = load_script(input_path)
     validated_script = validate_script(source_payload)
+    print(f"[Step 04] Loaded script with {len(validated_script['scenes'])} scenes; building subtitle blocks.", flush=True)
     output = build_output(validated_script, input_path)
     subtitle_rows = [[block["scene_id"], block["text"]] for block in output["blocks"]]
     write_json(output_path, subtitle_rows)
 
     print(
         f"Step 04 complete: {len(output['blocks'])} subtitle blocks "
-        f"from {len(validated_script['scenes'])} scenes plus the hook and ending."
+        f"from {len(validated_script['scenes'])} scenes plus the hook and ending.",
+        flush=True,
     )
-    print(f"Saved: {output_path}")
+    print(f"[Step 04] Saved: {output_path}", flush=True)
 
 
 def main() -> None:
