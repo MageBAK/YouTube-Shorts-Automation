@@ -68,6 +68,7 @@ jobs:
         env:
           STEP04_INPUT_PATH: ${{ steps.run_date.outputs.run_data_dir }}/Step_03_Script_Generation.json
           STEP04_OUTPUT_PATH: ${{ steps.run_date.outputs.run_data_dir }}/Step_04_Subtitle_Builder.json
+          PYTHONUNBUFFERED: "1"
         run: python source/Step_04_Subtitle_Builder.py --force
 
       - name: Validate Step 04 Subtitle Output
