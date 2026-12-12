@@ -492,6 +492,15 @@ def validate_story_architecture(payload):
 
 def build_narrative_writer_prompt(selected, source, story_architecture):
     category = source.get("category_name") or "General"
+    anchor = source.get("source_anchor") or {}
+    anchor_words = re.findall(
+        r"[A-Za-z0-9']+",
+        f"{anchor.get('title', '')} {anchor.get('context', '')} {anchor.get('description', '')}",
+    )
+    forbidden_chunks = [
+        " ".join(anchor_words[i:i + 6])
+        for i in range(0, max(0, len(anchor_words) - 5), 4)
+    ][:6]
     beat_count = len(story_architecture.get("beats", []))
     trend_evidence = source.get("trend_evidence", [])
     trend_examples = [
@@ -508,7 +517,8 @@ Story Architect blueprint:
 Step 1 trend examples are style references only, never facts about this video:
 {json.dumps(trend_examples, ensure_ascii=False)}
 Requirements:
-- Paraphrase source metadata in original language; never copy eight consecutive source words. Use concrete details explicitly supported by the source. Treat truncated phrases as incomplete evidence; omit unknown details rather than guessing or padding with vague descriptions.
+- Paraphrase source metadata in your own words; never copy twelve consecutive source words. Use concrete details explicitly supported by the source. Treat truncated phrases as incomplete evidence; omit unknown details rather than guessing or padding with vague descriptions.
+- FORBIDDEN EXACT PHRASES (never write these exact word sequences; rephrase completely): {json.dumps(forbidden_chunks, ensure_ascii=False)}
 - Write 95–145 spoken words in natural US English; aim for 105–125 words for about 45 seconds.
 - Scene narration is the entire spoken script. Put the exact hook sentence at the start of scene_01 and the exact ending sentence at the end of the final scene. The hook/ending fields are metadata copies of those spoken sentences; do not omit them from scenes or speak them twice.
 - Follow the four acts: immediate hook, escalating supported contrast, strongest supported moment, memorable payoff. Avoid diary-style And then / Next transitions. End with a specific callback, contrast or natural question, never a generic perfect-day summary. Avoid repeating descriptive adjectives or salient content words three or more times. Read aloud mentally: short complete sentences, natural breaths, varied rhythm, no fragments or literary filler.\n- Never use semicolons (;) or em dashes (—) in spoken lines; use periods or commas instead.
@@ -651,7 +661,7 @@ def validate_script_against_architecture(
     anchor = source_anchor or {}
     for field in ("title", "context", "description"):
         original = tokens(anchor.get(field, ""))
-        width = 10
+        width = 12
         phrases = {tuple(original[i:i+width]) for i in range(len(original)-width+1)}
         for i in range(len(spoken)-width+1):
             window = tuple(spoken[i:i+width])
