@@ -307,6 +307,10 @@ jobs:
           actual_scenes = {path.stem for path in scene_dir.glob("*.mp3") if path.is_file() and path.stat().st_size > 500}
           if actual_scenes != expected_scenes:
               raise SystemExit(f"Scene audio files mismatch. Missing={sorted(expected_scenes-actual_scenes)}, extra={sorted(actual_scenes-expected_scenes)}")
+          review_dir = run_dir / "Step_05_Scene_Reviews"
+          review_files = {path.stem for path in review_dir.glob("*.json") if path.is_file()}
+          if review_files != expected_scenes | {"final_review"}:
+              raise SystemExit(f"Scene review reports mismatch. Missing={sorted((expected_scenes | {'final_review'})-review_files)}")
           entries=[x for x in srt.read_text(encoding="utf-8").strip().split("\n\n") if x.strip()]
           if not entries: raise SystemExit("Final SRT contains no entries.")
           duration=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",str(audio)],text=True).strip())
@@ -321,8 +325,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           test -d "$RUN_DATA_DIR/Step_05_Scene_Audio"
+          test -d "$RUN_DATA_DIR/Step_05_Scene_Reviews"
           find "$RUN_DATA_DIR/Step_05_Scene_Audio" -maxdepth 1 -type f -name "*.mp3" -size +500c | grep -q .
-          git add -- "$RUN_DATE/Step_05_Voiceover_Generator.mp3" "$RUN_DATE/Step_05_Voiceover_Generator.srt" "$RUN_DATE/Step_05_Expression_Plan.json" "$RUN_DATE/Step_05_Scene_Audio"
+          git add -- "$RUN_DATE/Step_05_Voiceover_Generator.mp3" "$RUN_DATE/Step_05_Voiceover_Generator.srt" "$RUN_DATE/Step_05_Expression_Plan.json" "$RUN_DATE/Step_05_Scene_Audio" "$RUN_DATE/Step_05_Scene_Reviews"
           if git diff --cached --quiet; then
             echo "No new Step 05 output was produced."
             exit 1
