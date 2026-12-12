@@ -2,137 +2,81 @@ name: YouTube Shorts Automation
 
 on:
   workflow_dispatch:
+    inputs:
+      region_code:
+        description: YouTube region code
+        required: true
+        default: US
+        type: string
+      category_id:
+        description: Optional YouTube category ID
+        required: false
+        type: string
+      max_results:
+        description: Number of popular videos to request (1–50)
+        required: true
+        default: 50
+        type: number
 
 permissions:
-  actions: write
-  contents: read
+  contents: write
 
 concurrency:
   group: youtube-shorts-automation-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  collect-candidates:
-    name: Run Step 01 | Candidate Collection
+  collect:
+    name: Collect candidates and save JSON
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    outputs:
-      run_id: ${{ steps.dispatch.outputs.run_id }}
+    timeout-minutes: 15
     steps:
-      - name: Dispatch and wait for Step 01
-        id: dispatch
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install YouTube API client
+        run: python -m pip install --upgrade google-api-python-client
+
+      - name: Run collector
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          GH_REF: ${{ github.ref_name }}
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          REGION_CODE: ${{ inputs.region_code }}
+          CATEGORY_ID: ${{ inputs.category_id }}
+          MAX_RESULTS: ${{ inputs.max_results }}
         shell: bash
         run: |
           set -euo pipefail
-          workflow="Step_01_Collect_Candidates.yml"
-          endpoint="repos/$GH_REPO/actions/workflows/$workflow/runs?branch=$GH_REF&per_page=1"
-          before="$(gh api "$endpoint" --jq '.workflow_runs[0].id // 0')"
-          gh workflow run "$workflow" --ref "$GH_REF"
-
-          run_id=""
-          for attempt in $(seq 1 60); do
-            candidate="$(gh api "$endpoint" --jq '.workflow_runs[0].id // 0')"
-            if [ "$candidate" -gt "$before" ]; then
-              run_id="$candidate"
-              break
-            fi
-            sleep 5
-          done
-          if [ -z "$run_id" ]; then
-            echo "::error::Timed out waiting for the Step 01 workflow run to appear."
-            exit 1
+          args=(--region-code "$REGION_CODE" --max-results "$MAX_RESULTS" --output YouTube-Shorts-Automation.json)
+          if [[ -n "$CATEGORY_ID" ]]; then
+            args+=(--category-id "$CATEGORY_ID")
           fi
-          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
-          if ! gh run watch "$run_id" --exit-status --interval 15; then
-            gh run view "$run_id" --log-failed || true
-            exit 1
-          fi
-          echo "Step 01 completed successfully (run $run_id)."
+          python YouTube-Shorts-Automation.py "${args[@]}"
 
-  generate-titles:
-    name: Run Step 02 | Title and Thumbnail
-    needs: collect-candidates
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    outputs:
-      run_id: ${{ steps.dispatch.outputs.run_id }}
-    steps:
-      - name: Dispatch and wait for Step 02
-        id: dispatch
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          GH_REF: ${{ github.ref_name }}
+      - name: Upload JSON artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: YouTube-Shorts-Automation
+          path: YouTube-Shorts-Automation.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Commit JSON to repository
         shell: bash
         run: |
           set -euo pipefail
-          workflow="Step_02_Title_Generator.yml"
-          endpoint="repos/$GH_REPO/actions/workflows/$workflow/runs?branch=$GH_REF&per_page=1"
-          before="$(gh api "$endpoint" --jq '.workflow_runs[0].id // 0')"
-          gh workflow run "$workflow" --ref "$GH_REF"
-
-          run_id=""
-          for attempt in $(seq 1 60); do
-            candidate="$(gh api "$endpoint" --jq '.workflow_runs[0].id // 0')"
-            if [ "$candidate" -gt "$before" ]; then
-              run_id="$candidate"
-              break
-            fi
-            sleep 5
-          done
-          if [ -z "$run_id" ]; then
-            echo "::error::Timed out waiting for the Step 02 workflow run to appear."
-            exit 1
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add YouTube-Shorts-Automation.json
+          if git diff --cached --quiet; then
+            echo "The JSON result is unchanged; no commit is needed."
+          else
+            git commit -m "Save YouTube Shorts collection result"
+            git push
           fi
-          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
-          if ! gh run watch "$run_id" --exit-status --interval 15; then
-            gh run view "$run_id" --log-failed || true
-            exit 1
-          fi
-          echo "Step 02 completed successfully (run $run_id)."
-
-  generate-script:
-    name: Run Step 03 | Script Generation
-    needs: generate-titles
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    outputs:
-      run_id: ${{ steps.dispatch.outputs.run_id }}
-    steps:
-      - name: Dispatch and wait for Step 03
-        id: dispatch
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          GH_REF: ${{ github.ref_name }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          workflow="Step_03_Script_Generation.yml"
-          endpoint="repos/$GH_REPO/actions/workflows/$workflow/runs?branch=$GH_REF&per_page=1"
-          before="$(gh api "$endpoint" --jq '.workflow_runs[0].id // 0')"
-          gh workflow run "$workflow" --ref "$GH_REF"
-
-          run_id=""
-          for attempt in $(seq 1 60); do
-            candidate="$(gh api "$endpoint" --jq '.workflow_runs[0].id // 0')"
-            if [ "$candidate" -gt "$before" ]; then
-              run_id="$candidate"
-              break
-            fi
-            sleep 5
-          done
-          if [ -z "$run_id" ]; then
-            echo "::error::Timed out waiting for the Step 03 workflow run to appear."
-            exit 1
-          fi
-          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
-          if ! gh run watch "$run_id" --exit-status --interval 15; then
-            gh run view "$run_id" --log-failed || true
-            exit 1
-          fi
-          echo "Step 03 completed successfully (run $run_id)."
