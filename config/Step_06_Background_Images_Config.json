@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "inputs": {
+    "script": "Step_03_Script_Generation.json",
+    "subtitles": "Step_04_Subtitle_Builder.json"
+  },
+  "outputs": {
+    "manifest": "Step_06_Background_Images.json",
+    "image_prefix": "Step_06_Background_Images"
+  },
+  "engine": {
+    "name": "OnnxStream",
+    "model_id": "stable-diffusion-xl-turbo-1.0-anyshape-onnxstream"
+  },
+  "generation": {
+    "source_width": 512,
+    "source_height": 896,
+    "steps": 1,
+    "max_threads": 4
+  },
+  "image_processing": {
+    "width": 1080,
+    "height": 1920,
+    "color_enhancement": 1.03,
+    "contrast_enhancement": 1.04,
+    "vignette_strength": 0.16,
+    "jpeg_quality": 94
+  },
+  "review": {
+    "model_name": "Gemma 4 E4B",
+    "max_attempts": 3,
+    "pass_score": 80,
+    "context_size": 32768,
+    "max_prediction_tokens": 900,
+    "max_threads": 4,
+    "no_mmproj_offload": true
+  }
+}
