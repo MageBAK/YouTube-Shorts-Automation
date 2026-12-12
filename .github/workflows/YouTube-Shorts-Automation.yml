@@ -2,21 +2,6 @@ name: YouTube-Shorts-Automation
 
 on:
   workflow_dispatch:
-    inputs:
-      category_id:
-        description: "Optional YouTube video category ID (uses next configured category when blank)"
-        required: false
-        type: string
-      region_code:
-        description: "YouTube region code"
-        required: false
-        default: "US"
-        type: string
-      max_results:
-        description: "Maximum API results (1–50)"
-        required: false
-        default: "50"
-        type: string
 
 permissions:
   contents: read
