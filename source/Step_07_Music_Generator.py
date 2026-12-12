@@ -454,7 +454,7 @@ def main() -> None:
                 "visual_source": "Step 06 background images; per-image brightness, saturation, and contrast measurements.",
             },
             "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "instructions": "Listen to the music with the approved voiceover. Set status and approval.status to approved before the next production stage.",
+            "instructions": "Automatically approved after successful music generation and workflow validation. Listening manually is optional.",
         }
         staged_manifest = Path(temp_dir) / OUTPUT_MANIFEST.name
         staged_manifest.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
