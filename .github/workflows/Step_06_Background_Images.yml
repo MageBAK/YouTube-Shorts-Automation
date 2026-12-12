@@ -198,6 +198,12 @@ jobs:
           set -euo pipefail
           test -x "${RUNNER_TEMP}/OnnxStream/src/build/sd"
           test -x "${RUNNER_TEMP}/llama.cpp/build/bin/llama-mtmd-cli"
+          test -x /usr/bin/time
+          echo "===== Step 06 runner hardware baseline ====="
+          free -h
+          echo "CPU cores:"
+          nproc
+          echo "===== End runner hardware baseline ====="
           mkdir -p "${RUNNER_TEMP}/onnxstream-models"
           echo "ONNXSTREAM_BIN=${RUNNER_TEMP}/OnnxStream/src/build/sd" >> "$GITHUB_ENV"
           echo "ONNXSTREAM_MODEL_DIR=${RUNNER_TEMP}/onnxstream-models" >> "$GITHUB_ENV"
