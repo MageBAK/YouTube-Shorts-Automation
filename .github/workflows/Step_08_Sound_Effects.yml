@@ -87,7 +87,7 @@ jobs:
           if backgrounds.get("status") not in {"PASS", "BEST_EFFORT"}:
               raise SystemExit("Step 06 background image generation is incomplete.")
           if music.get("status") != "approved" or music.get("approval", {}).get("status") != "approved":
-              raise SystemExit("Step 07 music must be manually approved before Step 08.")
+              raise SystemExit("Step 07 music was not automatically approved.")
           if config.get("model", {}).get("id") != "stabilityai/stable-audio-open-1.0":
               raise SystemExit("Step 08 model configuration does not match Stable Audio Open 1.0.")
           print(f"Step 08 inputs validated: {len(script)} narration segments, {len(subtitles)} subtitle rows.")
@@ -172,10 +172,8 @@ jobs:
           if not manifest_path.is_file():
               raise SystemExit("Step 08 review manifest was not generated.")
           manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-          if manifest.get("status") != "awaiting_manual_review":
-              raise SystemExit("Step 08 manifest must await manual review.")
-          if manifest.get("approval", {}).get("status") != "pending":
-              raise SystemExit("Step 08 must not auto-approve generated sound effects.")
+          if manifest.get("status") != "approved" or manifest.get("approval", {}).get("status") != "approved":
+              raise SystemExit("Step 08 sound effects were not automatically approved.")
           cues = manifest.get("cues")
           if not isinstance(cues, list) or len(cues) > 2:
               raise SystemExit("Step 08 generated cue count exceeds its configured limit.")
@@ -186,7 +184,7 @@ jobs:
               audio, sample_rate = sf.read(str(audio_path), always_2d=True)
               if len(audio) < int(0.25 * sample_rate) or sample_rate <= 0:
                   raise SystemExit(f"Generated SFX audio is invalid: {audio_path.name}")
-          print(f"Step 08 output valid: {len(cues)} effects; manual review remains pending.")
+          print(f"Step 08 output valid: {len(cues)} effects; automatic approval complete.")
           PY
 
       - name: Save Step 08 sound effects
