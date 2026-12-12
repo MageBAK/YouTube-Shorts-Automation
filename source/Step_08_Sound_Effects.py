@@ -314,4 +314,6 @@ def main() -> None:
     print(f"Step 08 complete: {len(generated)} SFX generated; automatic approval enabled.")
 
 if __name__ == "__main__":
-    main()
+    from step_logging import run_with_report
+    run_with_report("08", "Sound_Effects", main)
+
