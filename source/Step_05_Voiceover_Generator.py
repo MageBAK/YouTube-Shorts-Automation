@@ -629,6 +629,7 @@ async def generate(
         raise RuntimeError("Existing Step 05 outputs were found. Use --force only for intentional regeneration.")
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         raise RuntimeError("ffmpeg and ffprobe are required for Step 05.")
+    destination.parent.mkdir(parents=True, exist_ok=True)
     print(f"Gemma selected Qwen3-TTS speaker: {settings['speaker']}.", flush=True)
     model = load_tts_model(settings)
     stage_root = Path(tempfile.mkdtemp(prefix="step05_scene_build_", dir=destination.parent))
@@ -669,7 +670,6 @@ async def generate(
             )
             scene_audio_paths.append(scene_mp3)
             original_cursor = 0.0
-            raw_duration = probe_duration(raw_scene)
             for block, block_duration in block_meta[scene_id]:
                 raw_start, raw_end = original_cursor, original_cursor + block_duration
                 adjusted_start = max(0.0, raw_start - leading)
