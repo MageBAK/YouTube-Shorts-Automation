@@ -155,6 +155,7 @@ def create_plan() -> dict[str, Any]:
         "speaker": speaker,
         "speaker_reason": str(raw.get("speaker_reason", "")).strip()[:1000],
         "voice_profile": voice_profile[:1000],
+        "speaker_candidates": [str(item.get("id", "")).strip() for item in candidates if isinstance(item, dict)],
         "scenes": clean_scenes,
     }
 
@@ -550,6 +551,50 @@ def preview_expressions(
     }, ensure_ascii=False, indent=2))
 
 
+def detect_silence_edges(path: Path, threshold_db: float = -45.0, min_silence: float = 0.12) -> tuple[float, float]:
+    """Return leading and trailing silence durations without removing natural pauses inside a scene."""
+    duration = probe_duration(path)
+    result = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-i", str(path), "-af",
+         f"silencedetect=noise={threshold_db}dB:d={min_silence}", "-f", "null", "-"],
+        capture_output=True, text=True,
+    )
+    if result.returncode:
+        raise RuntimeError("FFmpeg silence detection failed: " + result.stderr[-1500:])
+    starts = [float(x) for x in re.findall(r"silence_start:\s*([0-9.]+)", result.stderr)]
+    ends = [float(x) for x in re.findall(r"silence_end:\s*([0-9.]+)", result.stderr)]
+    leading = ends[0] if starts and starts[0] <= 0.03 and ends else 0.0
+    trailing = max(0.0, duration - starts[-1]) if starts and starts[-1] > leading else 0.0
+    if duration - leading - trailing < 0.15:
+        return 0.0, 0.0
+    return min(leading, duration * 0.25), min(trailing, duration * 0.25)
+
+
+def trim_scene_silence(source: Path, destination: Path, threshold_db: float = -45.0, min_silence: float = 0.12) -> tuple[float, float, float]:
+    duration = probe_duration(source)
+    leading, trailing = detect_silence_edges(source, threshold_db, min_silence)
+    start = leading
+    end = max(start + 0.1, duration - trailing)
+    subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source),
+         "-af", f"atrim=start={start:.3f}:end={end:.3f},asetpts=PTS-STARTPTS,apad=pad_dur=0.06",
+         "-c:a", "pcm_s16le", str(destination)],
+        check=True, capture_output=True, text=True,
+    )
+    return leading, trailing, probe_duration(destination)
+
+
+def concatenate_wav(segment_paths: list[Path], output_path: Path, work_dir: Path) -> None:
+    manifest = work_dir / f"{output_path.stem}_concat.txt"
+    lines = [f"file '{str(path.resolve()).replace(chr(39), chr(39)+chr(92)+chr(39)+chr(39))}'" for path in segment_paths]
+    manifest.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "concat",
+         "-safe", "0", "-i", str(manifest), "-c:a", "pcm_s16le", str(output_path)],
+        check=True, capture_output=True, text=True,
+    )
+
+
 async def generate(
     force: bool = False,
     preview_only: bool = False,
@@ -562,96 +607,112 @@ async def generate(
     settings = load_settings()
     payload = load_json(subtitle_path)
     if not preview_only and not approve_subtitles:
-        raise ValueError(
-            "Review Step 04 scene/text pairs, then pass --approve-subtitles to continue."
-        )
+        raise ValueError("Review Step 04 scene/text pairs, then pass --approve-subtitles.")
     blocks = validate_approved_subtitles(payload)
     context = load_story_context(blocks)
     if preview_only:
         preview_expressions(blocks, context, settings)
         return
-
-    if expression_plan_path is not None:
-        expression_plan = load_json(expression_plan_path)
-    else:
-        expression_plan = create_plan()
+    expression_plan = load_json(expression_plan_path) if expression_plan_path else create_plan()
     if not isinstance(expression_plan, dict) or not isinstance(expression_plan.get("scenes"), dict):
         raise ValueError("Step 05 Gemma expression plan is invalid.")
     if expression_plan.get("schema_version") != 1:
-        raise ValueError("Step 05 Gemma expression plan schema_version must be 1.")
+        raise ValueError("Step 05 Gemma plan schema_version must be 1.")
     settings["speaker"] = str(expression_plan.get("speaker") or "").strip()
     if not settings["speaker"] or set(expression_plan["scenes"]) != set(context["segments"]):
-        raise ValueError("Step 05 Gemma plan speaker or scene IDs are invalid.")
+        raise ValueError("Gemma plan speaker or scene IDs are invalid.")
     expressions = build_scene_expressions(context, settings, expression_plan)
-
     destination = audio_path or (RUN_DATA_DIR / Path(settings.get("audio", {}).get("output_file", DEFAULT_AUDIO_PATH.name)).name)
     subtitle_destination = srt_path or (RUN_DATA_DIR / Path(settings.get("subtitles", {}).get("output_file", DEFAULT_SUBTITLE_PATH.name)).name)
-    if (destination.exists() or subtitle_destination.exists()) and not force:
-        raise RuntimeError("Existing Step 05 audio or subtitle output was found. Use --force only for intentional regeneration.")
-
-    ffmpeg = shutil.which("ffmpeg")
-    ffprobe = shutil.which("ffprobe")
-    if not ffmpeg or not ffprobe:
+    scene_dir = RUN_DATA_DIR / "Step_05_Scene_Audio"
+    if (destination.exists() or subtitle_destination.exists() or scene_dir.exists()) and not force:
+        raise RuntimeError("Existing Step 05 outputs were found. Use --force only for intentional regeneration.")
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         raise RuntimeError("ffmpeg and ffprobe are required for Step 05.")
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    print(
-        f"Gemma selected Qwen3-TTS speaker: {settings['speaker']} "
-        f"({expression_plan.get('speaker_reason') or 'best fit for this narration'})."
-    )
+    print(f"Gemma selected Qwen3-TTS speaker: {settings['speaker']}.", flush=True)
     model = load_tts_model(settings)
-
-    staged_handle = tempfile.NamedTemporaryFile(
-        prefix=".step05_voiceover.", suffix=".staged.mp3",
-        dir=destination.parent, delete=False,
-    )
-    staged_audio = Path(staged_handle.name)
-    staged_handle.close()
-    staged_audio.unlink()
+    stage_root = Path(tempfile.mkdtemp(prefix="step05_scene_build_", dir=destination.parent))
+    staged_audio = stage_root / "final.mp3"
+    staged_srt = stage_root / "final.srt"
+    staged_scene_dir = stage_root / "Step_05_Scene_Audio"
+    staged_scene_dir.mkdir()
     try:
-        with tempfile.TemporaryDirectory(prefix="step05_qwen_tts_") as temporary:
-            work_dir = Path(temporary)
-            segment_paths: list[Path] = []
-            timeline: list[dict[str, Any]] = []
-            cursor = 0.0
-            for index, block in enumerate(blocks, 1):
-                segment_path = work_dir / f"segment_{index:03d}.wav"
-                scene_id = block["scene_id"]
-                expression = expressions[scene_id]
-                text = " ".join(str(block["text"]).split())
-                duration = synthesize_block(model, text, segment_path, settings, expression)
-                start = cursor
-                cursor += duration
-                segment_paths.append(segment_path)
-                timeline.append({
-                    "block_id": block["block_id"],
-                    "scene_id": scene_id,
-                    "start_seconds": round(start, 3),
-                    "end_seconds": round(cursor, 3),
-                    "duration_seconds": round(duration, 3),
-                    "speaker": settings["speaker"],
-                    "expression": expression["label"],
-                    "expression_instruction": expression["instruction"],
-                })
-            concatenate_audio(segment_paths, staged_audio, work_dir)
-            total_duration = probe_duration(staged_audio)
-    except Exception:
-        staged_audio.unlink(missing_ok=True)
-        raise
-
-    srt_content = build_srt(blocks, timeline)
-    staged_srt = stage_text(subtitle_destination, srt_content)
-    try:
-        commit_staged_outputs([
-            (staged_audio, destination),
-            (staged_srt, subtitle_destination),
-        ])
+        block_paths: dict[str, list[Path]] = {}
+        block_meta: dict[str, list[tuple[dict[str, Any], float]]] = {}
+        for index, block in enumerate(blocks, 1):
+            scene_id = block["scene_id"]
+            segment_path = stage_root / f"block_{index:03d}.wav"
+            text_value = " ".join(str(block["text"]).split())
+            duration = synthesize_block(model, text_value, segment_path, settings, expressions[scene_id])
+            block_paths.setdefault(scene_id, []).append(segment_path)
+            block_meta.setdefault(scene_id, []).append((block, duration))
+        scene_audio_paths: list[Path] = []
+        timeline: list[dict[str, Any]] = []
+        cursor = 0.0
+        silence_cfg = load(CFG)
+        threshold_db = float(silence_cfg.get("silence_noise_db", -45))
+        min_silence = float(silence_cfg.get("silence_min_duration_seconds", 0.12))
+        for scene_id in context["segments"]:
+            if scene_id not in block_paths:
+                continue
+            raw_scene = stage_root / f"{scene_id}.raw.wav"
+            trimmed_scene = stage_root / f"{scene_id}.trimmed.wav"
+            scene_mp3 = staged_scene_dir / f"{scene_id}.mp3"
+            concatenate_wav(block_paths[scene_id], raw_scene, stage_root)
+            leading, trailing, trimmed_duration = trim_scene_silence(raw_scene, trimmed_scene, threshold_db, min_silence)
+            subprocess.run(
+                ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(trimmed_scene),
+                 "-codec:a", "libmp3lame", "-q:a", "2", str(scene_mp3)],
+                check=True, capture_output=True, text=True,
+            )
+            scene_audio_paths.append(scene_mp3)
+            original_cursor = 0.0
+            raw_duration = probe_duration(raw_scene)
+            for block, block_duration in block_meta[scene_id]:
+                raw_start, raw_end = original_cursor, original_cursor + block_duration
+                adjusted_start = max(0.0, raw_start - leading)
+                adjusted_end = min(trimmed_duration, max(adjusted_start + 0.02, raw_end - leading))
+                if adjusted_end > adjusted_start:
+                    timeline.append({
+                        "block_id": block["block_id"], "scene_id": scene_id,
+                        "start_seconds": round(cursor + adjusted_start, 3),
+                        "end_seconds": round(cursor + adjusted_end, 3),
+                        "duration_seconds": round(adjusted_end - adjusted_start, 3),
+                        "speaker": settings["speaker"], "expression": expressions[scene_id]["label"],
+                        "expression_instruction": expressions[scene_id]["instruction"],
+                    })
+                original_cursor = raw_end
+            print(f"[Step 05][Silence] {scene_id}: removed {leading:.2f}s leading / {trailing:.2f}s trailing silence.", flush=True)
+            cursor += probe_duration(scene_mp3)
+        concatenate_audio(scene_audio_paths, staged_audio, stage_root)
+        total_duration = probe_duration(staged_audio)
+        ordered_blocks = [b for b in blocks if any(t["block_id"] == b["block_id"] for t in timeline)]
+        timing_by_id = {t["block_id"]: t for t in timeline}
+        ordered_timeline = [timing_by_id[b["block_id"]] for b in ordered_blocks]
+        staged_srt.write_text(build_srt(ordered_blocks, ordered_timeline), encoding="utf-8")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        scene_dir_backup = None
+        if scene_dir.exists():
+            scene_dir_backup = stage_root / "old_scene_audio"
+            os.replace(scene_dir, scene_dir_backup)
+        try:
+            commit_staged_outputs([(staged_audio, destination), (staged_srt, subtitle_destination)])
+            os.replace(staged_scene_dir, scene_dir)
+        except Exception:
+            if scene_dir.exists():
+                shutil.rmtree(scene_dir)
+            if scene_dir_backup and scene_dir_backup.exists():
+                os.replace(scene_dir_backup, scene_dir)
+            raise
+        if scene_dir_backup and scene_dir_backup.exists():
+            shutil.rmtree(scene_dir_backup)
     finally:
-        staged_srt.unlink(missing_ok=True)
-        staged_audio.unlink(missing_ok=True)
-
-    print(f"Created {len(blocks)} Qwen3-TTS voice segments; total duration {total_duration:.2f}s.")
+        shutil.rmtree(stage_root, ignore_errors=True)
+    print(f"Created {len(scene_audio_paths)} scene audio files; final duration {total_duration:.2f}s.", flush=True)
+    print(f"Scene files: {scene_dir}")
     print(f"Audio: {destination}")
     print(f"Subtitles: {subtitle_destination}")
+
 
 def load(path):
     if not path.is_file(): raise FileNotFoundError(f"Required input missing: {path.name}")
