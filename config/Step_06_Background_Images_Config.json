@@ -33,8 +33,8 @@
     "max_prediction_tokens": 1024,
     "max_threads": 4,
     "no_mmproj_offload": true,
-    "max_attempts_per_scene": 3,
-    "selection_policy": "highest_score_after_all_attempts_fail",
-    "continue_on_quality_fail": true
+    "selection_policy": "first_pass",
+    "continue_on_quality_fail": false,
+    "retry_until_pass": true
   }
 }
