@@ -45,6 +45,7 @@ jobs:
       - name: Execute Candidate Collection
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          PYTHONUNBUFFERED: "1"
         run: python source/Step_01_Collect_Candidates.py --output "$RUN_DATA_DIR/Step_01_Collect_Candidates.json"
 
       - name: Save Candidate Collection JSON
