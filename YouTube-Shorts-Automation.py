@@ -783,6 +783,14 @@ _ANGLE_ROTATIONS = (
     "Apply one of the category archetypes cleanly to the focus source without inventing facts.",
 )
 AUTO_PASS_MIN_SCORE = 85
+AI_SCORE_LIMITS = {
+    "content_alignment": 30,
+    "click_potential": 25,
+    "clarity": 15,
+    "novelty": 10,
+    "retention_potential": 10,
+    "thumbnail_synergy": 5,
+}
 
 
 # Step 02 operational configuration (embedded; keep this file self-contained).
