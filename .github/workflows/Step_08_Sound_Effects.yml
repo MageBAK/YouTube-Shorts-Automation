@@ -32,6 +32,7 @@ jobs:
           fi
           RUN_DATA_DIR="$GITHUB_WORKSPACE/$RUN_DATE"
           echo "run_date=$RUN_DATE" >> "$GITHUB_OUTPUT"
+          echo "run_data_dir=$RUN_DATA_DIR" >> "$GITHUB_OUTPUT"
           echo "RUN_DATE=$RUN_DATE" >> "$GITHUB_ENV"
           echo "RUN_DATA_DIR=$RUN_DATA_DIR" >> "$GITHUB_ENV"
 
