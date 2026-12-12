@@ -75,16 +75,7 @@ jobs:
           ):
               raise SystemExit("Every Step 04 row must contain a scene ID and subtitle text.")
 
-          config_path = Path("source/Step_06_Background_Images_Config.json")
-          if not config_path.is_file():
-              raise SystemExit("Step 06 configuration file is missing.")
-          config = json.loads(config_path.read_text(encoding="utf-8"))
-          if config.get("schema_version") != 1:
-              raise SystemExit("Step 06 configuration schema_version must be 1.")
-          required_sections = ("inputs", "outputs", "engine", "generation", "image_processing", "review")
-          if any(not isinstance(config.get(section), dict) for section in required_sections):
-              raise SystemExit("Step 06 configuration has a missing or invalid section.")
-          print(f"Inputs and config ready: {len(script)} narration items, {len(subtitles)} subtitle rows.")
+          print(f"Inputs ready: {len(script)} narration items, {len(subtitles)} subtitle rows.")
           PY
 
       - name: Restore SDXL Turbo model cache quietly
