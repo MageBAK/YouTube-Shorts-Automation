@@ -799,36 +799,51 @@ def gemma_phase(work):
     if not mmproj_path or not Path(mmproj_path).is_file():
         raise RuntimeError("Gemma 4 E4B-it multimodal projector is missing.")
     script, step04, _ = inputs()
+    scene_id = os.environ.get("STEP05_REVIEW_SCENE_ID", "").strip()
+    audio_input = Path(os.environ.get("STEP05_REVIEW_AUDIO_FILE", str(AUDIO))).resolve()
+    script = os.environ.get("STEP05_REVIEW_SCRIPT_TEXT", script)
+    step04 = os.environ.get("STEP05_REVIEW_SUBTITLE_TEXT", step04)
     prompt = (
         "Listen to the attached voiceover audio. Evaluate intelligibility, pronunciation, "
         "naturalness, pacing, emotional delivery, abrupt cuts, and audible artifacts. "
         "Compare spoken content with the reference script and subtitles. Be conservative. "
         "Return ONLY JSON with numeric scores from 1 to 5 for intelligibility, pronunciation, "
         "naturalness, pacing, emotional_fit, cutoff_and_artifacts, overall_score; also include "
-        "critical_issues and observations arrays. No markdown. "
+        "critical_issues and observations arrays. "
+        "Also return speaker_change_recommended (boolean), recommended_speaker (one supported speaker ID or current speaker), "
+        "revised_voice_profile (concise global voice profile), revised_instruction (specific corrective direction), "
+        "and review_notes. No markdown. "
         "REFERENCE SCRIPT: " + script + " REFERENCE SUBTITLES: " + step04
     )
     plan_path = os.environ.get("STEP05_EXPRESSION_PLAN_FILE", "").strip()
     if plan_path and Path(plan_path).is_file():
         plan = json.loads(Path(plan_path).read_text(encoding="utf-8"))
+        target_scene = plan.get("scenes", {}).get(scene_id) if scene_id else None
         target = {
             "selected_speaker": plan.get("speaker"),
+            "speaker_candidates": plan.get("speaker_candidates", []),
             "speaker_reason": plan.get("speaker_reason"),
             "voice_profile": plan.get("voice_profile"),
-            "scene_directions": plan.get("scenes", {}),
+            "scene_directions": {scene_id: target_scene} if scene_id and target_scene else plan.get("scenes", {}),
         }
         prompt += (
             " PRE-GENERATION VOICE DIRECTION TO VERIFY: "
             + json.dumps(target, ensure_ascii=False)
             + " Judge emotional_fit against these intended directions, while allowing natural "
             "variation and preserving intelligibility. Confirm the selected speaker remains "
-            "consistent throughout the recording."
+            "consistent throughout the recording. "
+            + ("This is an individual scene-file review. If the selected speaker itself is unsuitable, "
+               "recommend a different ID only from speaker_candidates; otherwise keep the current speaker. "
+               "Provide a revised_instruction that directly addresses audible problems. "
+               if scene_id else
+               "This is the final full-video review. Recommend speaker changes only if the voice identity "
+               "is consistently unsuitable across the complete recording.")
         )
     wav_path = work / "review_input.wav"
     conversion = subprocess.run(
         [
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-            "-i", str(AUDIO), "-vn", "-ac", "1", "-ar", "16000",
+            "-i", str(audio_input), "-vn", "-ac", "1", "-ar", "16000",
             "-c:a", "pcm_s16le", str(wav_path),
         ],
         capture_output=True, text=True, timeout=300,
@@ -853,11 +868,17 @@ def gemma_phase(work):
                 "overall_score": {"type": "number", "minimum": 1, "maximum": 5},
                 "critical_issues": {"type": "array", "items": {"type": "string"}},
                 "observations": {"type": "array", "items": {"type": "string"}},
+                "speaker_change_recommended": {"type": "boolean"},
+                "recommended_speaker": {"type": "string"},
+                "revised_voice_profile": {"type": "string"},
+                "revised_instruction": {"type": "string"},
+                "review_notes": {"type": "string"},
             },
             "required": [
                 "intelligibility", "pronunciation", "naturalness", "pacing",
                 "emotional_fit", "cutoff_and_artifacts", "overall_score",
-                "critical_issues", "observations",
+                "critical_issues", "observations", "speaker_change_recommended",
+                "recommended_speaker", "revised_voice_profile", "revised_instruction", "review_notes",
             ],
             "additionalProperties": False,
         },
@@ -912,6 +933,11 @@ def gemma_phase(work):
     parsed["overall_score"] = round(score, 2)
     parsed["critical_issues"] = [str(x).strip() for x in parsed.get("critical_issues", []) if str(x).strip()]
     parsed["observations"] = [str(x).strip() for x in parsed.get("observations", []) if str(x).strip()]
+    parsed["speaker_change_recommended"] = bool(parsed.get("speaker_change_recommended", False))
+    parsed["recommended_speaker"] = str(parsed.get("recommended_speaker", "")).strip()
+    parsed["revised_voice_profile"] = str(parsed.get("revised_voice_profile", "")).strip()[:1000]
+    parsed["revised_instruction"] = str(parsed.get("revised_instruction", "")).strip()[:1200]
+    parsed["review_notes"] = str(parsed.get("review_notes", "")).strip()[:1200]
     parsed["verdict"] = "failed" if score < fail_score else ("needs_review" if score < min_score else "passed")
     (work / "gemma.json").write_text(json.dumps(parsed, ensure_ascii=False), encoding="utf-8")
 
@@ -1021,114 +1047,176 @@ def run_audio_review(expression_plan: Path) -> dict[str, Any]:
     return result
 
 
-async def run_pipeline(force: bool = False, approve_subtitles: bool = False, max_attempts: int = 3) -> None:
+def run_scene_gemma_review(
+    audio_path: Path,
+    scene_id: str,
+    script_text: str,
+    subtitle_text: str,
+    expression_plan: Path,
+) -> dict[str, Any]:
+    previous = {key: os.environ.get(key) for key in (
+        "STEP05_REVIEW_AUDIO_FILE", "STEP05_REVIEW_SCENE_ID",
+        "STEP05_REVIEW_SCRIPT_TEXT", "STEP05_REVIEW_SUBTITLE_TEXT",
+        "STEP05_EXPRESSION_PLAN_FILE",
+    )}
+    os.environ.update({
+        "STEP05_REVIEW_AUDIO_FILE": str(audio_path.resolve()),
+        "STEP05_REVIEW_SCENE_ID": scene_id,
+        "STEP05_REVIEW_SCRIPT_TEXT": script_text,
+        "STEP05_REVIEW_SUBTITLE_TEXT": subtitle_text,
+        "STEP05_EXPRESSION_PLAN_FILE": str(expression_plan.resolve()),
+    })
+    try:
+        with tempfile.TemporaryDirectory(prefix=f"step05_{scene_id}_review_") as temp:
+            work = Path(temp)
+            run_child("gemma", work)
+            return load(work / "gemma.json")
+    finally:
+        for key, value in previous.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
+def persist_expression_plan(path: Path, plan: dict[str, Any]) -> None:
+    temporary = stage_text(path, json.dumps(plan, ensure_ascii=False, indent=2) + "\n")
+    try:
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def apply_review_feedback(plan: dict[str, Any], scene_id: str, review: dict[str, Any]) -> bool:
+    """Apply Gemma's corrective prompt and optional global speaker recommendation."""
+    changed = False
+    candidates = set(plan.get("speaker_candidates", []))
+    recommended = str(review.get("recommended_speaker", "")).strip()
+    if review.get("speaker_change_recommended") and recommended in candidates and recommended != plan.get("speaker"):
+        plan["speaker"] = recommended
+        plan["speaker_reason"] = "Changed after first-scene audio review: " + str(review.get("review_notes") or "Gemma recommended a better voice match.")
+        revised_profile = str(review.get("revised_voice_profile", "")).strip()
+        if revised_profile:
+            plan["voice_profile"] = revised_profile
+        changed = True
+        print(f"[Step 05][Voice Direction] Gemma changed the global speaker to {recommended}.", flush=True)
+    item = plan["scenes"][scene_id]
+    revised = str(review.get("revised_instruction", "")).strip()
+    issues = review.get("critical_issues", [])
+    if revised:
+        item["instruction"] = revised
+        changed = True
+    elif issues:
+        item["instruction"] = str(item["instruction"]) + " Corrective review feedback: " + "; ".join(str(x) for x in issues)[:1000]
+        changed = True
+    return changed
+
+
+async def run_pipeline(force: bool = False, approve_subtitles: bool = False) -> None:
     if not approve_subtitles:
         raise ValueError("Review Step 04 scene/text pairs, then pass --approve-subtitles.")
-    with tempfile.TemporaryDirectory(prefix="step05_pipeline_") as temporary:
-        work = Path(temporary)
-        plan_path = RUN_DATA_DIR / "Step_05_Expression_Plan.json"
-        plan = create_plan()
-        plan_path.write_text(
-            json.dumps(plan, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
+    context_blocks = validate_approved_subtitles(load_json(STEP04_PATH))
+    context = load_story_context(context_blocks)
+    plan_path = RUN_DATA_DIR / "Step_05_Expression_Plan.json"
+    plan = create_plan()
+    persist_expression_plan(plan_path, plan)
+    scene_order = list(context["segments"])
+    subtitles_by_scene: dict[str, list[str]] = {}
+    for block in context_blocks:
+        subtitles_by_scene.setdefault(block["scene_id"], []).append(block["text"])
+    pass_number = 0
+    while True:
+        pass_number += 1
+        print(f"[Step 05][Voiceover] generation/review cycle {pass_number}.", flush=True)
+        await generate(
+            force=True,
+            subtitle_path=STEP04_PATH,
+            approve_subtitles=True,
+            expression_plan_path=plan_path,
         )
-        print(f"[Step 05][Voice Direction] planned speaker and {len(plan['scenes'])} scene directions.", flush=True)
-
-        best: tuple[float, int, Path, Path, dict[str, Any]] | None = None
-        passed = False
-        for attempt in range(1, max_attempts + 1):
-            print(f"[Step 05][Voiceover] attempt {attempt}/{max_attempts}: generating.", flush=True)
+        scene_dir = RUN_DATA_DIR / "Step_05_Scene_Audio"
+        restart_generation = False
+        scene_results: dict[str, dict[str, Any]] = {}
+        for index, scene_id in enumerate(scene_order):
+            audio_file = scene_dir / f"{scene_id}.mp3"
+            if not audio_file.is_file() or audio_file.stat().st_size < 500:
+                raise RuntimeError(f"Scene audio is missing or invalid: {scene_id}")
             try:
-                await generate(
-                    force=True,
-                    subtitle_path=STEP04_PATH,
-                    approve_subtitles=True,
-                    expression_plan_path=plan_path,
+                review = run_scene_gemma_review(
+                    audio_file, scene_id, context["segments"][scene_id],
+                    " ".join(subtitles_by_scene.get(scene_id, [])), plan_path,
                 )
             except Exception as exc:
-                print(f"[Step 05][Voiceover] generation failed: {type(exc).__name__}: {exc}", flush=True)
-                continue
-
-            audio_copy = work / f"attempt_{attempt}.mp3"
-            srt_copy = work / f"attempt_{attempt}.srt"
-            shutil.copy2(DEFAULT_AUDIO_PATH, audio_copy)
-            shutil.copy2(DEFAULT_SUBTITLE_PATH, srt_copy)
-            review = None
-            review_error = None
-            for review_attempt in range(1, MAX_REVIEW_EXECUTION_ATTEMPTS + 1):
-                try:
-                    review = run_audio_review(plan_path)
-                    break
-                except Exception as exc:
-                    review_error = exc
-                    print(
-                        f"[Step 05][Audio Review] execution failed "
-                        f"(review retry {review_attempt}/{MAX_REVIEW_EXECUTION_ATTEMPTS}): "
-                        f"{type(exc).__name__}: {exc}",
-                        flush=True,
+                raise RuntimeError(
+                    f"Scene review execution failed for {scene_id}; stopping without regenerating audio: "
+                    f"{type(exc).__name__}: {exc}"
+                ) from exc
+            scene_results[scene_id] = review
+            status = review.get("verdict")
+            score = float(review.get("overall_score", 0))
+            print(f"[Step 05][Scene Review] {scene_id}: {status} ({score:.1f}/5).", flush=True)
+            if status != "passed":
+                changed = apply_review_feedback(plan, scene_id, review)
+                if not changed:
+                    item = plan["scenes"][scene_id]
+                    item["instruction"] += (
+                        " Further corrective direction: improve clarity, naturalness, pacing and emotional fit. "
+                        "Avoid artifacts, abrupt cuts, and unnatural pauses."
                     )
-            if review is None:
-                review = {
-                    "status": "REVIEW_ERROR", "score": 0,
-                    "errors": [
-                        "Review execution failed after retries. "
-                        f"{type(review_error).__name__}: {review_error}"
-                    ],
-                    "warnings": ["Generated audio was retained; TTS was not regenerated because review execution failed."],
-                }
-            score = float(review.get("score", 0))
-            print(
-                f"[Step 05][Audio Review] attempt {attempt}: {review.get('status', 'FAIL')} "
-                f"(score {score:.1f}/100).",
-                flush=True,
-            )
-            errors = review.get("errors", [])
-            warnings = review.get("warnings", [])
-            for issue in errors:
-                print(f"[Step 05][Audio Review] error: {issue}", flush=True)
-            for warning in warnings:
-                print(f"[Step 05][Audio Review] warning: {warning}", flush=True)
-            candidate = (score, attempt, audio_copy, srt_copy, review)
-            if best is None or score > best[0]:
-                best = candidate
-            if review.get("status") == "PASS":
-                passed = True
+                persist_expression_plan(plan_path, plan)
+                restart_generation = True
                 break
-            if review.get("status") == "REVIEW_ERROR":
-                print(
-                    "[Step 05][Audio Review] stopping without another TTS generation; "
-                    "the generated candidate will be retained.",
-                    flush=True,
+            # The very first scene is the first voice identity checkpoint. If Gemma suggests a
+            # different approved speaker even on PASS, apply it before proceeding to the other files.
+            if index == 0 and review.get("speaker_change_recommended"):
+                if apply_review_feedback(plan, scene_id, review):
+                    persist_expression_plan(plan_path, plan)
+                    restart_generation = True
+                    break
+        if restart_generation:
+            continue
+
+        try:
+            final_review = run_audio_review(plan_path)
+        except Exception as exc:
+            raise RuntimeError(
+                "Final combined-audio review execution failed; outputs are retained for diagnosis, "
+                "but the workflow will not publish them as PASS."
+            ) from exc
+        print(
+            f"[Step 05][Final Review] {final_review.get('status')} "
+            f"({float(final_review.get('score', 0)):.1f}/100).",
+            flush=True,
+        )
+        if final_review.get("status") != "PASS":
+            feedback = "; ".join(final_review.get("errors", []) + final_review.get("warnings", []))
+            for scene_id in scene_order:
+                plan["scenes"][scene_id]["instruction"] += (
+                    " Final combined-audio corrective feedback: " + feedback[:800]
                 )
-                break
+            persist_expression_plan(plan_path, plan)
+            continue
 
-        if not passed:
-            if best is None:
-                raise RuntimeError("No complete voiceover candidate was generated.")
-            _, selected_attempt, audio_copy, srt_copy, review = best
-            shutil.copy2(audio_copy, DEFAULT_AUDIO_PATH)
-            shutil.copy2(srt_copy, DEFAULT_SUBTITLE_PATH)
-            print(
-                f"[Step 05][Fallback] selected attempt {selected_attempt} "
-                f"(score {float(review.get('score', 0)):.1f}/100).",
-                flush=True,
-            )
-
-        final_review = review
-        lines = [
+        summary_lines = [
             "# Step 05 — Voiceover Pipeline", "",
-            f"**Status:** {final_review.get('status', 'FAIL')}",
-            f"**Score:** {float(final_review.get('score', 0)):.1f}/100",
-            f"**Attempts:** {attempt}",
+            "**Status:** PASS",
+            f"**Generation/review cycles:** {pass_number}",
+            f"**Speaker:** {plan['speaker']}",
+            f"**Scene files reviewed:** {len(scene_results)}",
+            f"**Final score:** {float(final_review.get('score', 0)):.1f}/100",
             "",
         ]
-        lines += ["## Errors", *[f"- {item}" for item in final_review.get("errors", [])], ""] if final_review.get("errors") else []
-        lines += ["## Warnings", *[f"- {item}" for item in final_review.get("warnings", [])], ""] if final_review.get("warnings") else []
+        summary_lines += ["## Scene scores", *[
+            f"- {scene_id}: {float(result.get('overall_score', 0)):.1f}/5"
+            for scene_id, result in scene_results.items()
+        ], ""]
+        summary_lines += ["## Warnings", *[f"- {item}" for item in final_review.get("warnings", [])], ""] if final_review.get("warnings") else []
         summary = os.getenv("GITHUB_STEP_SUMMARY")
         if summary:
             with Path(summary).open("a", encoding="utf-8") as handle:
-                handle.write("\n".join(lines) + "\n")
-        print(f"[Step 05] complete: {final_review.get('status', 'FAIL')}.", flush=True)
+                handle.write("\n".join(summary_lines) + "\n")
+        print("[Step 05] PASS: every scene file and the combined voiceover passed review.", flush=True)
+        return
 
 
 def main() -> None:
