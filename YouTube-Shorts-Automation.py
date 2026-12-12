@@ -1267,6 +1267,9 @@ ROLE_DISPLAY_NAMES = {
 }
 
 
+_ROLE_EXECUTION_LOGS: list[dict[str, Any]] = []
+
+
 def call_role(
     role: str,
     prompt: Any,
@@ -1275,11 +1278,13 @@ def call_role(
     max_tokens: int = 1600,
     response_schema: dict[str, Any] | None = None,
 ):
-    """Execute a logical Step 02 role with the single fixed Gemma-4-E4B-it model."""
+    """Execute one Step 02 role and record its final outcome and elapsed time."""
     failures = []
     last_error = ""
     max_json_retries = 3 if role == "candidate_evaluator" else (1 if role == "candidate_repair" else 2)
     role_label = ROLE_DISPLAY_NAMES.get(role, role)
+    role_started_at = time.monotonic()
+
     for retry_index in range(max_json_retries):
         started_at = time.monotonic()
         print(
@@ -1287,20 +1292,20 @@ def call_role(
             f"(attempt {retry_index + 1}/{max_json_retries}).",
             flush=True,
         )
-        request_prompt = prompt() if callable(prompt) else prompt
-        if retry_index > 0 and last_error:
-            request_prompt += (
-                f"\n\nPrevious response failed schema validation: {last_error}\n"
-                "Correct that exact issue. Return valid JSON only and preserve every required field."
-            )
         try:
+            request_prompt = prompt() if callable(prompt) else prompt
+            if retry_index > 0 and last_error:
+                request_prompt += (
+                    f"\n\nPrevious response failed schema validation: {last_error}\n"
+                    "Correct that exact issue. Return valid JSON only and preserve every required field."
+                )
             routed_text = _call_gemma(
                 request_prompt, temperature, max_tokens, response_schema=response_schema
             )
         except Exception as exc:
-            elapsed = time.monotonic() - started_at
+            elapsed = round(time.monotonic() - role_started_at, 2)
             print(
-                f"[Step 02] !! {role_label} failed after {elapsed:.1f}s: "
+                f"[Step 02] !! {role_label} failed after {elapsed:.2f}s: "
                 f"{type(exc).__name__}.",
                 flush=True,
             )
@@ -1308,11 +1313,12 @@ def call_role(
                 "role": role,
                 "role_name": role_label,
                 "status": "failed",
-                "phase": "gemma_execution",
+                "elapsed_seconds": elapsed,
+                "retries": retry_index,
                 "model": _gemma_model_entry()[0],
-                "error": f"{type(exc).__name__}: {str(exc)[:1000]}",
+                "error": f"{type(exc).__name__}: {str(exc)[:300]}",
             }
-            failures.append(failure)
+            _ROLE_EXECUTION_LOGS.append(failure)
             message = f"Gemma-4-E4B-it could not execute {role_label}: {failure['error']}"
             if role == "candidate_evaluator":
                 raise CandidateEvaluatorExecutionError(message) from exc
@@ -1321,46 +1327,48 @@ def call_role(
         try:
             validated = validator(parse_json(routed_text))
         except Exception as exc:
-            elapsed = time.monotonic() - started_at
+            elapsed = round(time.monotonic() - started_at, 2)
             print(
-                f"[Step 02] !! {role_label} returned invalid JSON after {elapsed:.1f}s; "
+                f"[Step 02] !! {role_label} returned invalid JSON after {elapsed:.2f}s; "
                 f"retry {retry_index + 1}/{max_json_retries}: {type(exc).__name__}.",
                 flush=True,
             )
-            failure = {
-                "role": role,
-                "role_name": role_label,
-                "status": "invalid_response",
-                "model": _gemma_model_entry()[0],
+            last_error = f"{type(exc).__name__}: {str(exc)[:300]}"
+            failures.append({
                 "retry": retry_index + 1,
-                "error": f"{type(exc).__name__}: {str(exc)[:500]}",
-            }
-            last_error = failure["error"]
-            failures.append(failure)
+                "elapsed_seconds": elapsed,
+                "error": last_error,
+            })
             continue
 
-        elapsed = time.monotonic() - started_at
-        print(f"[Step 02] <- {role_label} completed in {elapsed:.1f}s.", flush=True)
+        elapsed = round(time.monotonic() - role_started_at, 2)
+        print(f"[Step 02] <- {role_label} completed in {elapsed:.2f}s.", flush=True)
         metadata = {
             "role": role,
             "role_name": role_label,
             "status": "success",
-            "manufacturer": _gemma_model_entry()[1],
-            "model_id": _gemma_model_entry()[0],
+            "elapsed_seconds": elapsed,
+            "retries": retry_index,
             "model": _gemma_model_entry()[0],
-            "provider": "llama.cpp-direct",
-            "json_retry": retry_index,
         }
+        _ROLE_EXECUTION_LOGS.append(metadata)
         return validated, metadata
 
-    message = f"Gemma-4-E4B-it returned no valid structured response for {role_label}: " + " | ".join(
-        item["error"] for item in failures
-    )
+    elapsed = round(time.monotonic() - role_started_at, 2)
+    failure = {
+        "role": role,
+        "role_name": role_label,
+        "status": "invalid_response",
+        "elapsed_seconds": elapsed,
+        "retries": max(0, max_json_retries - 1),
+        "model": _gemma_model_entry()[0],
+        "failures": failures,
+    }
+    _ROLE_EXECUTION_LOGS.append(failure)
+    message = f"Gemma-4-E4B-it returned no valid structured response for {role_label}"
     if role == "candidate_evaluator":
         raise CandidateEvaluatorExecutionError(message)
     raise RoleExecutionError(message)
-
-
 def thumbnail_gate(
     title: str,
     thumbnail_text: str,
@@ -1957,6 +1965,8 @@ def _candidate_rank_key(row: dict[str, Any]) -> tuple[int, int, int, int]:
 
 
 def run_pipeline(source_payload: dict[str, Any]) -> dict[str, Any]:
+    _ROLE_EXECUTION_LOGS.clear()
+    pipeline_started_at = time.monotonic()
     source = trend_data(source_payload)
     source["tone_tag"] = str(source_payload.get("tone_tag") or "category-appropriate conversational").strip()
     source["tone_tag_source"] = "upstream" if source_payload.get("tone_tag") else "category_fallback"
@@ -1965,6 +1975,8 @@ def run_pipeline(source_payload: dict[str, Any]) -> dict[str, Any]:
         "pipeline_version": "4.5",
         "created_at": stamp(),
         "status": "running",
+        "timings": {"rounds": []},
+        "role_logs": _ROLE_EXECUTION_LOGS,
         "source": {key: value for key, value in source.items() if key not in {"titles", "trend_evidence"}},
         "attempts": [],
         "candidates": [],
@@ -2654,6 +2666,7 @@ def run_pipeline(source_payload: dict[str, Any]) -> dict[str, Any]:
         for rank, row in enumerate(sorted(all_evaluated, key=_candidate_rank_key), 1)
     ]
 
+    data["timings"]["step02_total_seconds"] = round(time.monotonic() - pipeline_started_at, 2)
     if data["status"] == "selected":
         data["output"] = [data["final_selection"]["title"], data["final_selection"]["thumbnail_text"]]
         print("[Step 02] Evaluation complete; result kept in memory only.", flush=True)
@@ -2690,16 +2703,31 @@ def fetch_youtube_items() -> tuple[list[dict[str, Any]], str]:
 def main() -> dict[str, Any]:
     global RUN_DIR
     RUN_DIR = ROOT
+    total_started_at = time.monotonic()
+
+    step01_started_at = time.monotonic()
     items, collected_at = fetch_youtube_items()
+    step01_elapsed = round(time.monotonic() - step01_started_at, 2)
     print(f"[Step_01_Collect_Candidates] Received {len(items)} items.", flush=True)
+
     source_payload = {
         "items": items,
         "collected_at": collected_at,
         "region_code": "US",
     }
     result = run_pipeline(source_payload)
+    result["role_logs"].insert(0, {
+        "role": "step01_collect_candidates",
+        "role_name": "YouTube Data API Fetch",
+        "status": "success",
+        "elapsed_seconds": step01_elapsed,
+        "items_count": len(items),
+    })
+    result["timings"]["total_seconds"] = round(time.monotonic() - total_started_at, 2)
+
     if result.get("status") == "generation_failed":
         raise RuntimeError("Step 02 candidate generation or evaluation failed.")
+
     selection = result.get("final_selection") or {}
     print(
         "[Step_02_Title_Generator] Evaluation complete: "
@@ -2708,7 +2736,6 @@ def main() -> dict[str, Any]:
         flush=True,
     )
     return result
-
 
 if __name__ == "__main__":
     main()
