@@ -1,7 +1,8 @@
-"""Fetch the YouTube Data API response and save it with one video item per line."""
+"""Fetch YouTube Data API videos and save items with compact metadata."""
 
 import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 
 from googleapiclient.discovery import build
@@ -24,14 +25,20 @@ def main():
         maxResults=50,
     ).execute()
 
-    lines = ['{', '  "items": [']
     items = response.get("items", [])
+    updated_at = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    lines = ['{', '  "items": [']
     lines.extend(
         "    " + json.dumps(item, ensure_ascii=False, separators=(",", ":"))
         + ("," if index < len(items) - 1 else "")
         for index, item in enumerate(items)
     )
-    lines.extend(["  ]", "}"])
+    lines.extend([
+        "  ],",
+        '  "updated_at": ' + json.dumps(updated_at),
+        '  "count": ' + str(len(items)),
+        "}",
+    ])
     OUTPUT_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
