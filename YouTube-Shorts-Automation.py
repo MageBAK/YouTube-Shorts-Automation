@@ -2698,7 +2698,7 @@ def _json_items_one_per_line(value: Any, level: int = 0, path: tuple[str, ...] =
             f'{_json_items_one_per_line(item, level + 1, path + (str(key),))}'
             for key, item in value.items()
         ]
-        return "{\\n" + ",\\n".join(lines) + f"\\n{indent}" + "}"
+        return "{\n" + ",\n".join(lines) + f"\n{indent}" + "}"
 
     if isinstance(value, list):
         if not value:
@@ -2708,12 +2708,12 @@ def _json_items_one_per_line(value: Any, level: int = 0, path: tuple[str, ...] =
                 child_indent + json.dumps(item, ensure_ascii=False, separators=(",", ": "))
                 for item in value
             ]
-            return "[\\n" + ",\\n".join(lines) + f"\\n{indent}]"
+            return "[\n" + ",\n".join(lines) + f"\n{indent}]"
         lines = [
             child_indent + _json_items_one_per_line(item, level + 1, path + ("[]",))
             for item in value
         ]
-        return "[\\n" + ",\\n".join(lines) + f"\\n{indent}]"
+        return "[\n" + ",\n".join(lines) + f"\n{indent}]"
 
     return json.dumps(value, ensure_ascii=False)
 
