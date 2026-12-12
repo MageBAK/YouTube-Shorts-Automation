@@ -808,19 +808,23 @@ def configure_run_paths() -> None:
                     f"No YouTube-Shorts-Automation.json or legacy Step 01 input found in RUN_DATA_DIR: {RUN_DIR}"
                 )
         else:
-            today_dir = ROOT / datetime.now().astimezone().strftime("%Y%m%d")
-            STEP01_CANDIDATES_PATH = _step01_input_path(today_dir) if today_dir.is_dir() else None
-            if STEP01_CANDIDATES_PATH is not None:
-                RUN_DIR = today_dir
+            root_current_input = ROOT / STEP01_INPUT_FILENAME
+            if root_current_input.is_file():
+                RUN_DIR, STEP01_CANDIDATES_PATH = ROOT, root_current_input
             else:
-                STEP01_CANDIDATES_PATH = _step01_input_path(ROOT)
+                today_dir = ROOT / datetime.now().astimezone().strftime("%Y%m%d")
+                STEP01_CANDIDATES_PATH = _step01_input_path(today_dir) if today_dir.is_dir() else None
                 if STEP01_CANDIDATES_PATH is not None:
-                    RUN_DIR = ROOT
+                    RUN_DIR = today_dir
                 else:
-                    RUN_DIR = current_run_dir(ROOT)
-                    STEP01_CANDIDATES_PATH = _step01_input_path(RUN_DIR)
-                    if STEP01_CANDIDATES_PATH is None:
-                        raise FileNotFoundError(f"No Step 01 input found in {RUN_DIR}")
+                    STEP01_CANDIDATES_PATH = _step01_input_path(ROOT)
+                    if STEP01_CANDIDATES_PATH is not None:
+                        RUN_DIR = ROOT
+                    else:
+                        RUN_DIR = current_run_dir(ROOT)
+                        STEP01_CANDIDATES_PATH = _step01_input_path(RUN_DIR)
+                        if STEP01_CANDIDATES_PATH is None:
+                            raise FileNotFoundError(f"No Step 01 input found in {RUN_DIR}")
     explicit_output = os.getenv("STEP02_OUTPUT_PATH", "").strip()
     default_output_name = "Step_02_Title_Generator_report.json"
     OUTPUT = Path(explicit_output).expanduser().resolve() if explicit_output else RUN_DIR / default_output_name
