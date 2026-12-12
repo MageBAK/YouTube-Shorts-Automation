@@ -2686,6 +2686,38 @@ def fetch_youtube_items() -> tuple[list[dict[str, Any]], str]:
     return items, collected_at
 
 
+def _json_items_one_per_line(value: Any, level: int = 0, path: tuple[str, ...] = ()) -> str:
+    indent = " " * (level * 2)
+    child_indent = " " * ((level + 1) * 2)
+
+    if isinstance(value, dict):
+        if not value:
+            return "{}"
+        lines = [
+            f'{child_indent}{json.dumps(key, ensure_ascii=False)}: '
+            f'{_json_items_one_per_line(item, level + 1, path + (str(key),))}'
+            for key, item in value.items()
+        ]
+        return "{\\n" + ",\\n".join(lines) + f"\\n{indent}" + "}"
+
+    if isinstance(value, list):
+        if not value:
+            return "[]"
+        if path in {("items",), ("source", "items")}:
+            lines = [
+                child_indent + json.dumps(item, ensure_ascii=False, separators=(",", ": "))
+                for item in value
+            ]
+            return "[\\n" + ",\\n".join(lines) + f"\\n{indent}]"
+        lines = [
+            child_indent + _json_items_one_per_line(item, level + 1, path + ("[]",))
+            for item in value
+        ]
+        return "[\\n" + ",\\n".join(lines) + f"\\n{indent}]"
+
+    return json.dumps(value, ensure_ascii=False)
+
+
 def main() -> dict[str, Any]:
     global RUN_DIR
     RUN_DIR = ROOT
@@ -2702,7 +2734,7 @@ def main() -> dict[str, Any]:
             "_step01_elapsed_seconds": round(time.monotonic() - step01_started_at, 2),
         }
         output_path.write_text(
-            json.dumps(source_payload, ensure_ascii=False, indent=2) + "\n",
+            _json_items_one_per_line(source_payload) + "\n",
             encoding="utf-8",
         )
         return source_payload
@@ -2746,7 +2778,7 @@ def main() -> dict[str, Any]:
     result = {"source": result.pop("source"), **result}
 
     output_path.write_text(
-        json.dumps(result, ensure_ascii=False, indent=2) + "\n",
+        _json_items_one_per_line(result) + "\n",
         encoding="utf-8",
     )
     if result.get("status") == "generation_failed":
