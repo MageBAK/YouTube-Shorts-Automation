@@ -2667,13 +2667,19 @@ def run_pipeline() -> dict[str, Any]:
         avoid_prior = []
         seen_prior = set()
         for previous in reversed(data["candidates"]):
+            if previous.get("type") not in requested_types:
+                continue
             title = str(previous.get("title") or "").strip()
             thumbnail = str(previous.get("thumbnail_text") or "").strip()
             key = normalize_title(title)
             if not key or key in seen_prior:
                 continue
             seen_prior.add(key)
-            avoid_prior.append({"title": title[:100], "thumbnail_text": thumbnail[:50]})
+            avoid_prior.append({
+                "type": previous.get("type"),
+                "title": title[:100],
+                "thumbnail_text": thumbnail[:50],
+            })
             if len(avoid_prior) >= 8:
                 break
         round_source["avoid_prior_candidates"] = list(reversed(avoid_prior))
