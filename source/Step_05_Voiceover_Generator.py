@@ -47,8 +47,15 @@ def build_context() -> dict[str, Any]:
     title_data = read_json(STEP02)
     script = read_json(STEP03)
     subtitles = read_json(STEP04)
+    if isinstance(title_data, dict):
+        selection = title_data.get("final_selection")
+        if title_data.get("status") != "selected" or not isinstance(selection, dict):
+            raise ValueError("Step 02 report must contain a selected final_selection.")
+        title_data = [selection.get("title"), selection.get("thumbnail_text")]
     if not isinstance(title_data, list) or len(title_data) < 2:
-        raise ValueError("Step 02 must contain [title, thumbnail_text].")
+        raise ValueError("Step 02 must contain a selected report or [title, thumbnail_text].")
+    if not all(isinstance(value, str) and value.strip() for value in title_data[:2]):
+        raise ValueError("Step 02 title and thumbnail_text must be non-empty strings.")
     if not isinstance(script, list) or len(script) < 7 or any(not isinstance(x, str) or not x.strip() for x in script):
         raise ValueError("Step 03 must contain hook, at least five scenes, and ending.")
     if not isinstance(subtitles, list) or not subtitles:
