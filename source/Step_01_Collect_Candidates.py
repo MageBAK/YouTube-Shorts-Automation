@@ -19,7 +19,7 @@ from typing import Any
 import uuid
 
 STEP01_CANDIDATES_FILENAME = "Step_01_Collect_Candidates.json"
-STEP99_UPLOAD_COMPLETED_FILENAME = "Step_99_Upload_Completed.json"
+STEP99_UPLOAD_COMPLETED_FILENAME = "config/Step_99_Upload_Completed.json"
 _SCRIPT_DIR = Path(__file__).resolve().parent
 ROOT_DIR = _SCRIPT_DIR.parent if _SCRIPT_DIR.name == "source" else _SCRIPT_DIR
 DEFAULT_OUTPUT = Path(os.getenv("RUN_DATA_DIR", str(ROOT_DIR))) / STEP01_CANDIDATES_FILENAME
