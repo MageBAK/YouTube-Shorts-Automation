@@ -14,7 +14,6 @@ import threading
 import time
 import unicodedata
 import uuid
-from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable
@@ -349,92 +348,6 @@ def validate_title_copy_refiner_output(payload, rows):
 # --- Python and prompt validation helpers ---
 
 # --- Title and thumbnail pair generators ---
-def _title_copy_generator_prompt(data, feedback="", locked="", archetypes=None, title_type="direct"):
-    titles = [row.get("title", "") for row in data.get("titles", []) if row.get("title")][:10]
-    evidence = [
-        {
-            "r": item.get("rank"),
-            "t": str(item.get("title", ""))[:140],
-            "c": str(item.get("context", ""))[:640],
-            "v": item.get("views"),
-            "l": item.get("likes"),
-            "lr": item.get("like_rate"),
-            "vph": item.get("views_per_hour"),
-        }
-        for item in data.get("trend_evidence", [])[:10]
-        if isinstance(item, dict) and item.get("title")
-    ]
-    patterns = archetypes or data.get("archetypes", [])
-    evidence_text = json.dumps(evidence, ensure_ascii=False, separators=(",", ":"))
-    pattern_text = json.dumps(patterns, ensure_ascii=False, separators=(",", ":"))
-    forbidden_text = ", ".join(f'"{term}"' for term in DEFAULT_FORBIDDEN_TERMS)
-    mix = (
-        f"Use {data.get('trend_percent', 0)}% observed trend structures and "
-        f"{data.get('general_pattern_percent', 100)}% category patterns."
-    )
-    if not titles:
-        mix = "Use category knowledge and the five archetypes only; do not invent trend examples."
-    elif data.get("trend_percent", 0) == 0:
-        mix += " Use source titles as topic anchors, not framing to imitate."
-    locked_rule = (
-        f"Avoid wording or meaning too close to this locked title: {locked}"
-        if locked else "No title is locked."
-    )
-    year = resolve_current_year(data)
-    if title_type == "curiosity":
-        role = "Curiosity Title & Copy Generator"
-        angle = "Favor a truthful curiosity gap, twist, contrast, or story tension."
-        variation = "Use an angle distinct from the Direct generator."
-    else:
-        role = "Direct Title & Copy Generator"
-        angle = "Favor concrete information, clarity, specificity, and immediate comprehension."
-        variation = "Use a direct, immediately understandable angle."
-
-    # Keep shared data and rules first so Direct/Curiosity calls share the longest prompt prefix.
-    return f"""Step 02 shared generation context
-Category: {data.get('category_name', 'General')}
-Current year: {year}
-Step 1 evidence (top 10 sorted by views/hour, then views and like rate; r=rank, t=title, c=clean context with uploader text and tags, v=views, l=likes, lr=like/view ratio, vph=views/hour): {evidence_text}
-Observed category-neutral title patterns: {json.dumps(data.get("hook_patterns", {}), ensure_ascii=False, separators=(",", ":"))}
-Category archetypes: {pattern_text}
-Shared rules:
-- Use natural US English. Never invent events, relationships, motives, dates, or people. Each context belongs only to its paired title; it combines cleaned uploader text and tags, which are unverified hints.
-- Keep titles clear, natural, and within visual width 48–58.
-- Thumbnail: 2–4 words preferred, 5 maximum; 12–22 characters preferred, 26 maximum; 1–2 lines, 14 characters maximum per line. Prefer common words of 8 letters or fewer. Never cut, abbreviate, or output a partial word. It must read as a complete, natural English phrase.
-- Make thumbnail copy complement the title; avoid repeating key wording or two consecutive content words.
-- Use archetypes as reusable structures, not factual claims. Evidence is sorted by views per hour, with views and like/view ratio as secondary signals. Use the performance metrics and aggregate hook-pattern summary only to weigh which title structures drew stronger response; they never establish video content. Tags are weak topic hints, not proof.
-- Create an original title angle. Do not copy or lightly rephrase any Step 1 title, preserve its sentence skeleton, or reuse four or more consecutive distinctive words. Keep names and necessary topic terms when needed.
-- No hashtags, numeric prefixes, unsupported claims, or excessive clickbait.
-- Forbidden terms: {forbidden_text}.
-{mix}
-{locked_rule}
-Previous feedback: {feedback or "None"}
-
-Role-specific task: {role}
-{angle} {variation}
-Create exactly six distinct English title/thumbnail pairs for US YouTube Shorts.
-Return JSON only: {{"candidates":[{{"title":"...","thumbnail_text":"..."}}, ... exactly 6 items]}}
-"""
-
-def direct_title_copy_generator_prompt(data, feedback="", locked="", archetypes=None):
-    return _title_copy_generator_prompt(data, feedback, locked, archetypes, "direct")
-
-
-def curiosity_title_copy_generator_prompt(data, feedback="", locked="", archetypes=None):
-    return _title_copy_generator_prompt(data, feedback, locked, archetypes, "curiosity")
-
-
-# --- Inlined from Candidate Evaluator role ---
-AI_SCORE_LIMITS = {
-    "content_alignment": 30,
-    "click_potential": 25,
-    "clarity": 15,
-    "novelty": 10,
-    "retention_potential": 10,
-    "thumbnail_synergy": 5,
-}
-
-
 def candidate_evaluator_prompt(
     rows, category_name, source_titles, locked_title="",
     comparison_rows=None, source_evidence=None, pattern_summary=None,
@@ -862,108 +775,6 @@ _ANGLE_ROTATIONS = (
 )
 AUTO_PASS_MIN_SCORE = 85
 PARTIAL_LOCK_MIN_SCORE = 85
-
-
-@dataclass
-class PipelineState:
-    attempt_count: int = 1
-    locked_titles: dict[str, dict[str, Any]] = field(default_factory=dict)
-    consecutive_k_zero: int = 0
-    lock_collision_count: int = 0
-    lock_collision_penalty_applied: bool = False
-    refiner_revision_used: bool = False
-    attempts_exhausted: bool = False
-
-    @property
-    def partial_lock(self) -> bool:
-        return len(self.locked_titles) == 1
-
-    @property
-    def missing_type(self) -> str | None:
-        if len(self.locked_titles) != 1:
-            return None
-        return "curiosity" if "direct" in self.locked_titles else "direct"
-
-    @property
-    def complete(self) -> bool:
-        return {"direct", "curiosity"}.issubset(self.locked_titles)
-
-    def consume_attempt(self) -> int:
-        """Public state-machine entry point used by the pipeline orchestrator."""
-        return self._consume_attempt()
-
-    def _consume_attempt(self) -> int:
-        if self.attempt_count >= MAX_ATTEMPTS:
-            self.attempts_exhausted = True
-            return self.attempt_count
-        self.attempt_count += 1
-        if self.attempt_count >= MAX_ATTEMPTS:
-            self.attempts_exhausted = True
-        return self.attempt_count
-
-    def lock(self, title_type: str, candidate: dict[str, Any]) -> None:
-        if title_type not in {"direct", "curiosity"}:
-            raise ValueError("Only Direct or Curiosity titles can be locked")
-        if title_type in self.locked_titles:
-            raise ValueError(f"{title_type} is already locked and cannot be regenerated")
-        self.locked_titles[title_type] = dict(candidate)
-        self.lock_collision_count = 0
-        self.lock_collision_penalty_applied = False
-        self.consecutive_k_zero = 0
-
-    def record_candidate_count(self, valid_count: int) -> str:
-        if valid_count < 0:
-            raise ValueError("valid_count cannot be negative")
-        if valid_count == 0:
-            self.consecutive_k_zero += 1
-            if self.consecutive_k_zero >= 2:
-                return "path_b"
-            if self.attempt_count < MAX_ATTEMPTS:
-                self._consume_attempt()
-                return "retry_generator"
-            return "path_a"
-        self.consecutive_k_zero = 0
-        return "continue"
-
-    def record_partial_lock_empty(self, has_valid_evaluated_candidate: bool) -> str:
-        """Handle an empty missing-type result without incrementing the K==0 streak."""
-        if not self.partial_lock:
-            raise ValueError("record_partial_lock_empty requires Partial Lock state")
-        if self.attempt_count < MAX_ATTEMPTS:
-            self._consume_attempt()
-            return "retry_generator"
-        return self.fallback_path(has_valid_evaluated_candidate)
-
-    def record_lock_collision(self) -> str:
-        self.lock_collision_count += 1
-        if self.lock_collision_count >= MAX_LOCK_COLLISIONS and not self.lock_collision_penalty_applied:
-            self.lock_collision_penalty_applied = True
-            return "regenerate_with_locked_title_avoidance"
-        return "continue"
-
-    def allow_refiner_revision(self) -> bool:
-        """Allow one Title & Copy Refiner pass without consuming a Generator round."""
-        if self.refiner_revision_used or self.attempt_count >= MAX_ATTEMPTS:
-            return False
-        self.refiner_revision_used = True
-        return True
-
-    def advance_after_round(self) -> bool:
-        """Consume one slot for the next Generator round after the current round is complete."""
-        if self.attempt_count >= MAX_ATTEMPTS:
-            self.attempts_exhausted = True
-            return False
-        self._consume_attempt()
-        return True
-
-    def fallback_path(self, has_valid_evaluated_candidate: bool) -> str:
-        if self.consecutive_k_zero >= 2:
-            return "path_b"
-        if self.attempt_count >= MAX_ATTEMPTS and has_valid_evaluated_candidate:
-            return "path_a"
-        if not has_valid_evaluated_candidate:
-            return "path_b"
-        return "retry"
 
 
 # Step 02 operational configuration (embedded; keep this file self-contained).
@@ -1573,79 +1384,6 @@ def thumbnail_gate(
     }
 
 
-def _title_copy_generator_response_schema() -> dict[str, Any]:
-    # Shared schema enforces the 14-character line limit and 26-character total.
-    return {
-        "type": "object",
-        "additionalProperties": False,
-        "required": ["candidates"],
-        "properties": {
-            "candidates": {
-                "type": "array",
-                "minItems": 6,
-                "maxItems": 6,
-                "items": {
-                    "type": "object",
-                    "additionalProperties": False,
-                    "required": ["title", "thumbnail_text"],
-                    "properties": {
-                        "title": {"type": "string", "minLength": 1},
-                        "thumbnail_text": dict(_THUMBNAIL_TEXT_SCHEMA),
-                    },
-                },
-            },
-        },
-    }
-
-
-def _run_title_copy_generator(role, source, archetypes, feedback, locked_title, attempt, order_start):
-    prompt_builder = direct_title_copy_generator_prompt if role == "direct_title_copy_generator" else curiosity_title_copy_generator_prompt
-    prompt_factory = lambda: prompt_builder(source, feedback, locked_title, source.get("archetypes", archetypes))
-    temperature = 0.55 if role == "direct_title_copy_generator" else 0.80
-    pairs, _ = call_role(
-        role,
-        prompt_factory,
-        lambda payload: validate_six_title_copy_pairs(payload),
-        temperature,
-        900,
-        response_schema=_title_copy_generator_response_schema(),
-    )
-    title_type = "direct" if role == "direct_title_copy_generator" else "curiosity"
-    rows = []
-    for offset, pair in enumerate(pairs):
-        rows.append({
-            "candidate_id": f"A{attempt}_{title_type.upper()}_{order_start + offset + 1}",
-            "attempt": attempt,
-            "type": title_type,
-            "title": pair["title"],
-            "thumbnail_text": pair["thumbnail_text"],
-            "source_rank": source.get("focus_rank"),
-            "order_idx": order_start + offset,
-        })
-    return rows
-
-
-def _run_title_copy_generators_sequential(
-    source, archetypes, feedback, locked_title, attempt, order_start
-):
-    """Run the Direct then Curiosity generator through the shared Gemma-4-E4B-it runtime."""
-    generated = {}
-    errors = {}
-    order_by_role = {
-        "direct_title_copy_generator": order_start,
-        "curiosity_title_copy_generator": order_start + 6,
-    }
-    for role in ("direct_title_copy_generator", "curiosity_title_copy_generator"):
-        try:
-            generated[role] = _run_title_copy_generator(
-                role, source, archetypes, feedback, locked_title,
-                attempt, order_by_role[role],
-            )
-        except Exception as exc:
-            errors[role] = exc
-    return generated, errors
-
-
 def _normalize_thumbnail_copy(text: str) -> str:
     """Reflow copy onto at most two 14-character lines without removing words."""
     if not isinstance(text, str):
@@ -1731,46 +1469,6 @@ def thumbnail_copy_violations(text: str) -> list[str]:
         if previous.endswith(("'s", "’s")) and final in _POSSESSIVE_DANGLING_ADJECTIVES:
             reasons.append("thumbnail_possessive_adjective_missing_noun")
     return reasons
-
-def validate_six_title_copy_pairs(payload):
-    candidates = payload.get("candidates")
-    if not isinstance(candidates, list) or len(candidates) != 6:
-        raise ValueError("Each title-and-copy generator must return exactly six pairs")
-    result = []
-    seen = set()
-    for item in candidates:
-        if not isinstance(item, dict):
-            raise ValueError("Generator candidate must contain title and thumbnail_text")
-        title = item.get("title")
-        thumbnail_text = item.get("thumbnail_text")
-        if not isinstance(title, str) or not title.strip():
-            raise ValueError("Generator returned an empty title")
-        if not isinstance(thumbnail_text, str) or not thumbnail_text.strip():
-            raise ValueError("Generator returned empty thumbnail text")
-        title = _WHITESPACE_RE.sub(" ", title).strip()
-        thumbnail_text = _normalize_thumbnail_copy(thumbnail_text)
-        issues = thumbnail_copy_violations(thumbnail_text)
-        if issues:
-            raise ValueError("Invalid thumbnail text: " + ", ".join(issues))
-        key = title.casefold()
-        if key in seen:
-            raise ValueError("Generator returned duplicate titles")
-        seen.add(key)
-        result.append({"title": title, "thumbnail_text": thumbnail_text})
-    return result
-
-
-def record_candidate_lock_collision(state: PipelineState, rejections: list[dict[str, Any]]) -> str | None:
-    """Count one locked-title collision event per candidate round."""
-    if any(
-        item.get("rejection_type") == "lock_collision"
-        or "locked_title_exact_duplicate" in item.get("reasons", [])
-        for item in rejections
-    ):
-        return state.record_lock_collision()
-    return None
-
-
 
 def _title_copy_refiner_response_schema() -> dict[str, Any]:
     return {
@@ -2965,9 +2663,27 @@ def run_pipeline() -> dict[str, Any]:
         final_ranked = sorted(final_evaluated, key=_candidate_rank_key)
         if final_ranked and "evaluation" in final_ranked[0]:
             winner = final_ranked[0]
+            rank = winner.get("source_rank")
+            evidence = [row for row in source["trend_evidence"] if row.get("rank") == rank]
+            focus = None
+            if len(evidence) == 1:
+                item = evidence[0]
+                focus = {"source_rank": rank, "video_id": item.get("video_id"),
+                         "title": item["title"], "context": item.get("context", "")}
+                raw = source_payload.get("data", [])
+                if isinstance(raw, dict):
+                    raw = raw.get("data", raw.get("videos", []))
+                if isinstance(raw, list) and focus["video_id"]:
+                    originals = [row for row in raw if isinstance(row, dict) and row.get("video_id") == focus["video_id"]]
+                    if len(originals) == 1:
+                        focus["title"] = originals[0]["title"]
+                        focus["context"] = originals[0].get("context") or originals[0].get("description") or ""
             data["final_selection"] = {
                 "title": winner["title"],
                 "thumbnail_text": winner["thumbnail_text"],
+                "candidate_id": winner["candidate_id"],
+                "source_rank": rank,
+                "focus_source": focus,
             }
             data["finalist_evaluations"] = [
                 {
