@@ -36,7 +36,7 @@ _JSON_FENCE_OPEN_RE = re.compile(r"^\x60{3}(?:json)?\s*", re.IGNORECASE)
 _JSON_FENCE_CLOSE_RE = re.compile(r"\s*\x60{3}$")
 _TRAILING_COMMA_RE = re.compile(r",\s*([}\]])")
 _GITHUB_OUTPUT_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-_THUMBNAIL_TEXT_SCHEMA = {"type": "string", "minLength": 1, "pattern": r"^([^\n]{1,14}|[^\n]{1,11}\n[^\n]{1,14}|[^\n]{12}\n[^\n]{1,13}|[^\n]{13}\n[^\n]{1,12}|[^\n]{14}\n[^\n]{1,11})$"}
+_THUMBNAIL_TEXT_SCHEMA = {"type": "string", "minLength": 1, "maxLength": 26}
 def current_run_dir(data_root):
     candidates = [
         path for path in data_root.iterdir()
@@ -399,7 +399,7 @@ Category archetypes: {pattern_text}
 Shared rules:
 - Use natural US English. Never invent events, relationships, motives, dates, or people. Each context belongs only to its paired title; it combines cleaned uploader text and tags, which are unverified hints.
 - Keep titles clear, natural, and within visual width 48–58.
-- Thumbnail: 2–4 words preferred, 5 maximum; 12–22 characters preferred, 26 maximum; 1–2 lines, 14 characters maximum per line. It must read as a complete, natural English phrase, not a clipped fragment.
+- Thumbnail: 2–4 words preferred, 5 maximum; 12–22 characters preferred, 26 maximum; 1–2 lines, 14 characters maximum per line. Prefer common words of 8 letters or fewer. Never cut, abbreviate, or output a partial word. It must read as a complete, natural English phrase.
 - Make thumbnail copy complement the title; avoid repeating key wording or two consecutive content words.
 - Use archetypes as reusable structures, not factual claims. Evidence is sorted by views per hour, with views and like/view ratio as secondary signals. Use the performance metrics and aggregate hook-pattern summary only to weigh which title structures drew stronger response; they never establish video content. Tags are weak topic hints, not proof.
 - No hashtags, numeric prefixes, unsupported claims, or excessive clickbait.
@@ -1071,7 +1071,7 @@ def recent_topic_history(category_id: str, run_dir: Path) -> dict[str, Any]:
         if not folder.is_dir() or not re.fullmatch(r"\d{8}", folder.name):
             continue
         folder_date = datetime.strptime(folder.name, "%Y%m%d").date()
-        if not first_date <= folder_date <= run_date:
+        if not first_date <= folder_date < run_date:
             continue
         report_filename = f"{OUTPUT.stem}_report.json" if isinstance(OUTPUT, Path) else "Step_02_Title_Generator_report.json"
         legacy_debug_filename = f"{OUTPUT.stem}_debug.json" if isinstance(OUTPUT, Path) else "Step_02_Title_Generator_debug.json"
@@ -2197,8 +2197,8 @@ Python rejection reasons: {', '.join(reasons)}
 Locked titles to avoid: {json.dumps(locked_titles, ensure_ascii=False)}
 Keep the supported meaning and title type. Do not invent facts.
 Fix only the listed problems. Title target visual width 48–58.
-Thumbnail must be complete natural US English, at most 5 words, 26 characters total, 2 lines, and 14 characters per line. No forbidden terms, hashtags, or title-copy overlap.
-Return JSON only: {{"title":"...","thumbnail_text":"..."}}
+Thumbnail must be complete natural US English, at most 5 words, 26 characters total, 2 lines, and 14 characters per line. Prefer common words of 8 letters or fewer. Never cut or output a partial word. No forbidden terms, hashtags, or title-copy overlap.
+Return JSON only: {{"candidates":[{{"title":"...","thumbnail_text":"..."}}]}}
 """
 
 
@@ -2206,10 +2206,22 @@ def _candidate_repair_schema() -> dict[str, Any]:
     return {
         "type": "object",
         "additionalProperties": False,
-        "required": ["title", "thumbnail_text"],
+        "required": ["candidates"],
         "properties": {
-            "title": {"type": "string", "minLength": 1},
-            "thumbnail_text": dict(_THUMBNAIL_TEXT_SCHEMA),
+            "candidates": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["title", "thumbnail_text"],
+                    "properties": {
+                        "title": {"type": "string", "minLength": 1},
+                        "thumbnail_text": dict(_THUMBNAIL_TEXT_SCHEMA),
+                    },
+                },
+            },
         },
     }
 
@@ -2217,14 +2229,27 @@ def _candidate_repair_schema() -> dict[str, Any]:
 def _run_candidate_repair(
     candidate: dict[str, Any], reasons: list[str], locked_titles: list[str]
 ) -> dict[str, Any]:
+    def validate_repair(payload):
+        items = payload.get("candidates") if isinstance(payload, dict) else None
+        if not isinstance(items, list) or len(items) != 1 or not isinstance(items[0], dict):
+            raise ValueError("Candidate Repair must return exactly one item in candidates.")
+        item = items[0]
+        title = item.get("title")
+        thumbnail = item.get("thumbnail_text")
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError("Candidate Repair returned an empty title.")
+        if not isinstance(thumbnail, str) or not thumbnail.strip():
+            raise ValueError("Candidate Repair returned empty thumbnail text.")
+        return {
+            **candidate,
+            "title": _WHITESPACE_RE.sub(" ", title).strip(),
+            "thumbnail_text": _normalize_thumbnail_copy(thumbnail),
+        }
+
     repaired, _ = call_role(
         "candidate_repair",
         _candidate_repair_prompt(candidate, reasons, locked_titles),
-        lambda payload: {
-            **candidate,
-            "title": _WHITESPACE_RE.sub(" ", str(payload.get("title") or "")).strip(),
-            "thumbnail_text": _normalize_thumbnail_copy(str(payload.get("thumbnail_text") or "")),
-        },
+        validate_repair,
         0.1,
         220,
         response_schema=_candidate_repair_schema(),
@@ -2715,6 +2740,31 @@ def run_pipeline() -> dict[str, Any]:
                 "error": f"{type(exc).__name__}: {str(exc)[:400]}",
             })
             final_evaluated = finalists
+
+        original_by_id = {row["candidate_id"]: row for row in originals}
+        finalist_refiner_fallbacks = []
+        protected_evaluated = []
+        for row in final_evaluated:
+            original = original_by_id.get(row.get("candidate_id"))
+            before_score = before_scores.get(row.get("candidate_id"))
+            after_score = row.get("evaluation", {}).get("scores", {}).get("total")
+            if (
+                original is not None
+                and isinstance(before_score, int)
+                and isinstance(after_score, int)
+                and after_score < before_score
+            ):
+                finalist_refiner_fallbacks.append({
+                    "candidate_id": row["candidate_id"],
+                    "before_score": before_score,
+                    "refined_score": after_score,
+                    "reason": "refined_score_decreased",
+                })
+                protected_evaluated.append(dict(original))
+            else:
+                protected_evaluated.append(row)
+        final_evaluated = protected_evaluated
+        data["finalist_refiner_fallbacks"] = finalist_refiner_fallbacks
 
         final_ranked = sorted(final_evaluated, key=_candidate_rank_key)
         if final_ranked and "evaluation" in final_ranked[0]:
