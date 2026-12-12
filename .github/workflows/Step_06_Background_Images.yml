@@ -345,5 +345,30 @@ jobs:
             exit 1
           fi
           git commit --quiet -m "Save Step 06 background images"
-          git pull --quiet --rebase origin "$GITHUB_REF_NAME"
-          git push --quiet origin "HEAD:$GITHUB_REF_NAME"
+          for attempt in 1 2 3 4 5; do
+            echo "Push attempt ${attempt}/5"
+            if git pull --quiet --rebase origin "$GITHUB_REF_NAME" &&
+               git push --quiet origin "HEAD:$GITHUB_REF_NAME"; then
+              echo "Step 06 outputs pushed successfully."
+              exit 0
+            fi
+            git rebase --abort >/dev/null 2>&1 || true
+            if [ "$attempt" -lt 5 ]; then
+              sleep 2
+            fi
+          done
+          echo "::error::Unable to push Step 06 outputs after 5 attempts."
+          exit 1
+
+      - name: Fail workflow when image review is incomplete
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          MANIFEST="$RUN_DATA_DIR/Step_06_Background_Images.json"
+          test -s "$MANIFEST"
+          STATUS="$(python -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("status", ""))' "$MANIFEST")"
+          if [ "$STATUS" = "REVIEW_ERROR" ]; then
+            echo "::error::Step 06 images were saved, but Gemma review failed. Downstream steps must not run."
+            exit 1
+          fi
