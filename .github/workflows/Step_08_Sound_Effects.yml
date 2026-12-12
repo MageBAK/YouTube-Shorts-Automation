@@ -218,3 +218,24 @@ jobs:
           done
           echo "::error::Unable to push Step 08 outputs after 5 attempts."
           exit 1
+
+      - name: Persist Step 08 execution report on success or failure
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT_PATH="$RUN_DATE/Step_08_Sound_Effects_report.json"
+          if [ ! -s "$REPORT_PATH" ]; then
+            echo "No Step 08 execution report was produced."
+            exit 0
+          fi
+          git add -- "$REPORT_PATH"
+          if git diff --cached --quiet; then
+            echo "Step 08 execution report is already saved."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet -m "Save Step 08 execution report"
+          git pull --quiet --rebase origin "$GITHUB_REF_NAME"
+          git push --quiet origin "HEAD:$GITHUB_REF_NAME"
