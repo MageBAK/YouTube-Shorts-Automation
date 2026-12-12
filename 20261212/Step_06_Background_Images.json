@@ -18,7 +18,7 @@
         "scene_id": "hook",
         "status": "ERROR",
         "score": 0,
-        "reason": "Gemma review runtime error: ValueError: Gemma 4 did not return a valid JSON review object."
+        "reason": "Gemma review runtime error: ValueError: Gemma 4 did not return a valid JSON review object. Output tail: ''"
       }
     }
   ],
@@ -43,6 +43,13 @@
       "status": "ERROR",
       "score": 0,
       "reason": "Gemma review runtime error: ValueError: Gemma 4 did not return a valid JSON review object."
+    },
+    {
+      "scene_id": "hook",
+      "attempt": 1,
+      "status": "ERROR",
+      "score": 0,
+      "reason": "Gemma review runtime error: ValueError: Gemma 4 did not return a valid JSON review object. Output tail: ''"
     }
   ],
   "images": []
