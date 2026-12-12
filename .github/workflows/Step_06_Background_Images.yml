@@ -283,7 +283,7 @@ jobs:
           spec.loader.exec_module(module)
 
           settings = module.load_settings()
-          assert settings["review"]["max_attempts"] == 3
+          assert settings["review"]["max_attempts_per_scene"] == 3
           assert settings["outputs"]["image_prefix"] == "Step_06_Background_Images"
 
           output = (
