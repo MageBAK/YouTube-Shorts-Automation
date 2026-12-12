@@ -1169,6 +1169,8 @@ def trend_data(source_payload: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(raw_rows, list):
         raw_rows = source_data.get("videos", [])
     rows: list[dict[str, Any]] = []
+    low_value_title_removed: list[str] = []
+    spam_context_compressed_count = 0
 
     def optional_count(value: Any) -> int | None:
         if value is None or isinstance(value, bool):
@@ -1224,7 +1226,17 @@ def trend_data(source_payload: dict[str, Any]) -> dict[str, Any]:
             if isinstance(title, str) and title.strip()
         ][:50]
 
-    rows = rows[:50]
+    eligible_rows: list[dict[str, Any]] = []
+    for row in rows:
+        if _LOW_VALUE_TITLE_RE.search(row["title"]):
+            low_value_title_removed.append(row["title"])
+            continue
+        original_context = row["context"]
+        row["context"] = _compress_spam_context(original_context)[:300]
+        if row["context"] != original_context:
+            spam_context_compressed_count += 1
+        eligible_rows.append(row)
+    rows = eligible_rows[:50]
     category_id = str(outer.get("videoCategoryId") or source_data.get("videoCategoryId") or "")
     rows, dedup_summary = exclude_recent_topics(rows, category_id, RUN_DIR or ROOT)
     collected_at = parse_datetime(source_data.get("collected_at"))
@@ -1293,6 +1305,9 @@ def trend_data(source_payload: dict[str, Any]) -> dict[str, Any]:
     hook_patterns = title_pattern_summary(rows[:10])
     preprocessing = {
         "input_count": len(raw_rows) if isinstance(raw_rows, list) else 0,
+        "low_value_title_removed_count": len(low_value_title_removed),
+        "low_value_title_removed": low_value_title_removed,
+        "spam_context_compressed_count": spam_context_compressed_count,
         "valid_count": len(rows) + len(low_engagement_removed),
         "low_engagement_removed_count": len(low_engagement_removed),
         "low_engagement_cutoff": low_engagement_cutoff,
@@ -1578,6 +1593,20 @@ _THUMBNAIL_DANGLING_ENDINGS = {
     "that", "which", "who", "whose", "because", "my", "your", "his",
     "her", "their", "our", "its", "this", "these", "those", "so", "yet",
 }
+_SPAM_REPEAT_RE = re.compile(r"\\b((?:\\w+)(?:\\s+\\w+){0,2})\\b(?:\\s+\\1\\b){2,}", re.IGNORECASE)
+_LOW_VALUE_TITLE_RE = re.compile(
+    r"^(?:subscribe(?:\\s+for\\s+(?:day|part|episode)\\s*\\d+)?\\b|"
+    r"follow\\s+(?:me|us)(?:\\s+for\\s+more)?\\b|"
+    r"(?:part|day|episode)\\s*\\d+\\b|wait\\s+for\\s+it\\b)",
+    re.IGNORECASE,
+)
+
+
+def _compress_spam_context(text: str) -> str:
+    """Collapse a short phrase repeated three or more times in uploader context."""
+    return _WHITESPACE_RE.sub(" ", _SPAM_REPEAT_RE.sub(r"\\1", text)).strip()
+
+
 _POSSESSIVE_DANGLING_ADJECTIVES = {
     "dark", "deep", "hidden", "true", "real", "broken", "lost", "final",
     "biggest", "greatest", "worst", "best", "first", "last", "strange",
