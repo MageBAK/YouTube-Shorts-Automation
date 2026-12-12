@@ -178,7 +178,7 @@ jobs:
               raise SystemExit("Step 01 data rows must be legacy title/description pairs or title/context/video_id/published_at/views/likes objects.")
           PY
           echo "STEP02_INPUT_PATH=$INPUT_PATH" >> "$GITHUB_ENV"
-          echo "STEP02_OUTPUT_PATH=$RUN_DATA_DIR/Step_02_Title_Generator.json" >> "$GITHUB_ENV"
+          echo "STEP02_OUTPUT_PATH=$RUN_DATA_DIR/Step_02_Title_Generator_report.json" >> "$GITHUB_ENV"
           echo "STEP02_HISTORY_ROOT=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
 
       - name: Clear Obsolete Step 02 Sidecars
@@ -196,7 +196,7 @@ jobs:
         if: steps.run_step02.outcome != 'success'
         shell: bash
         run: |
-          if [ ! -s "$RUN_DATA_DIR/Step_02_Title_Generator.json" ]; then
+          if [ ! -s "$RUN_DATA_DIR/Step_02_Title_Generator_report.json" ]; then
             echo "Step 02 failed before producing its JSON output."
             exit 0
           fi
@@ -204,7 +204,7 @@ jobs:
           import json
           import os
           from pathlib import Path
-          data = json.loads((Path(os.environ["RUN_DATA_DIR"]) / "Step_02_Title_Generator.json").read_text(encoding="utf-8"))
+          data = json.loads((Path(os.environ["RUN_DATA_DIR"]) / "Step_02_Title_Generator_report.json").read_text(encoding="utf-8"))
           attempts = data.get("attempts", []) if isinstance(data, dict) else []
           status = data.get("status", "generation_failed") if isinstance(data, dict) else "generation_failed"
           print(f"STATUS: {status}")
@@ -227,10 +227,10 @@ jobs:
           PY
 
       - name: Save Unified Step 02 Result
-        if: always() && hashFiles(format('{0}/Step_02_Title_Generator.json', steps.run_date.outputs.run_date)) != ''
+        if: always() && hashFiles(format('{0}/Step_02_Title_Generator_report.json', steps.run_date.outputs.run_date)) != ''
         shell: bash
         run: |
-          OUTPUT_PATH="$RUN_DATE/Step_02_Title_Generator.json"
+          OUTPUT_PATH="$RUN_DATE/Step_02_Title_Generator_report.json"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -- "$OUTPUT_PATH"
