@@ -12,6 +12,7 @@ concurrency:
 
 jobs:
   collect-candidates:
+    name: "[Step_01_Collect_Candidates]"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
