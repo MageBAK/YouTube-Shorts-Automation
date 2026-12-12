@@ -1378,6 +1378,8 @@ def source_mix(count: int) -> tuple[int, int, str]:
 
 ROLE_DISPLAY_NAMES = {
     "template_synthesizer": "Template Synthesizer",
+    "title_copy_generator": "Title & Copy Generator",
+    "candidate_repair": "Candidate Repair",
     "direct_title_copy_generator": "Direct Title & Copy Generator",
     "curiosity_title_copy_generator": "Curiosity Title & Copy Generator",
     "candidate_evaluator": "Candidate Evaluator",
@@ -1396,7 +1398,7 @@ def call_role(
     """Execute a logical Step 02 role with the single fixed Gemma-4-E4B-it model."""
     failures = []
     last_error = ""
-    max_json_retries = 3 if role == "candidate_evaluator" else 2
+    max_json_retries = 3 if role == "candidate_evaluator" else (1 if role == "candidate_repair" else 2)
     role_label = ROLE_DISPLAY_NAMES.get(role, role)
     for retry_index in range(max_json_retries):
         request_prompt = prompt() if callable(prompt) else prompt
@@ -2022,72 +2024,210 @@ def _run_candidate_evaluator(rows, source, locked_title):
         "evaluations": {item["candidate_id"]: item for item in combined},
     }
 
+def _combined_title_copy_generator_prompt(
+    source: dict[str, Any], requested_types: list[str], feedback: str = "", locked_titles: list[str] | None = None
+) -> str:
+    evidence = [
+        {
+            "r": item.get("rank"),
+            "t": str(item.get("title", ""))[:140],
+            "c": str(item.get("context", ""))[:300],
+            "v": item.get("views"),
+            "l": item.get("likes"),
+            "lr": item.get("like_rate"),
+            "vph": item.get("views_per_hour"),
+        }
+        for item in source.get("trend_evidence", [])[:10]
+        if isinstance(item, dict) and item.get("title")
+    ]
+    archetypes = source.get("archetypes", [])
+    forbidden = ", ".join(f'"{term}"' for term in DEFAULT_FORBIDDEN_TERMS)
+    type_instructions = []
+    for title_type in requested_types:
+        if title_type == "direct":
+            type_instructions.append(
+                "direct: concrete, specific, immediately clear; use the source-supported topic."
+            )
+        else:
+            type_instructions.append(
+                "curiosity: truthful curiosity, contrast, or a reveal without inventing facts."
+            )
+    lock_text = "; ".join(locked_titles or []) or "none"
+    return f"""Role: Title & Copy Generator
+Category: {source.get('category_name', 'General')}
+Current year: {resolve_current_year(source)}
+Step 1 evidence, up to 10 ranked by views/hour: {json.dumps(evidence, ensure_ascii=False, separators=(',', ':'))}
+Observed title patterns: {json.dumps(source.get('hook_patterns', {}), ensure_ascii=False, separators=(',', ':'))}
+Category archetypes: {json.dumps(archetypes, ensure_ascii=False, separators=(',', ':'))}
+Create exactly one candidate for each requested type: {', '.join(requested_types)}.
+Type directions: {' '.join(type_instructions)}
+Rules:
+- Natural US English. Use only supported topic details; do not invent events, relationships, motives, dates, or people.
+- A source description and its tags belong only to its paired source title. Treat tags as weak hints.
+- Views/hour is the primary structure-performance signal; views and like rate are secondary. Metrics never prove video content.
+- Title target visual width 48–58. No hashtags, numeric prefixes, or forbidden terms: {forbidden}.
+- Thumbnail copy: 2–4 words preferred, 5 maximum; 12–22 characters preferred, 26 maximum; one or two lines, max 14 characters per line.
+- Thumbnail must be a complete natural phrase that complements its title. Avoid repeating the title's key phrase or two consecutive content words.
+- Keep Direct and Curiosity candidates distinct in framing.
+Avoid already locked titles: {lock_text}
+Round feedback: {feedback or "none"}
+Return compact JSON only with a top-level "candidates" array. Each item must contain "type", "title", and "thumbnail_text". Return exactly one item for each requested type.
+"""
+
+
+def _combined_title_copy_response_schema(requested_types: list[str]) -> dict[str, Any]:
+    count = len(requested_types)
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["candidates"],
+        "properties": {
+            "candidates": {
+                "type": "array",
+                "minItems": count,
+                "maxItems": count,
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["type", "title", "thumbnail_text"],
+                    "properties": {
+                        "type": {"type": "string", "enum": requested_types},
+                        "title": {"type": "string", "minLength": 1},
+                        "thumbnail_text": dict(_THUMBNAIL_TEXT_SCHEMA),
+                    },
+                },
+            },
+        },
+    }
+
+
+def _validate_combined_title_copy_output(payload: Any, requested_types: list[str]) -> list[dict[str, str]]:
+    candidates = payload.get("candidates") if isinstance(payload, dict) else None
+    if not isinstance(candidates, list) or len(candidates) != len(requested_types):
+        raise ValueError(f"Expected exactly one candidate for each of {requested_types}.")
+    output = []
+    seen_types = set()
+    for item in candidates:
+        if not isinstance(item, dict):
+            raise ValueError("Each candidate must be an object.")
+        title_type = item.get("type")
+        title = item.get("title")
+        thumbnail = item.get("thumbnail_text")
+        if title_type not in requested_types or title_type in seen_types:
+            raise ValueError("Candidate types must match the requested types exactly once.")
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError("Candidate title is empty.")
+        if not isinstance(thumbnail, str) or not thumbnail.strip():
+            raise ValueError("Candidate thumbnail text is empty.")
+        seen_types.add(title_type)
+        output.append({
+            "type": title_type,
+            "title": _WHITESPACE_RE.sub(" ", title).strip(),
+            "thumbnail_text": _normalize_thumbnail_copy(thumbnail),
+        })
+    if seen_types != set(requested_types):
+        raise ValueError("One or more requested title types are missing.")
+    return output
+
+
+def _run_combined_title_copy_generator(
+    source: dict[str, Any], requested_types: list[str], feedback: str,
+    locked_titles: list[str], attempt: int, order_start: int,
+) -> list[dict[str, Any]]:
+    prompt = lambda: _combined_title_copy_generator_prompt(
+        source, requested_types, feedback, locked_titles
+    )
+    pairs, _ = call_role(
+        "title_copy_generator",
+        prompt,
+        lambda payload: _validate_combined_title_copy_output(payload, requested_types),
+        0.65,
+        520,
+        response_schema=_combined_title_copy_response_schema(requested_types),
+    )
+    rows = []
+    for offset, pair in enumerate(pairs):
+        title_type = pair["type"]
+        rows.append({
+            "candidate_id": f"R{attempt}_{title_type.upper()}_{order_start + offset + 1}",
+            "attempt": attempt,
+            "type": title_type,
+            "title": pair["title"],
+            "thumbnail_text": pair["thumbnail_text"],
+            "order_idx": order_start + offset,
+        })
+    return rows
+
+
+def _candidate_repair_prompt(
+    candidate: dict[str, Any], reasons: list[str], locked_titles: list[str]
+) -> str:
+    return f"""Role: Candidate Repair
+Repair only this one {candidate['type']} title and thumbnail pair.
+Candidate: {json.dumps({'title': candidate.get('title', ''), 'thumbnail_text': candidate.get('thumbnail_text', '')}, ensure_ascii=False, separators=(',', ':'))}
+Python rejection reasons: {', '.join(reasons)}
+Locked titles to avoid: {json.dumps(locked_titles, ensure_ascii=False)}
+Keep the supported meaning and title type. Do not invent facts.
+Fix only the listed problems. Title target visual width 48–58.
+Thumbnail must be complete natural US English, at most 5 words, 26 characters total, 2 lines, and 14 characters per line. No forbidden terms, hashtags, or title-copy overlap.
+Return JSON only: {{"title":"...","thumbnail_text":"..."}}
+"""
+
+
+def _candidate_repair_schema() -> dict[str, Any]:
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["title", "thumbnail_text"],
+        "properties": {
+            "title": {"type": "string", "minLength": 1},
+            "thumbnail_text": dict(_THUMBNAIL_TEXT_SCHEMA),
+        },
+    }
+
+
+def _run_candidate_repair(
+    candidate: dict[str, Any], reasons: list[str], locked_titles: list[str]
+) -> dict[str, Any]:
+    repaired, _ = call_role(
+        "candidate_repair",
+        _candidate_repair_prompt(candidate, reasons, locked_titles),
+        lambda payload: {
+            **candidate,
+            "title": _WHITESPACE_RE.sub(" ", str(payload.get("title") or "")).strip(),
+            "thumbnail_text": _normalize_thumbnail_copy(str(payload.get("thumbnail_text") or "")),
+        },
+        0.1,
+        220,
+        response_schema=_candidate_repair_schema(),
+    )
+    return repaired
+
+
+def _candidate_rank_key(row: dict[str, Any]) -> tuple[int, int, int, int]:
+    evaluation = row.get("evaluation", {})
+    score = evaluation.get("scores", {}).get("total", 0) if isinstance(evaluation, dict) else 0
+    gates_pass = bool(evaluation.get("passed_hard_gates")) if isinstance(evaluation, dict) else False
+    return (-int(gates_pass), -int(score or 0), -int(row.get("length_score", 0)), int(row.get("order_idx", 0)))
+
+
 def run_pipeline() -> dict[str, Any]:
     source_payload = load_json(STEP01_CANDIDATES_PATH)
-
     source = trend_data(source_payload)
     source["tone_tag"] = str(source_payload.get("tone_tag") or "category-appropriate conversational").strip()
     source["tone_tag_source"] = "upstream" if source_payload.get("tone_tag") else "category_fallback"
-    run_id = str(uuid.uuid4())
-
-    data = {
+    data: dict[str, Any] = {
         "schema_version": 2,
-        "pipeline_version": "3.4",
-        "run_id": run_id,
+        "pipeline_version": "4.0",
         "created_at": stamp(),
         "status": "running",
         "source": {key: value for key, value in source.items() if key not in {"titles", "trend_evidence"}},
         "attempts": [],
         "candidates": [],
+        "finalists": [],
         "final_selection": None,
     }
-
-    def record_generated_candidates(rows: list[dict[str, Any]]) -> None:
-        for row in rows:
-            stored = dict(row)
-            stored["raw_title"] = row.get("title", "")
-            stored["raw_thumbnail_text"] = row.get("thumbnail_text", "")
-            stored["refiner_history"] = []
-            data["candidates"].append(stored)
-
-    def record_refiner_pass(
-        phase: str,
-        input_rows: list[dict[str, Any]],
-        output_rows: list[dict[str, Any]],
-        rejections: list[dict[str, Any]] | None = None,
-    ) -> None:
-        output_by_id = {row.get("candidate_id"): row for row in output_rows}
-        rejection_by_id: dict[str, list[dict[str, Any]]] = {}
-        for rejection in rejections or []:
-            candidate_id = str(rejection.get("candidate_id") or "")
-            if candidate_id:
-                rejection_by_id.setdefault(candidate_id, []).append(dict(rejection))
-        for input_row in input_rows:
-            candidate_id = str(input_row.get("candidate_id") or "")
-            stored = next(
-                (item for item in data["candidates"] if str(item.get("candidate_id") or "") == candidate_id),
-                None,
-            )
-            if stored is None:
-                continue
-            output_row = output_by_id.get(input_row.get("candidate_id"))
-            history = {
-                "phase": phase,
-                "input": {
-                    "title": input_row.get("title", ""),
-                    "thumbnail_text": input_row.get("thumbnail_text", ""),
-                },
-            }
-            if output_row is not None:
-                history["output"] = {
-                    "title": output_row.get("title", ""),
-                    "thumbnail_text": output_row.get("thumbnail_text", ""),
-                }
-            if rejection_by_id.get(candidate_id):
-                history["rejections"] = rejection_by_id[candidate_id]
-            stored.setdefault("refiner_history", []).append(history)
-
-    count = len(source["titles"])
+    count = len(source.get("titles", []))
     trend_percent, pattern_percent, band = source_mix(count)
     source.update({
         "usable_count": count,
@@ -2098,459 +2238,479 @@ def run_pipeline() -> dict[str, Any]:
         "archetypes": [],
     })
 
-    # Template Synthesizer runs when four or fewer usable source titles remain.
     if count <= 4:
-        source["archetypes"] = []
+        archetypes, meta = call_role(
+            "template_synthesizer",
+            template_synthesizer_prompt(
+                source["category_name"],
+                source.get("category_description", ""),
+                source.get("target_audience", "General US YouTube Shorts audience"),
+                current_year=resolve_current_year(source),
+            ),
+            validate_template_synthesizer_output,
+            0.2,
+            800,
+        )
+        source["archetypes"] = archetypes
+        data["attempts"].append({"phase": "template_synthesizer", "metadata": meta})
 
-        def rerun_template_synthesizer() -> None:
-            refreshed, _ = call_role(
-                "template_synthesizer",
-                template_synthesizer_prompt(
-                    source["category_name"],
-                    source.get("category_description", ""),
-                    source.get("target_audience", "General US YouTube Shorts audience"),
-                    current_year=resolve_current_year(source),
-                ),
-                validate_template_synthesizer_output,
-                0.2,
-                800,
-            )
-            # Store the refreshed archetypes before the sequential Generator calls begin.
-            source["archetypes"][:] = refreshed
-
-        rerun_template_synthesizer()
-    state = PipelineState()
+    title_types = ("direct", "curiosity")
     locked: dict[str, dict[str, Any]] = {}
     all_evaluated: list[dict[str, Any]] = []
-    feedback = ""
-    next_order = 0
-    avoid_locked = False
-    path_b = False
+    order_idx = 0
+    round_feedback: dict[str, str] = {"direct": "", "curiosity": ""}
 
-    while state.attempt_count <= MAX_ATTEMPTS and not state.complete:
-        attempt = state.attempt_count
-        missing_type = state.missing_type
-        partial = missing_type is not None
-        locked_title = next(iter(locked.values()))["title"] if locked else ""
-        generator_roles = (
-            ["direct_title_copy_generator"] if partial and missing_type == "direct"
-            else ["curiosity_title_copy_generator"] if partial and missing_type == "curiosity"
-            else ["direct_title_copy_generator", "curiosity_title_copy_generator"]
-        )
-        generation_feedback = feedback
-        if avoid_locked and locked_title:
-            generation_feedback += f"\nAvoid phrasing similar to: {locked_title}"
-            avoid_locked = False
-
-        generated = []
-        generation_errors = []
-        if len(generator_roles) == 2:
-            sequential_rows, sequential_errors = _run_title_copy_generators_sequential(
-                source, source["archetypes"], generation_feedback,
-                locked_title, attempt, next_order,
-            )
-            for role in generator_roles:
-                rows = sequential_rows.get(role, [])
-                generated.extend(rows)
-                error = sequential_errors.get(role)
-                if error is not None:
-                    if isinstance(error, RoleExecutionError):
-                        raise error
-                    generation_errors.append({
-                        "role": role,
-                        "error": f"{type(error).__name__}: {str(error)[:500]}",
-                    })
-            # Reserve six deterministic order slots per generator (12 total),
-            # even when one role fails, so the next attempt cannot reuse an index.
-            next_order += 12
-        else:
-            role = generator_roles[0]
-            try:
-                rows = _run_title_copy_generator(
-                    role, source, source["archetypes"], generation_feedback,
-                    locked_title, attempt, next_order,
-                )
-                generated.extend(rows)
-                next_order += len(rows)
-            except RoleExecutionError:
-                raise
-            except Exception as exc:
-                generation_errors.append({"role": role, "error": f"{type(exc).__name__}: {str(exc)[:500]}"})
-
-        for row in generated:
-            row["visual_width"] = visual_width(row["title"])
-            row["length_score"] = length_score(row["visual_width"])
-        record_generated_candidates(generated)
-
-        rule_accepted, rule_rejected = apply_python_rules(
-            generated,
-            locked_title=locked_title,
-        )
-        # Immediately retry only the title type with zero candidates passing Python rules.
-        retry_types = [missing_type] if partial else ["direct", "curiosity"]
-        role_by_type = {"direct": "direct_title_copy_generator", "curiosity": "curiosity_title_copy_generator"}
-        for title_type in retry_types:
-            if any(row.get("type") == title_type for row in rule_accepted):
-                continue
-            retry_role = role_by_type[title_type]
-            retry_feedback = (
-                f"Zero {title_type} candidates passed Python rules. "
-                "Generate six new, distinct titles and avoid forbidden or overlapping wording."
-            )
-            try:
-                retry_rows = _run_title_copy_generator(
-                    retry_role, source, source["archetypes"], retry_feedback,
-                    locked_title, attempt, next_order,
-                )
-                next_order += 6
-                generated.extend(retry_rows)
-                record_generated_candidates(retry_rows)
-                retry_accepted, retry_rejections = apply_python_rules(
-                    retry_rows,
-                    locked_title=locked_title,
-                )
-                rule_accepted.extend(retry_accepted)
-                rule_rejected.extend(retry_rejections)
-                data["attempts"].append({
-                    "attempt": attempt,
-                    "status": "zero_pass_generator_retry",
-                    "role": retry_role,
-                    "title_type": title_type,
-                    "retry_generated_count": len(retry_rows),
-                    "retry_pass_count": sum(1 for row in rule_accepted if row.get("type") == title_type),
-                })
-            except RoleExecutionError:
-                raise
-            except Exception as exc:
-                generation_errors.append({
-                    "role": retry_role,
-                    "zero_pass_retry": True,
-                    "error": f"{type(exc).__name__}: {str(exc)[:500]}",
-                })
-        if not generated:
-            data["attempts"].append({
-                "attempt": attempt,
-                "status": "generator_failed_after_zero_pass_retry",
-                "generator_errors": generation_errors,
-                "generated_count": 0,
-            })
-            if attempt >= MAX_ATTEMPTS:
-                break
-            state.consume_attempt()
-            feedback = "Both title generators failed. Retry the missing title types with six valid candidates each."
-            continue
-        # Partial Lock may evaluate only the missing title type. In a full round,
-        # keep a stable shortlist with at most four candidates per type.
-        selected_pool = [
-            row for row in rule_accepted
-            if not partial or row.get("type") == missing_type
-        ]
-        ranked_pool = stable_candidate_sort([
-            {
+    def remember_candidates(rows: list[dict[str, Any]]) -> None:
+        for row in rows:
+            data["candidates"].append({
                 **row,
-                "hard_gate_pass": False,
-                "total_score": 0,
-                "length_score": row.get("length_score", 0),
-            }
-            for row in selected_pool
-        ])
-        if partial:
-            selected = [dict(row) for row in ranked_pool[:4]]
-        else:
-            selected = [
-                dict(row)
-                for title_type in ("direct", "curiosity")
-                for row in [item for item in ranked_pool if item.get("type") == title_type][:4]
-            ]
-            selected = stable_candidate_sort(selected)
-        candidate_rejections = []
-
-        collision_action = record_candidate_lock_collision(state, rule_rejected)
-        lock_collision = collision_action == "regenerate_with_locked_title_avoidance"
-        if lock_collision:
-            avoid_locked = True
-            data["attempts"].append({
-                "attempt": attempt,
-                "status": "lock_collision_limit",
-                "generated_count": len(generated),
-                "rule_rejections": rule_rejected,
-                "candidate_rejections": candidate_rejections,
+                "raw_title": row.get("title", ""),
+                "raw_thumbnail_text": row.get("thumbnail_text", ""),
+                "refiner_history": [],
             })
-            if attempt >= MAX_ATTEMPTS:
-                break
-            state.consume_attempt()
-            continue
 
-        if not selected:
-            if partial:
-                has_valid_target = any(
-                    row.get("type") == missing_type and is_selection_eligible(row)
-                    for row in all_evaluated
-                )
-                action = state.record_partial_lock_empty(has_valid_target)
-            else:
-                action = state.record_candidate_count(0)
-            data["attempts"].append({
-                "attempt": attempt,
-                "status": "no_python_candidates",
-                "generated_count": len(generated),
-                "generator_errors": generation_errors,
-                "rule_rejections": rule_rejected,
-                "candidate_rejections": candidate_rejections,
-                "consecutive_k_zero": state.consecutive_k_zero,
-            })
-            if action == "retry_generator":
-                feedback = "No candidates passed Python rule checks. Change the angle and avoid prior rejected wording."
+    def remember_refiner(
+        phase: str, originals: list[dict[str, Any]], replacements: list[dict[str, Any]],
+        rejections: list[dict[str, Any]],
+    ) -> None:
+        by_id = {row.get("candidate_id"): row for row in replacements}
+        rejection_by_id: dict[str, list[dict[str, Any]]] = {}
+        for item in rejections:
+            rejection_by_id.setdefault(str(item.get("candidate_id")), []).append(item)
+        stored_by_id = {row.get("candidate_id"): row for row in data["candidates"]}
+        for original in originals:
+            stored = stored_by_id.get(original["candidate_id"])
+            if stored is None:
                 continue
-            path_b = action == "path_b"
-            break
+            item = {"phase": phase, "input": {
+                "title": original.get("title", ""),
+                "thumbnail_text": original.get("thumbnail_text", ""),
+            }}
+            replacement = by_id.get(original["candidate_id"])
+            if replacement:
+                item["output"] = {
+                    "title": replacement.get("title", ""),
+                    "thumbnail_text": replacement.get("thumbnail_text", ""),
+                }
+            if original["candidate_id"] in rejection_by_id:
+                item["rejections"] = rejection_by_id[original["candidate_id"]]
+            stored["refiner_history"].append(item)
 
-        state.record_candidate_count(len(selected))
-        try:
-            edited = _run_title_copy_refiner(
-                selected, feedback, resolve_current_year(source),
-                tone_tag=source.get("tone_tag", "category-appropriate conversational"),
-            )
-            edited, post_refiner_rejections = validate_post_refiner_candidates(
-                edited, locked_title
-            )
-            record_refiner_pass("initial", selected, edited, post_refiner_rejections)
-            if not edited:
-                data["attempts"].append({
-                    "attempt": attempt,
-                    "status": "post_refiner_all_candidates_rejected",
-                    "generated_count": len(generated),
-                    "post_refiner_rejections": post_refiner_rejections,
-                })
-                if attempt >= MAX_ATTEMPTS:
-                    break
-                state.consume_attempt()
-                feedback = "Title & Copy Refiner output violated title constraints. Regenerate distinct candidates and preserve the locked title."
-                continue
-            candidate_evaluator_result = _run_candidate_evaluator(edited, source, locked_title)
-            evaluations = candidate_evaluator_result["evaluations"]
-        except RoleExecutionError:
-            raise
-        except Exception as exc:
-            data["attempts"].append({
-                "attempt": attempt,
-                "status": "refiner_or_evaluator_failed",
-                "error": f"{type(exc).__name__}: {str(exc)[:180]}",
-            })
-            if attempt >= MAX_ATTEMPTS:
-                break
-            state.consume_attempt()
-            feedback = "The prior evaluation failed. Regenerate valid candidates and return complete JSON."
-            continue
-
-        evaluated = []
-        for row in edited:
-            evaluation = evaluations[row["candidate_id"]]
-            if evaluation.get("semantic_duplicate") is True:
-                evaluation["passed_hard_gates"] = False
-                evaluation["hard_gate_pass"] = False
-                evaluation["score_pass"] = False
+    def annotate_evaluations(
+        rows: list[dict[str, Any]], evaluation_map: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        annotated = []
+        for original in rows:
+            row = dict(original)
+            evaluation = evaluation_map[row["candidate_id"]]
+            semantic_duplicate = evaluation.get("semantic_duplicate") is True
             gate = thumbnail_gate(
-                row["title"],
-                row.get("thumbnail_text", ""),
-                semantic_review_status=evaluation["hard_gates"]["thumbnail_non_overlap"],
+                row["title"], row["thumbnail_text"],
+                semantic_review_status=evaluation.get("hard_gates", {}).get("thumbnail_non_overlap"),
             )
             evaluation["hard_gates"]["thumbnail_non_overlap"] = gate["status"]
             evaluation["passed_hard_gates"] = (
-                evaluation["hard_gates"]["content_alignment"] == "pass"
+                not semantic_duplicate
+                and evaluation["hard_gates"].get("content_alignment") == "pass"
                 and gate["status"] == "pass"
-                and evaluation["hard_gates"]["expectation_matching"] == "pass"
+                and evaluation["hard_gates"].get("expectation_matching") == "pass"
             )
             evaluation["hard_gate_pass"] = evaluation["passed_hard_gates"]
-            row = dict(row)
+            evaluation["score_pass"] = evaluation.get("scores", {}).get("total", 0) >= AUTO_PASS_MIN_SCORE
             row["thumbnail_gate"] = gate
             row["evaluation"] = evaluation
-            evaluated.append(row)
-            all_evaluated.append(row)
-            for stored in data["candidates"]:
-                if stored["candidate_id"] == row["candidate_id"]:
-                    stored.update({
-                        "title": row["title"],
-                        "thumbnail_text": row["thumbnail_text"],
-                        "visual_width": row["visual_width"],
-                        "length_score": row["length_score"],
-                        "thumbnail_gate": gate,
-                        "evaluation": evaluation,
-                    })
+            annotated.append(row)
+        return annotated
 
-        # Candidate Evaluator scores and de-duplicates; Python retains one best candidate per title type.
-
-        # Preserve the existing single Title & Copy Refiner revision when candidates remain below the required thresholds.
-        revision_targets = [
-            row for row in evaluated
-            if (
-                not row["evaluation"].get("semantic_duplicate", False)
-                and row["evaluation"]["hard_gates"].get("expectation_matching") == "pass"
-                and all(
-                    row["evaluation"]["hard_gates"].get(gate) in {"pass", "pending"}
-                    for gate in ("content_alignment", "thumbnail_non_overlap")
-                )
-                and 70 <= row["evaluation"]["scores"]["total"] <= 84
-            )
-        ]
-        revision_consumed = bool(revision_targets and state.allow_refiner_revision())
-        if revision_consumed:
-            try:
-                revision_feedback = "\n".join(
-                    f"{row['title']}: {row['evaluation']['scores']['total']} points; "
-                    f"{row['evaluation']['feedback']}"
-                    for row in revision_targets
-                )
-                revised = _run_title_copy_refiner(
-                    revision_targets, revision_feedback, resolve_current_year(source),
-                    tone_tag=source.get("tone_tag", "category-appropriate conversational"),
-                )
-                revised, revision_rejections = validate_post_refiner_candidates(
-                    revised, locked_title
-                )
-                record_refiner_pass("revision", revision_targets, revised, revision_rejections)
-                if not revised:
-                    raise ValueError(
-                        "Title & Copy Refiner revision candidates failed post-Refiner deterministic/semantic validation: "
-                        + json.dumps(revision_rejections, ensure_ascii=False)
-                    )
-                replacements = {row["candidate_id"]: row for row in revised}
-                # Keep validated originals when the Refiner omits a replacement.
-                # Successful replacements and retained originals are evaluated together.
-                evaluator_rows = []
-                for original_row in evaluated:
-                    evaluator_row = dict(original_row)
-                    replacement = replacements.get(original_row["candidate_id"])
-                    if replacement is not None:
-                        evaluator_row.update(replacement)
-                    evaluator_rows.append(evaluator_row)
-
-                revised_candidate_evaluator_result = _run_candidate_evaluator(
-                    evaluator_rows, source, locked_title
-                )
-                revised_evaluations = revised_candidate_evaluator_result["evaluations"]
-
-                # Stage every revised title and full-pool evaluation before mutating
-                # evaluated/data, so an exception cannot leave a partially applied revision.
-                staged_updates = []
-                for row in evaluator_rows:
-                    candidate_id = row["candidate_id"]
-                    new_eval = revised_evaluations[candidate_id]
-                    new_gate = thumbnail_gate(
-                        row["title"],
-                        row.get("thumbnail_text", ""),
-                        semantic_review_status=new_eval["hard_gates"]["thumbnail_non_overlap"],
-                    )
-                    new_eval["hard_gates"]["thumbnail_non_overlap"] = new_gate["status"]
-                    new_eval["passed_hard_gates"] = (
-                        new_eval["hard_gates"]["content_alignment"] == "pass"
-                        and new_gate["status"] == "pass"
-                        and new_eval["hard_gates"]["expectation_matching"] == "pass"
-                    )
-                    new_eval["hard_gate_pass"] = new_eval["passed_hard_gates"]
-                    row["thumbnail_gate"], row["evaluation"] = new_gate, new_eval
-                    staged_updates.append(row)
-
-                for row in staged_updates:
-                    candidate_id = row["candidate_id"]
-                    original = next(
-                        item for item in evaluated if item["candidate_id"] == candidate_id
-                    )
-                    original.update(row)
-                    for stored in data["candidates"]:
-                        if stored["candidate_id"] == candidate_id:
-                            stored.update({
-                                "title": row["title"],
-                                "thumbnail_text": row["thumbnail_text"],
-                                "visual_width": row["visual_width"],
-                                "length_score": row["length_score"],
-                                "thumbnail_gate": row["thumbnail_gate"],
-                                "evaluation": row["evaluation"],
-                            })
-            except RoleExecutionError:
-                raise
-            except Exception:
-                pass
-
-            # Revised candidates continue through the same per-type state machine.
-
-        for title_type in ("direct", "curiosity"):
-            if title_type in locked:
+    def process_generation(
+        rows: list[dict[str, Any]], locked_titles: list[str], round_number: int,
+        already_accepted: list[dict[str, Any]] | None = None,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+        remember_candidates(rows)
+        existing = [dict(row) for row in (already_accepted or [])]
+        existing_ids = {row["candidate_id"] for row in existing}
+        accepted, rejected = apply_python_rules(rows, locked_title="\n".join(locked_titles))
+        existing_titles = {normalize_title(row["title"]) for row in existing}
+        unique_accepted = []
+        for row in accepted:
+            key = normalize_title(row["title"])
+            if key in existing_titles:
+                rejected.append({
+                    "candidate_id": row["candidate_id"], "title": row["title"],
+                    "reasons": ["duplicate_of_accepted_candidate"],
+                })
+            else:
+                unique_accepted.append(row)
+                existing_titles.add(key)
+        accepted = existing + unique_accepted
+        accepted_ids = {row["candidate_id"] for row in accepted}
+        by_id = {row["candidate_id"]: row for row in rows}
+        rejection_by_id: dict[str, list[str]] = {}
+        for item in rejected:
+            cid = str(item.get("candidate_id") or "")
+            rejection_by_id.setdefault(cid, []).extend(item.get("reasons", ["duplicate_candidate"]))
+        repair_history = []
+        for rejected_item in rejected:
+            cid = str(rejected_item.get("candidate_id") or "")
+            if cid not in by_id or cid in accepted_ids:
                 continue
-            best = best_passing_candidate(evaluated, title_type)
-            if best is not None:
-                locked[title_type] = best
-                state.lock(title_type, best)
+            original = by_id[cid]
+            candidate = original
+            reasons = rejection_by_id.get(cid, ["python_rule_failure"])
+            for repair_number in range(1, 3):
+                try:
+                    repaired = _run_candidate_repair(candidate, reasons, locked_titles)
+                    repaired["attempt"] = round_number
+                    repaired["order_idx"] = original["order_idx"]
+                    individual, issues = apply_python_rules(
+                        [repaired], locked_title="\n".join(locked_titles)
+                    )
+                    if individual:
+                        duplicate = next(
+                            (item for item in accepted if normalize_title(item["title"]) == normalize_title(individual[0]["title"])),
+                            None,
+                        )
+                        if duplicate:
+                            issues = [{"candidate_id": cid, "reasons": ["duplicate_of_accepted_candidate"]}]
+                            individual = []
+                    repair_history.append({
+                        "candidate_id": cid, "repair_attempt": repair_number,
+                        "input_title": candidate.get("title", ""),
+                        "input_thumbnail_text": candidate.get("thumbnail_text", ""),
+                        "output_title": repaired.get("title", ""),
+                        "output_thumbnail_text": repaired.get("thumbnail_text", ""),
+                        "passed": bool(individual),
+                        "rejections": issues,
+                    })
+                    if individual:
+                        candidate = individual[0]
+                        accepted.append(candidate)
+                        accepted_ids.add(cid)
+                        stored = next(x for x in data["candidates"] if x["candidate_id"] == cid)
+                        stored.setdefault("refiner_history", []).append({
+                            "phase": "rule_repair",
+                            "repair_attempt": repair_number,
+                            "input": {"title": by_id[cid]["title"], "thumbnail_text": by_id[cid]["thumbnail_text"]},
+                            "output": {"title": candidate["title"], "thumbnail_text": candidate["thumbnail_text"]},
+                        })
+                        stored["title"], stored["thumbnail_text"] = candidate["title"], candidate["thumbnail_text"]
+                        stored["repair_history"] = [x for x in repair_history if x["candidate_id"] == cid]
+                        break
+                    candidate = repaired
+                    reasons = []
+                    for issue in issues:
+                        reasons.extend(issue.get("reasons", []))
+                    if not reasons:
+                        reasons = ["duplicate_of_accepted_candidate"]
+                except Exception as exc:
+                    repair_history.append({
+                        "candidate_id": cid, "repair_attempt": repair_number,
+                        "passed": False,
+                        "error": f"{type(exc).__name__}: {str(exc)[:300]}",
+                    })
+                    reasons = [f"repair_error:{type(exc).__name__}"]
+        new_accepted = [row for row in accepted if row["candidate_id"] not in existing_ids]
+        return new_accepted, rejected, repair_history
+
+    def evaluate_round(
+        rows: list[dict[str, Any]], locked_titles: list[str], round_number: int,
+        phase: str = "initial",
+    ) -> list[dict[str, Any]]:
+        if not rows:
+            return []
+        refiner_rejections = []
+        refined_rows = []
+        try:
+            proposed = _run_title_copy_refiner(
+                rows,
+                "\n".join(row_feedback for row_feedback in round_feedback.values() if row_feedback),
+                resolve_current_year(source),
+                tone_tag=source.get("tone_tag", "category-appropriate conversational"),
+            )
+            valid_refined, refiner_rejections = validate_post_refiner_candidates(
+                proposed, "\n".join(locked_titles)
+            )
+            remember_refiner(phase, rows, valid_refined, refiner_rejections)
+            by_id = {row["candidate_id"]: row for row in valid_refined}
+            for original in rows:
+                candidate = by_id.get(original["candidate_id"], dict(original))
+                candidate["visual_width"] = visual_width(candidate["title"])
+                candidate["length_score"] = length_score(candidate["visual_width"])
+                refined_rows.append(candidate)
+        except Exception as exc:
+            data["attempts"].append({
+                "round": round_number, "phase": phase,
+                "status": "refiner_fallback_to_validated_input",
+                "error": f"{type(exc).__name__}: {str(exc)[:300]}",
+            })
+            refined_rows = [dict(row) for row in rows]
+
+        result = _run_candidate_evaluator(
+            refined_rows, source, "\n".join(locked_titles)
+        )
+        evaluated = annotate_evaluations(refined_rows, result["evaluations"])
+        for row in evaluated:
+            row["round"] = round_number
+            all_evaluated.append(row)
+            stored = next(x for x in data["candidates"] if x["candidate_id"] == row["candidate_id"])
+            stored.update({
+                "title": row["title"],
+                "thumbnail_text": row["thumbnail_text"],
+                "visual_width": row["visual_width"],
+                "length_score": row["length_score"],
+                "thumbnail_gate": row["thumbnail_gate"],
+                "evaluation": row["evaluation"],
+                "round": round_number,
+            })
+        data["attempts"].append({
+            "round": round_number,
+            "phase": phase,
+            "status": "evaluated",
+            "evaluated_ids": [row["candidate_id"] for row in evaluated],
+            "refiner_rejections": refiner_rejections,
+            "scores": [
+                {"candidate_id": row["candidate_id"], "type": row["type"],
+                 "total": row["evaluation"]["scores"]["total"],
+                 "hard_gates": row["evaluation"]["hard_gates"],
+                 "passed_hard_gates": row["evaluation"]["passed_hard_gates"]}
+                for row in evaluated
+            ],
+        })
+        return evaluated
+
+    for round_number in range(1, MAX_ATTEMPTS + 1):
+        requested_types = [title_type for title_type in title_types if title_type not in locked]
+        if not requested_types:
+            break
+        locked_titles = [row["title"] for row in locked.values()]
+        feedback = "\n".join(
+            f"{title_type}: {round_feedback[title_type]}"
+            for title_type in requested_types if round_feedback.get(title_type)
+        )
+        generated: list[dict[str, Any]] = []
+        generator_error = None
+        try:
+            generated = _run_combined_title_copy_generator(
+                source, requested_types, feedback, locked_titles, round_number, order_idx
+            )
+            order_idx += len(generated)
+        except Exception as exc:
+            generator_error = f"{type(exc).__name__}: {str(exc)[:500]}"
+
+        if generated:
+            accepted, rejected, repair_history = process_generation(
+                generated, locked_titles, round_number
+            )
+        else:
+            accepted, rejected, repair_history = [], [], []
+        regenerated_types = []
+        for title_type in requested_types:
+            if any(row["type"] == title_type for row in accepted):
+                continue
+            # Two failed candidate-only repairs trigger one fresh generation for this type.
+            try:
+                regenerated = _run_combined_title_copy_generator(
+                    source, [title_type],
+                    f"Create a new {title_type} candidate. Prior attempt failed: "
+                    + (generator_error or json.dumps(rejected, ensure_ascii=False)[:400]),
+                    locked_titles, round_number, order_idx,
+                )
+                order_idx += 1
+                more_accepted, more_rejected, more_repairs = process_generation(
+                    regenerated, locked_titles, round_number, already_accepted=accepted
+                )
+                accepted.extend(more_accepted)
+                rejected.extend(more_rejected)
+                repair_history.extend(more_repairs)
+                regenerated_types.append(title_type)
+            except Exception as exc:
+                data["attempts"].append({
+                    "round": round_number, "type": title_type,
+                    "phase": "targeted_regeneration",
+                    "status": "failed",
+                    "error": f"{type(exc).__name__}: {str(exc)[:400]}",
+                })
+
+        accepted = stable_candidate_sort(accepted)
+        # Keep at most one row of each type from this round.
+        round_rows = []
+        seen_types = set()
+        for row in accepted:
+            if row["type"] not in seen_types and row["type"] not in locked:
+                round_rows.append(row)
+                seen_types.add(row["type"])
+
+        evaluated = []
+        evaluation_error = None
+        try:
+            evaluated = evaluate_round(round_rows, locked_titles, round_number)
+        except Exception as exc:
+            evaluation_error = f"{type(exc).__name__}: {str(exc)[:500]}"
+
+        newly_locked = []
+        for row in evaluated:
+            title_type = row["type"]
+            evaluation = row["evaluation"]
+            if (
+                title_type not in locked
+                and evaluation.get("passed_hard_gates") is True
+                and evaluation.get("scores", {}).get("total", 0) >= AUTO_PASS_MIN_SCORE
+            ):
+                locked[title_type] = dict(row)
+                newly_locked.append(title_type)
 
         data["attempts"].append({
-            "attempt": attempt,
-            "status": "evaluated",
+            "round": round_number,
+            "phase": "generation_and_review",
+            "requested_types": requested_types,
             "generated_count": len(generated),
-            "generator_errors": generation_errors,
-            "rule_rejections": rule_rejected,
-            "candidate_rejections": candidate_rejections,
-            "post_refiner_rejections": post_refiner_rejections,
-            "selected_ids": [row["candidate_id"] for row in evaluated],
+            "generator_error": generator_error,
+            "rule_rejections": rejected,
+            "candidate_repairs": repair_history,
+            "targeted_regenerations": regenerated_types,
+            "accepted_count": len(accepted),
+            "evaluated_count": len(evaluated),
+            "evaluation_error": evaluation_error,
+            "newly_locked_types": newly_locked,
             "locked_types": sorted(locked),
-            "partial_lock": state.partial_lock,
+            "feedback": {key: value for key, value in round_feedback.items() if value},
         })
-        if state.complete:
-            break
-        feedback = "\n".join(
-            f"{row['type']} {row['title']}: {row['evaluation']['scores']['total']} points; "
-            f"gates={row['evaluation']['hard_gates']}; {row['evaluation']['feedback']}"
-            for row in evaluated
-        )
-        if not state.advance_after_round():
+        for title_type in requested_types:
+            latest = next((row for row in reversed(evaluated) if row["type"] == title_type), None)
+            if latest and title_type not in locked:
+                scores = latest["evaluation"]["scores"]
+                gates = latest["evaluation"]["hard_gates"]
+                round_feedback[title_type] = (
+                    f"Previous total {scores.get('total')}; gates={gates}; "
+                    f"{latest['evaluation'].get('feedback', '')}"
+                )
+        if set(locked) == set(title_types):
             break
 
-    if not path_b and not state.complete and state.attempt_count >= MAX_ATTEMPTS:
-        target_types = {state.missing_type} if state.partial_lock else {"direct", "curiosity"}
-        has_valid_candidate = any(
-            row.get("type") in target_types and is_selection_eligible(row)
-            for row in all_evaluated
+    finalists = []
+    finalist_titles: set[str] = set()
+    for title_type in title_types:
+        candidates = []
+        if title_type in locked:
+            candidates.append(dict(locked[title_type]))
+        candidates.extend(
+            sorted(
+                [row for row in all_evaluated if row.get("type") == title_type],
+                key=_candidate_rank_key,
+            )
         )
-        path_b = not has_valid_candidate
-
-    # Select exactly one winner from all AI-evaluated, non-duplicate candidates.
-    eligible = [
-        row for row in all_evaluated
-        if is_selection_eligible(row)
+        chosen = next(
+            (
+                row for row in candidates
+                if normalize_title(row.get("title", "")) not in finalist_titles
+            ),
+            None,
+        )
+        if chosen is not None:
+            finalists.append(dict(chosen))
+            finalist_titles.add(normalize_title(chosen.get("title", "")))
+    data["finalists"] = [
+        {"candidate_id": row["candidate_id"], "type": row["type"],
+         "title": row["title"], "thumbnail_text": row["thumbnail_text"],
+         "score": row.get("evaluation", {}).get("scores", {}).get("total"),
+         "hard_gates": row.get("evaluation", {}).get("hard_gates", {})}
+        for row in finalists
     ]
-    ranked = sorted(
-        [
-            {
-                **row,
-                "hard_gate_pass": row["evaluation"].get("passed_hard_gates") is True,
-                "total_score": row["evaluation"]["scores"]["total"],
-                "length_score": row.get("length_score", 0),
+
+    if len(finalists) == 2:
+        locked_titles = [row["title"] for row in finalists]
+        final_feedback = "\n".join(
+            f"{row['type']} scored {row.get('evaluation', {}).get('scores', {}).get('total')}; "
+            f"feedback: {row.get('evaluation', {}).get('feedback', '')}"
+            for row in finalists
+        )
+        originals = [dict(row) for row in finalists]
+        final_refiner_rejections = []
+        try:
+            revised = _run_title_copy_refiner(
+                finalists, final_feedback, resolve_current_year(source),
+                tone_tag=source.get("tone_tag", "category-appropriate conversational"),
+            )
+            valid_revised, final_refiner_rejections = validate_post_refiner_candidates(
+                revised, ""
+            )
+            remember_refiner("finalist", finalists, valid_revised, final_refiner_rejections)
+            revised_by_id = {row["candidate_id"]: row for row in valid_revised}
+            tuned = []
+            occupied = set()
+            for original in originals:
+                candidate = revised_by_id.get(original["candidate_id"], original)
+                key = normalize_title(candidate["title"])
+                if key in occupied:
+                    candidate = original
+                    key = normalize_title(candidate["title"])
+                if key in occupied:
+                    continue
+                occupied.add(key)
+                candidate["visual_width"] = visual_width(candidate["title"])
+                candidate["length_score"] = length_score(candidate["visual_width"])
+                tuned.append(candidate)
+            finalists = tuned if len(tuned) == 2 else originals
+        except Exception as exc:
+            data["attempts"].append({
+                "phase": "finalist_refiner",
+                "status": "fallback_to_unmodified_finalists",
+                "error": f"{type(exc).__name__}: {str(exc)[:400]}",
+            })
+            finalists = originals
+
+        try:
+            final_result = _run_candidate_evaluator(
+                finalists, source, ""
+            )
+            final_evaluated = annotate_evaluations(finalists, final_result["evaluations"])
+        except Exception as exc:
+            data["attempts"].append({
+                "phase": "final_candidate_evaluator",
+                "status": "failed",
+                "error": f"{type(exc).__name__}: {str(exc)[:400]}",
+            })
+            final_evaluated = finalists
+
+        final_ranked = sorted(
+            final_evaluated,
+            key=lambda row: (
+                -int(row.get("evaluation", {}).get("scores", {}).get("total", 0)),
+                not bool(row.get("evaluation", {}).get("passed_hard_gates")),
+                -int(row.get("length_score", 0)),
+                int(row.get("order_idx", 0)),
+            ),
+        )
+        if final_ranked and "evaluation" in final_ranked[0]:
+            winner = final_ranked[0]
+            data["final_selection"] = {
+                "title": winner["title"],
+                "thumbnail_text": winner["thumbnail_text"],
             }
-            for row in eligible
-        ],
-        key=lambda row: (
-            -int(row["total_score"]),
-            not bool(row["hard_gate_pass"]),
-            -int(row["length_score"]),
-            int(row.get("order_idx", 0)),
-        ),
-    )
-    if ranked:
-        winner = ranked[0]
-        data["final_selection"] = {
-            "title": winner["title"],
-            "thumbnail_text": winner.get("thumbnail_text", ""),
-        }
-        data["status"] = "selected"
+            data["finalist_evaluations"] = [
+                {"type": row["type"], "title": row["title"],
+                 "thumbnail_text": row["thumbnail_text"],
+                 "total_score": row.get("evaluation", {}).get("scores", {}).get("total"),
+                 "hard_gates": row.get("evaluation", {}).get("hard_gates", {}),
+                 "feedback": row.get("evaluation", {}).get("feedback", "")}
+                for row in final_evaluated
+            ]
+            data["status"] = "selected"
+        else:
+            data["status"] = "generation_failed"
     else:
         data["status"] = "generation_failed"
+        data["attempts"].append({
+            "phase": "finalist_selection",
+            "status": "missing_type",
+            "found_types": [row.get("type") for row in finalists],
+        })
 
-    data["source"] = {
-        key: value for key, value in source.items()
-        if key != "titles"
-    }
+    data["locked_types"] = sorted(locked)
+    data["source"] = {key: value for key, value in source.items() if key != "titles"}
     data["ranked_candidates"] = [
         {
-            "rank": index,
+            "rank": rank,
             "candidate_id": row.get("candidate_id"),
             "type": row.get("type"),
             "title": row.get("title", ""),
@@ -2561,23 +2721,20 @@ def run_pipeline() -> dict[str, Any]:
             "passed_hard_gates": row.get("evaluation", {}).get("passed_hard_gates"),
             "feedback": row.get("evaluation", {}).get("feedback", ""),
         }
-        for index, row in enumerate(ranked, 1)
+        for rank, row in enumerate(sorted(all_evaluated, key=_candidate_rank_key), 1)
     ]
 
     if data["status"] == "selected":
-        # Keep the downstream handoff artifact minimal; write analysis separately.
         atomic_save_json(
             OUTPUT,
             [data["final_selection"]["title"], data["final_selection"]["thumbnail_text"]],
             compact=True,
         )
     else:
-        failure_summary = {
+        atomic_save_json(OUTPUT, {
             "status": "generation_failed",
             "attempts": data.get("attempts", []),
-            "all_evaluated": all_evaluated,
-        }
-        atomic_save_json(OUTPUT, failure_summary)
+        })
 
     debug_output = OUTPUT.with_name(f"{OUTPUT.stem}_debug.json")
     try:
@@ -2586,6 +2743,7 @@ def run_pipeline() -> dict[str, Any]:
     except OSError as exc:
         print(f"[Step 02] Debug report could not be saved: {type(exc).__name__}: {exc}", flush=True)
     return data
+
 
 
 def output_path_label() -> str:
