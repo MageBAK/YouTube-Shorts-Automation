@@ -249,6 +249,7 @@ def fetch_recent_shorts(
     now_utc = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     cutoff = now_utc - timedelta(hours=48)
 
+    print(f"[Step 01] Requesting US Shorts metadata for category {category_id}.", flush=True)
     try:
         response = (
             youtube_client.videos()
@@ -290,6 +291,7 @@ def fetch_recent_shorts(
     videos: list[dict[str, Any]] = []
     seen_records: set[tuple[str, str]] = set()
     items = response.get("items", [])
+    print(f"[Step 01] YouTube API returned {len(items)} items; applying 48-hour and 180-second filters.", flush=True)
 
     for item in items:
         if not isinstance(item, dict):
@@ -323,6 +325,7 @@ def fetch_recent_shorts(
                     "likes": _optional_count(statistics.get("likeCount")),
                 })
 
+    print(f"[Step 01] Filtering complete: {len(videos)} candidates retained.", flush=True)
     return videos
 
 
@@ -403,6 +406,11 @@ def main() -> None:
         selected = select_next_category(categories)
 
     video_category_id = str(selected["id"])
+    print(
+        f"[Step 01] Selected category={selected['name']} (ID {video_category_id}); "
+        f"region={args.region_code}, max_results={args.max_results}.",
+        flush=True,
+    )
 
     try:
         videos = fetch_recent_shorts(
@@ -415,8 +423,9 @@ def main() -> None:
         print(f"NOT_FOUND: category={video_category_id}")
         return
 
+    print(f"[Step 01] Saving {len(videos)} candidates to {args.output}.", flush=True)
     save_collection(args.output, selected, videos)
-    print(f"OK: category={video_category_id} shorts={len(videos)}")
+    print(f"OK: category={video_category_id} shorts={len(videos)}", flush=True)
 
 
 if __name__ == "__main__":
