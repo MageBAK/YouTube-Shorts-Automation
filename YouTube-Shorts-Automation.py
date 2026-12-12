@@ -15,7 +15,7 @@ import re
 from typing import Any
 
 
-_DURATION_RE = re.compile(r"PT(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+(?:\\.\\d+)?)S)?")
+_DURATION_RE = re.compile(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?")
 
 
 def parse_duration_seconds(value: str) -> int:
@@ -54,7 +54,7 @@ def fetch_recent_shorts(
     if youtube_client is None:
         api_key = os.environ.get("YOUTUBE_API_KEY", "").strip()
         if not api_key:
-            raise RuntimeError("Missing YouTube API key: set YOUTUBE_API_KEY")
+            raise RuntimeError("Missing YouTube API key: set the YOUTUBE_API_KEY repository secret")
         from googleapiclient.discovery import build
 
         youtube_client = build("youtube", "v3", developerKey=api_key, cache_discovery=False)
@@ -118,7 +118,7 @@ def main() -> None:
     parser.add_argument("--category-id", help="Optional YouTube video category ID")
     parser.add_argument("--max-results", type=int, default=50, help="Number of API results (1–50)")
     parser.add_argument(
-        "--output", type=Path, default=Path("Step_01_Collect_Candidates.json"),
+        "--output", type=Path, default=Path("YouTube-Shorts-Automation.json"),
         help="Output JSON path",
     )
     args = parser.parse_args()
@@ -129,14 +129,14 @@ def main() -> None:
         max_results=args.max_results,
     )
     payload = {
-        "step_name": "Candidate Collection",
         "region_code": args.region_code,
-        "videoCategoryId": int(args.category_id) if args.category_id else None,
+        "category_id": args.category_id,
         "collected_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
-        "data": videos,
+        "candidate_count": len(videos),
+        "videos": videos,
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    args.output.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Saved {len(videos)} candidates to {args.output}")
 
 
