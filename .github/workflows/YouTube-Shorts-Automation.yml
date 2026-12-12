@@ -17,101 +17,39 @@ jobs:
     timeout-minutes: 10
     env:
       YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
-      PYTHONUNBUFFERED: "1"
     steps:
       - name: Check out main
-        id: checkout
         uses: actions/checkout@v5
         with:
           ref: main
+          show-progress: false
 
       - name: Set up Python
-        id: python_setup
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-          cache: pip
 
       - name: Install YouTube API dependency
         id: dependencies
         continue-on-error: true
-        run: python -m pip install google-api-python-client
+        run: python -m pip install -q google-api-python-client
 
       - name: "[Step_01_Collect_Candidates]"
         id: collect
         continue-on-error: true
-        shell: bash
-        run: |
-          python YouTube-Shorts-Automation.py
+        run: python YouTube-Shorts-Automation.py
 
-      - name: Embed concise step logs in JSON
+      - name: Commit result JSON
         if: always()
-        env:
-          CHECKOUT_STATUS: ${{ steps.checkout.outcome }}
-          PYTHON_STATUS: ${{ steps.python_setup.outcome }}
-          DEPENDENCIES_STATUS: ${{ steps.dependencies.outcome }}
-          COLLECTION_STATUS: ${{ steps.collect.outcome }}
-          RUN_ID: ${{ github.run_id }}
-        shell: bash
-        run: |
-          python - <<'PY'
-          import json
-          import os
-          from datetime import datetime, timezone
-          from pathlib import Path
-
-          path = Path("YouTube-Shorts-Automation.json")
-          payload = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"items": []}
-          items = payload.get("items", [])
-          payload["log"] = {
-              "run_id": os.environ.get("RUN_ID", ""),
-              "completed_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
-              "steps": [
-                  {"name": "checkout", "status": os.environ.get("CHECKOUT_STATUS", "unknown")},
-                  {"name": "python_setup", "status": os.environ.get("PYTHON_STATUS", "unknown")},
-                  {
-                      "name": "dependency_install",
-                      "status": os.environ.get("DEPENDENCIES_STATUS", "unknown"),
-                      "message": "Installed google-api-python-client.",
-                  },
-                  {
-                      "name": "[Step_01_Collect_Candidates]",
-                      "status": os.environ.get("COLLECTION_STATUS", "unknown"),
-                      "message": (
-                          f"[Step_01_Collect_Candidates] Saved {len(items)} API items to YouTube-Shorts-Automation.json."
-                          if os.environ.get("COLLECTION_STATUS") == "success"
-                          else f"[Step_01_Collect_Candidates] Collection failed; JSON currently has {len(items)} items."
-                      ),
-                  },
-              ],
-          }
-
-          lines = ["{", '  "items": [']
-          lines.extend(
-              "    " + json.dumps(item, ensure_ascii=False, separators=(",", ":"))
-              + ("," if index < len(items) - 1 else "")
-              for index, item in enumerate(items)
-          )
-          lines.append("  ],")
-          lines.append('  "log": ' + json.dumps(payload["log"], ensure_ascii=False, indent=2).replace("\n", "\n  "))
-          lines.append("}")
-          path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-          PY
-
-      - name: Commit JSON with step logs
-        if: always()
-        shell: bash
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add YouTube-Shorts-Automation.json
-          if git diff --cached --quiet; then
-            echo "No JSON changes to commit."
-          else
-            git commit -m "Save YouTube candidates and step logs"
+          if ! git diff --cached --quiet; then
+            git commit -m "Save YouTube candidate data"
             git push origin HEAD:main
           fi
 
       - name: Report collection failure
-        if: steps.collect.outcome == 'failure'
+        if: steps.collect.outcome == 'failure' || steps.dependencies.outcome == 'failure'
         run: exit 1
