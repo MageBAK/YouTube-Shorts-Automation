@@ -9,7 +9,7 @@ from pathlib import Path
 from googleapiclient.discovery import build
 
 OUTPUT_PATH = Path(os.getenv("RUN_DATA_DIR", ".")) / "YouTube-Shorts-Automation.json"
-DURATION_RE = re.compile(r"PT(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+(?:\\.\\d+)?)S)?")
+DURATION_RE = re.compile(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\\.\d+)?)S)?")
 
 
 def duration_seconds(value):
@@ -52,7 +52,7 @@ def main():
 
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT_PATH.write_text(
-        json.dumps({"data": videos}, ensure_ascii=False, indent=2) + "\\n",
+        json.dumps({"data": videos}, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
 
