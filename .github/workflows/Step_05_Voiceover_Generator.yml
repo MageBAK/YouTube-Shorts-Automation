@@ -62,7 +62,6 @@ jobs:
           step02 = json.loads((run_dir / "Step_02_Title_Generator.json").read_text(encoding="utf-8"))
           step03 = json.loads((run_dir / "Step_03_Script_Generation.json").read_text(encoding="utf-8"))
           step04 = json.loads((run_dir / "Step_04_Subtitle_Builder.json").read_text(encoding="utf-8"))
-          settings = json.loads(Path("source/Step_05_Voiceover_Generator.json").read_text(encoding="utf-8"))
 
           if isinstance(step02, dict):
               selection = step02.get("final_selection")
@@ -107,8 +106,7 @@ jobs:
                   f"Expected={expected_scene_order}; actual={actual_scene_order}; "
                   f"missing={missing}; unexpected={unexpected}. Regenerate and review Step 04."
               )
-          if not isinstance(settings, dict) or settings.get("provider") != "Qwen3-TTS":
-              raise SystemExit("Step 05 settings must select Qwen3-TTS.")
+          print("Step 05 embedded configuration will be validated by the Python pipeline.")
           print(
               f"Inputs ready: {len(step03) - 2} script scenes, "
               f"{len(blocks)} subtitle blocks, scene order verified."
