@@ -18,7 +18,7 @@
         "scene_id": "hook",
         "status": "ERROR",
         "score": 0,
-        "reason": "Gemma review runtime error: RuntimeError: Gemma 4 image verification failed (exit 1).\nerror: invalid argument: --no-show-timings\n"
+        "reason": "Gemma review runtime error: ValueError: Gemma 4 did not return a valid JSON review object."
       }
     }
   ],
@@ -36,6 +36,13 @@
       "status": "ERROR",
       "score": 0,
       "reason": "Gemma review runtime error: RuntimeError: Gemma 4 image verification failed (exit 1).\nerror: invalid argument: --no-show-timings\n"
+    },
+    {
+      "scene_id": "hook",
+      "attempt": 1,
+      "status": "ERROR",
+      "score": 0,
+      "reason": "Gemma review runtime error: ValueError: Gemma 4 did not return a valid JSON review object."
     }
   ],
   "images": []
