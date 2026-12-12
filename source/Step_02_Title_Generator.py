@@ -742,7 +742,7 @@ THUMBNAIL_OVERLAP_STOP_WORDS = frozenset({
 
 def apply_python_rules(
     rows: Iterable[dict[str, Any]],
-    locked_title: str = "",
+    locked_title: str | Iterable[str] = "",
     forbidden_terms: Iterable[str] = DEFAULT_FORBIDDEN_TERMS,
     thumbnail_jaccard_limit: float = 0.50,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -751,12 +751,17 @@ def apply_python_rules(
     accepted: list[dict[str, Any]] = []
     rejected = list(duplicate_rejections)
     forbidden = tuple(term.casefold() for term in forbidden_terms)
+    if isinstance(locked_title, str):
+        locked_titles = [locked_title] if locked_title else []
+    else:
+        locked_titles = [str(item) for item in locked_title if str(item).strip()]
+    normalized_locked_titles = {normalize_title(item) for item in locked_titles}
     for row in rows:
         title = str(row.get("title", "")).strip()
         reasons: list[str] = []
         if any(term in title.casefold() for term in forbidden):
             reasons.append("forbidden_term")
-        if locked_title and normalize_title(title) == normalize_title(locked_title):
+        if normalize_title(title) in normalized_locked_titles:
             reasons.append("locked_title_exact_duplicate")
         candidate_thumbnail = str(row.get("thumbnail_text") or "").strip()
         row["thumbnail_text"] = candidate_thumbnail
@@ -1712,7 +1717,7 @@ def _title_copy_refiner_response_schema() -> dict[str, Any]:
     }
 
 
-def _run_title_copy_refiner(rows, feedback, current_year=None, tone_tag="category-appropriate conversational"):
+def _run_title_copy_refiner(rows, feedback, current_year=None, tone_tag="category-appropriate conversational", temperature=0.15):
     if not rows:
         return rows
     if len(rows) > 12:
@@ -1729,7 +1734,7 @@ def _run_title_copy_refiner(rows, feedback, current_year=None, tone_tag="categor
                 "title_copy_refiner",
                 prompt,
                 lambda payload, batch=batch: validate_title_copy_refiner_output(payload, batch),
-                0.15,
+                temperature,
                 650,
                 response_schema=response_schema,
             )
@@ -2221,7 +2226,7 @@ def run_pipeline() -> dict[str, Any]:
     source["tone_tag_source"] = "upstream" if source_payload.get("tone_tag") else "category_fallback"
     data: dict[str, Any] = {
         "schema_version": 2,
-        "pipeline_version": "4.0",
+        "pipeline_version": "4.1",
         "created_at": stamp(),
         "status": "running",
         "source": {key: value for key, value in source.items() if key not in {"titles", "trend_evidence"}},
@@ -2332,7 +2337,7 @@ def run_pipeline() -> dict[str, Any]:
         remember_candidates(rows)
         existing = [dict(row) for row in (already_accepted or [])]
         existing_ids = {row["candidate_id"] for row in existing}
-        accepted, rejected = apply_python_rules(rows, locked_title="\n".join(locked_titles))
+        accepted, rejected = apply_python_rules(rows, locked_title=locked_titles)
         existing_titles = {normalize_title(row["title"]) for row in existing}
         unique_accepted = []
         for row in accepted:
@@ -2366,7 +2371,7 @@ def run_pipeline() -> dict[str, Any]:
                     repaired["attempt"] = round_number
                     repaired["order_idx"] = original["order_idx"]
                     individual, issues = apply_python_rules(
-                        [repaired], locked_title="\n".join(locked_titles)
+                        [repaired], locked_title=locked_titles
                     )
                     if individual:
                         duplicate = next(
@@ -2431,7 +2436,7 @@ def run_pipeline() -> dict[str, Any]:
                 tone_tag=source.get("tone_tag", "category-appropriate conversational"),
             )
             valid_refined, refiner_rejections = validate_post_refiner_candidates(
-                proposed, "\n".join(locked_titles)
+                proposed, locked_titles
             )
             remember_refiner(phase, rows, valid_refined, refiner_rejections)
             by_id = {row["candidate_id"]: row for row in valid_refined}
@@ -2633,6 +2638,7 @@ def run_pipeline() -> dict[str, Any]:
             revised = _run_title_copy_refiner(
                 finalists, final_feedback, resolve_current_year(source),
                 tone_tag=source.get("tone_tag", "category-appropriate conversational"),
+                temperature=0.33,
             )
             valid_revised, final_refiner_rejections = validate_post_refiner_candidates(
                 revised, ""
@@ -2675,15 +2681,7 @@ def run_pipeline() -> dict[str, Any]:
             })
             final_evaluated = finalists
 
-        final_ranked = sorted(
-            final_evaluated,
-            key=lambda row: (
-                -int(row.get("evaluation", {}).get("scores", {}).get("total", 0)),
-                not bool(row.get("evaluation", {}).get("passed_hard_gates")),
-                -int(row.get("length_score", 0)),
-                int(row.get("order_idx", 0)),
-            ),
-        )
+        final_ranked = sorted(final_evaluated, key=_candidate_rank_key)
         if final_ranked and "evaluation" in final_ranked[0]:
             winner = final_ranked[0]
             data["final_selection"] = {
