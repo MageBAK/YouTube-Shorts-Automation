@@ -25,7 +25,6 @@ from urllib.request import Request, urlopen
 # Input discovery supports the Step 01 sample at repository root and legacy dated data runs.
 _RUN_NAME_RE = re.compile(r"^\d{8}$")
 STEP01_INPUT_FILENAME = "Step_01_Collect_Candidates.json"
-LEGACY_STEP01_INPUT_FILENAME = "Step_01_YT_Most_Population.json"  # Read-only compatibility for legacy Step 01 artifacts.
 _THINK_TAG_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
 _WHITESPACE_RE = re.compile(r"\s+")
 _PUNCTUATION_RE = re.compile(r"[^\w\s]", re.UNICODE)
@@ -41,7 +40,7 @@ def current_run_dir(data_root):
     candidates = [
         path for path in data_root.iterdir()
         if path.is_dir() and _RUN_NAME_RE.fullmatch(path.name)
-        and ((path / STEP01_INPUT_FILENAME).is_file() or (path / LEGACY_STEP01_INPUT_FILENAME).is_file())
+        and (path / STEP01_INPUT_FILENAME).is_file()
     ] if data_root.exists() else []
     if not candidates:
         raise FileNotFoundError("No Step 01 input JSON was found beside this script or in a YYYYMMDD run folder.")
@@ -763,10 +762,6 @@ def stable_candidate_sort(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]
         ),
     )
 
-# --- Inlined from State_Machine.py ---
-# Legacy state-machine helper limit; run_pipeline iterates until both title types pass.
-MAX_ATTEMPTS = 3
-MAX_LOCK_COLLISIONS = 3
 _ANGLE_ROTATIONS = (
     "Frame around a surprising outcome, contrast, or turning point supported by the focus source.",
     "Frame around a specific detail, action, or moment from the focus source's context.",
@@ -774,7 +769,6 @@ _ANGLE_ROTATIONS = (
     "Apply one of the category archetypes cleanly to the focus source without inventing facts.",
 )
 AUTO_PASS_MIN_SCORE = 85
-PARTIAL_LOCK_MIN_SCORE = 85
 
 
 # Step 02 operational configuration (embedded; keep this file self-contained).
@@ -797,7 +791,7 @@ def configure_run_paths() -> None:
         if configured_run_dir:
             RUN_DIR = Path(configured_run_dir).expanduser().resolve()
             preferred = RUN_DIR / STEP01_INPUT_FILENAME
-            STEP01_CANDIDATES_PATH = preferred if preferred.is_file() else RUN_DIR / LEGACY_STEP01_INPUT_FILENAME
+            STEP01_CANDIDATES_PATH = preferred
             if not STEP01_CANDIDATES_PATH.is_file():
                 raise FileNotFoundError(f"No Step 01 input found in RUN_DATA_DIR: {RUN_DIR}")
         else:
@@ -810,7 +804,7 @@ def configure_run_paths() -> None:
             else:
                 RUN_DIR = current_run_dir(ROOT)
                 preferred = RUN_DIR / STEP01_INPUT_FILENAME
-                STEP01_CANDIDATES_PATH = preferred if preferred.is_file() else RUN_DIR / LEGACY_STEP01_INPUT_FILENAME
+                STEP01_CANDIDATES_PATH = preferred
     explicit_output = os.getenv("STEP02_OUTPUT_PATH", "").strip()
     default_output_name = f"{Path(__file__).stem}.json"
     OUTPUT = Path(explicit_output).expanduser().resolve() if explicit_output else RUN_DIR / default_output_name
