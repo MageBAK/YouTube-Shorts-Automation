@@ -337,18 +337,24 @@ def load_step01_source():
     )
 
 def get_selected_title(step02_payload):
-    """Read only the two-value Step 02 handoff and restore Step 1 context separately."""
-    if not isinstance(step02_payload, list) or len(step02_payload) != 2:
-        raise ValueError("Step 02 result must be [title, thumbnail_text].")
-    title, thumbnail_text = step02_payload
+    """Read the unified Step 02 result, preserving support for historical title pairs."""
+    if isinstance(step02_payload, dict):
+        if step02_payload.get("status") != "selected":
+            raise ValueError("Step 02 result must have status='selected'.")
+        selection = step02_payload.get("final_selection")
+        if not isinstance(selection, dict):
+            raise ValueError("Step 02 report must contain final_selection.")
+        title = selection.get("title")
+        thumbnail_text = selection.get("thumbnail_text")
+    elif isinstance(step02_payload, list) and len(step02_payload) == 2:
+        title, thumbnail_text = step02_payload
+    else:
+        raise ValueError("Step 02 result must be a selected report or [title, thumbnail_text].")
     if not isinstance(title, str) or not title.strip():
-        raise ValueError("Step 02 result item 1 must be the title.")
+        raise ValueError("Step 02 final_selection.title must be a non-empty string.")
     if not isinstance(thumbnail_text, str) or not thumbnail_text.strip():
-        raise ValueError("Step 02 result item 2 must be thumbnail_text.")
-    selected = {
-        "title": title.strip(),
-        "thumbnail_text": thumbnail_text.strip(),
-    }
+        raise ValueError("Step 02 final_selection.thumbnail_text must be a non-empty string.")
+    selected = {"title": title.strip(), "thumbnail_text": thumbnail_text.strip()}
     return selected, load_step01_source()
 
 def load_step01_trend_evidence(source):
@@ -393,25 +399,40 @@ def load_step01_trend_evidence(source):
     )
 
 def resolve_source_anchor(selected, source):
-    """Load Step 02's direct source handoff, with report lookup for older runs."""
-    direct_path = ARENA.with_name(f"{ARENA.stem}_source.json")
-    if direct_path.is_file():
-        anchor = load(direct_path)
-        required = ("video_id", "title", "context")
-        if not isinstance(anchor, dict) or any(not isinstance(anchor.get(key), str) for key in required):
-            raise ValueError("Step 02 source handoff must contain string video_id, title, and context.")
-        if not anchor["video_id"].strip() or not anchor["title"].strip():
-            raise ValueError("Step 02 source handoff is missing video_id or title.")
-        matches = [row for row in source.get("trend_evidence", []) if row.get("video_id") == anchor["video_id"]]
-        if len(matches) != 1:
-            raise ValueError("Step 02 source handoff video_id does not match Step 01 evidence.")
-        return {"rank": anchor.get("source_rank", matches[0]["rank"]), **anchor}
+    """Resolve the selected source from the unified Step 02 result or a legacy sidecar."""
+    payload = load(ARENA, expected_type=(dict, list))
+    report = payload if isinstance(payload, dict) else None
+    if isinstance(report, dict):
+        selection = report.get("final_selection", {})
+        anchor = selection.get("focus_source") if isinstance(selection, dict) else None
+        if isinstance(anchor, dict):
+            if not all(str(selection.get(key, "")).strip() == selected[key] for key in ("title", "thumbnail_text")):
+                raise ValueError("Step 02 final selection does not match the selected title pair.")
+            if str(report.get("source", {}).get("collected_at")) != source["collected_at"] or str(report.get("source", {}).get("videoCategoryId")) != source["videoCategoryId"]:
+                raise ValueError("Step 02 report source metadata does not match Step 01.")
+            video_id = str(anchor.get("video_id") or "").strip()
+            matches = [row for row in source.get("trend_evidence", []) if row.get("video_id") == video_id]
+            if not video_id or len(matches) != 1:
+                raise ValueError("Step 02 focus_source video_id does not match Step 01 evidence.")
+            if not isinstance(anchor.get("title"), str) or not isinstance(anchor.get("context"), str):
+                raise ValueError("Step 02 focus_source must contain title and context strings.")
+            return {"rank": anchor.get("source_rank", matches[0]["rank"]), **anchor}
 
-    path = ARENA.with_name(f"{ARENA.stem}_report.json")
-    if not path.is_file():
-        print("[Step 03] Warning: Step 02 report missing; no source anchor.", flush=True)
-        return None
-    report = load(path)
+    if isinstance(payload, list):
+        direct_path = ARENA.with_name(f"{ARENA.stem}_source.json")
+        if direct_path.is_file():
+            anchor = load(direct_path)
+            video_id = str(anchor.get("video_id") or "").strip() if isinstance(anchor, dict) else ""
+            matches = [row for row in source.get("trend_evidence", []) if row.get("video_id") == video_id]
+            if video_id and len(matches) == 1:
+                return {"rank": anchor.get("source_rank", matches[0]["rank"]), **anchor}
+
+    if report is None:
+        path = ARENA.with_name(f"{ARENA.stem}_report.json")
+        if not path.is_file():
+            print("[Step 03] Warning: Step 02 report missing; no source anchor.", flush=True)
+            return None
+        report = load(path)
     report_source = report.get("source", {})
     if str(report_source.get("collected_at")) != source["collected_at"] or str(report_source.get("videoCategoryId")) != source["videoCategoryId"]:
         raise ValueError("Step 02 report source metadata does not match Step 01.")
@@ -741,7 +762,7 @@ def validate_quality_review(payload,allow_revise=True):
 
 def generate(force: bool = False):
     print(f"[Step 03] Loading inputs: {ARENA}", flush=True)
-    step02_payload = load(ARENA, expected_type=list)
+    step02_payload = load(ARENA, expected_type=(dict, list))
     selected, source = get_selected_title(step02_payload)
     del step02_payload
     if not isinstance(source.get("trend_evidence"), list):
