@@ -1,6 +1,11 @@
-name: YouTube-Shorts-Automation
+name: "YouTube Shorts Automation"
 
-on:
+"on":
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/YouTube-Shorts-Automation.yml"
   workflow_dispatch:
 
 permissions:
@@ -11,8 +16,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate-workflow:
+    name: Validate workflow definition
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v5
+        with:
+          ref: main
+          show-progress: false
+
+      - name: Validate YAML and required files
+        run: |
+          python -m pip install -q --disable-pip-version-check pyyaml
+          python - <<'PY'
+          from pathlib import Path
+          import yaml
+
+          workflow = yaml.safe_load(Path(".github/workflows/YouTube-Shorts-Automation.yml").read_text(encoding="utf-8"))
+          assert workflow["name"] == "YouTube Shorts Automation"
+          assert "workflow_dispatch" in workflow["on"]
+          assert "YouTube-Shorts-Automation.py" in {path.name for path in Path(".").glob("YouTube-Shorts-Automation.py")}
+          PY
+
   collect-candidates:
     name: "[Step_01_Collect_Candidates]"
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -47,7 +78,7 @@ jobs:
           mkdir -p "${AI_DIR}/llama" "${AI_DIR}/model"
 
           curl -fsSL --retry 3 \
-            "https://github.com" \
+            "https://github.com/ggml-org/llama.cpp/releases/download/b13159/llama-b13159-bin-ubuntu-x64.tar.gz" \
             -o "${AI_DIR}/llama-b13159.tar.gz"
           tar -xzf "${AI_DIR}/llama-b13159.tar.gz" -C "${AI_DIR}/llama"
           rm -f "${AI_DIR}/llama-b13159.tar.gz"
@@ -59,7 +90,7 @@ jobs:
 
           curl -fsSL --retry 3 --retry-all-errors --continue-at - \
             "${AUTH_HEADER[@]}" \
-            "https://huggingface.co" \
+            "https://huggingface.co/bartowski/google_gemma-4-E4B-it-GGUF/resolve/main/google_gemma-4-E4B-it-Q4_K_M.gguf" \
             -o "${STEP02_MODEL_PATH}"
 
       - name: Configure llama-server path
@@ -88,13 +119,13 @@ jobs:
           python YouTube-Shorts-Automation.py
 
       - name: Commit result JSON
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           if [ ! -f YouTube-Shorts-Automation.json ]; then
             exit 0
           fi
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@https://github.com"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add YouTube-Shorts-Automation.json
           if ! git diff --cached --quiet; then
             git commit -q -m "Save YouTube candidate data"
